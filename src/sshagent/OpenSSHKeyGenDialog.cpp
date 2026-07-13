@@ -22,6 +22,7 @@
 #include "ui_OpenSSHKeyGenDialog.h"
 #include <QHostInfo>
 #include <QProcessEnvironment>
+#include <botan/build.h>
 
 OpenSSHKeyGenDialog::OpenSSHKeyGenDialog(QWidget* parent)
     : QDialog(parent)
@@ -37,6 +38,9 @@ OpenSSHKeyGenDialog::OpenSSHKeyGenDialog(QWidget* parent)
     m_ui->typeComboBox->addItem("Ed25519");
     m_ui->typeComboBox->addItem("RSA");
     m_ui->typeComboBox->addItem("ECDSA");
+#ifdef BOTAN_HAS_ML_DSA
+    m_ui->typeComboBox->addItem("ML-DSA-44/Ed25519");
+#endif
 
     QString user = QProcessEnvironment::systemEnvironment().value("USER");
     m_ui->commentLineEdit->setText(user + "@" + QHostInfo::localHostName());
@@ -67,6 +71,10 @@ void OpenSSHKeyGenDialog::typeChanged()
         m_ui->bitsComboBox->addItem("384");
         m_ui->bitsComboBox->addItem("521");
         m_ui->bitsComboBox->setCurrentText("256");
+#ifdef BOTAN_HAS_ML_DSA
+    } else if (m_ui->typeComboBox->currentText() == QString("ML-DSA-44/Ed25519")) {
+        m_ui->bitsComboBox->addItem(tr("n/a"));
+#endif
     }
 }
 
@@ -84,6 +92,10 @@ void OpenSSHKeyGenDialog::accept()
         OpenSSHKeyGen::generateRSA(*m_key, bits);
     } else if (m_ui->typeComboBox->currentText() == QString("ECDSA")) {
         OpenSSHKeyGen::generateECDSA(*m_key, bits);
+#ifdef BOTAN_HAS_ML_DSA
+    } else if (m_ui->typeComboBox->currentText() == QString("ML-DSA-44/Ed25519")) {
+        OpenSSHKeyGen::generateMLDSA44Ed25519(*m_key);
+#endif
     } else {
         reject();
         return;
