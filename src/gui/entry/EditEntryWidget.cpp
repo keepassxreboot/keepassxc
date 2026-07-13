@@ -953,6 +953,7 @@ void EditEntryWidget::generatePrivateKey()
             keyPrefix = "id_ecdsa";
         } else {
             keyPrefix.replace("ssh-", "id_");
+            keyPrefix.replace('-', '_');
         }
 
         for (int i = 0; i < 10; i++) {
