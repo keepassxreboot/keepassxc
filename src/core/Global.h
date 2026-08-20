@@ -54,6 +54,7 @@ enum class AuthDecision
     AllowedOnce,
     Denied,
     DeniedOnce,
+    AlwaysAsk,
 };
 
 template <typename T> struct AddConst
