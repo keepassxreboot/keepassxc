@@ -131,6 +131,10 @@ private slots:
     void testDbSettingsChangedMeanwhile();
     void testDbSettingsRecordRemove();
     void testDbSettingsOverlapWarning();
+    void testEntryEditorDecisions();
+    void testEntryEditorChangedMeanwhile();
+    void testEntryEditorHistoryReadOnly();
+    void testEntryEditorHistoryRevert();
 
 private:
     bool driveUnlockDialog(DatabaseWidget* target = nullptr);

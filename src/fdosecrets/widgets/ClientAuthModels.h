@@ -19,10 +19,13 @@
 #define KEEPASSXC_FDOSECRETS_CLIENTAUTHMODELS_H
 
 #include "fdosecrets/ClientAuth.h"
+#include "fdosecrets/widgets/DecisionsEditor.h"
 
 #include <QAbstractTableModel>
+#include <QPointer>
 #include <QStyledItemDelegate>
 
+class Database;
 class QComboBox;
 
 namespace FdoSecrets
@@ -115,6 +118,53 @@ namespace FdoSecrets
         createEditor(QWidget* parent, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
         void setEditorData(QWidget* editor, const QModelIndex& index) const override;
         void setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const override;
+    };
+
+    /**
+     * The client decisions stored on one entry, one row per decision, for the
+     * entry editor. Edits go to the CustomData handed in, which for the editor
+     * is its staging copy of the entry's customData, so they are committed or
+     * discarded with the rest of the entry.
+     */
+    class EntryClientDecisionsModel : public DecisionsModel
+    {
+        Q_OBJECT
+
+    public:
+        explicit EntryClientDecisionsModel(QObject* parent = nullptr);
+
+        /**
+         * Show the decisions in @a customData, resolving record ids against
+         * @a db. Either may be null, which yields an empty read-only model.
+         * @a stored is what the entry itself holds, which edits are told apart
+         * from by mergeStored().
+         */
+        void load(CustomData* customData, const Database* db, QHash<DBusClientId, AuthDecision> stored);
+
+        /**
+         * Take over the decisions that changed on the entry since load(), now
+         * being @a stored, unless they were edited here too. Returns whether
+         * there were any.
+         */
+        bool mergeStored(const QHash<DBusClientId, AuthDecision>& stored);
+
+        QList<Choice> choices() const override;
+        QString choicePrompt() const override;
+        QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
+
+    protected:
+        QVariant subjectData(const QUuid& id, int role) const override;
+        void decisionEdited(const QUuid& id, AuthDecision decision) override;
+
+    private:
+        /// Display name of a record: its name plus a short rules summary.
+        static QString recordLabel(const ClientRecord& record);
+
+        QPointer<CustomData> m_customData;
+        /// the entry's own decisions the edits started from
+        QHash<DBusClientId, AuthDecision> m_stored;
+        QPointer<const Database> m_db;
+        QList<ClientRecord> m_records;
     };
 } // namespace FdoSecrets
 
