@@ -11,6 +11,7 @@ if(KPXC_FEATURE_FDOSECRETS)
         # per database settings page
         widgets/DatabaseSettingsWidgetFdoSecrets.cpp
         widgets/ClientAuthModels.cpp
+        widgets/ClientRecordDialog.cpp
         widgets/DecisionsEditor.cpp
 
         # prompt dialog
