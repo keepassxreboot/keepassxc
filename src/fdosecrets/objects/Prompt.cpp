@@ -574,6 +574,12 @@ namespace FdoSecrets
                 }
             }
         }
+        // only now: remembering the answer is what gives a new client its record
+        for (const auto& item : asConst(m_entryToItems)) {
+            if (item) {
+                service()->noteRequest(client, item->backend());
+            }
+        }
         askNextAccessRequest();
     }
 

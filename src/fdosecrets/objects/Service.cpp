@@ -527,10 +527,29 @@ namespace FdoSecrets
         return decision;
     }
 
+    void Service::noteRequest(const DBusClientPtr& client, const Entry* entry)
+    {
+        const auto db = entry->database();
+        if (!db) {
+            return;
+        }
+        const auto res = resolveClient(db, *client);
+        const auto& record = res.record.isValid() ? res.record : res.changed;
+        if (record.isValid()) {
+            m_requestedEntries[{db->uuid(), record.id}].insert(entry->uuid());
+        }
+    }
+
+    QSet<QUuid> Service::requestedEntries(const Database* db, const DBusClientId& id) const
+    {
+        return m_requestedEntries.value({db->uuid(), id});
+    }
+
     AuthDecision Service::consumeAuthDecision(const DBusClientPtr& client, const Entry* entry)
     {
         const auto decision = authDecision(client, entry);
         client->resetOnce(entry);
+        noteRequest(client, entry);
         return decision;
     }
 

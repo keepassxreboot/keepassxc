@@ -23,6 +23,7 @@
 #include "fdosecrets/FdoSecretsSettings.h"
 #include "fdosecrets/objects/Collection.h"
 #include "fdosecrets/objects/Item.h"
+#include "fdosecrets/objects/Service.h"
 #include "fdosecrets/objects/SessionCipher.h"
 #include "fdosecrets/widgets/AccessControlDialog.h"
 
@@ -1344,6 +1345,9 @@ void TestGuiFdoSecrets::testAccessControlUncheckedEntry()
     const auto id = records.first().id;
     COMPARE(entryClientDecisions(entryB).value(id), AuthDecision::Denied);
     VERIFY(!entryClientDecisions(entryA).contains(id));
+    // the client editor suggests what the client asked for, answered or not
+    COMPARE(m_plugin->serviceInstance()->requestedEntries(m_db.data(), id),
+            (QSet<QUuid>{entryA->uuid(), entryB->uuid()}));
 
     // so a fresh connection is asked about the other one again
     m_client->clearAuthorization();

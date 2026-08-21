@@ -124,7 +124,21 @@ namespace FdoSecrets
         AuthDecision authDecision(const DBusClientPtr& client, const Entry* entry);
 
         /**
-         * Same as authDecision(), also consuming any once decision.
+         * Remember that @a client asked for @a entry, for the client editor to
+         * suggest. Does nothing while the client has no record in the entry's
+         * database.
+         */
+        void noteRequest(const DBusClientPtr& client, const Entry* entry);
+
+        /**
+         * Entries the client with the record @a id asked for since KeePassXC
+         * started. Kept in memory only.
+         */
+        QSet<QUuid> requestedEntries(const Database* db, const DBusClientId& id) const;
+
+        /**
+         * Same as authDecision(), also consuming any once decision. Called when
+         * the client accesses the entry, so the request is noted.
          */
         AuthDecision consumeAuthDecision(const DBusClientPtr& client, const Entry* entry);
 
@@ -186,6 +200,9 @@ namespace FdoSecrets
         QHash<const DatabaseWidget*, Collection*> m_dbToCollection{};
 
         QList<Session*> m_sessions{};
+
+        /// uuids of requested entries, by database uuid and client record
+        QHash<QPair<QUuid, DBusClientId>, QSet<QUuid>> m_requestedEntries{};
 
         bool m_insideEnsureDefaultAlias{false};
         bool m_unlockingAnyDatabase{false};
