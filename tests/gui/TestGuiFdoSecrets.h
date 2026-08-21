@@ -125,6 +125,13 @@ private slots:
     void testHiddenFilename();
     void testDuplicateName();
 
+    void testDbSettingsRecordList();
+    void testDbSettingsRecordEdit();
+    void testDbSettingsDecisionEdit();
+    void testDbSettingsChangedMeanwhile();
+    void testDbSettingsRecordRemove();
+    void testDbSettingsOverlapWarning();
+
 private:
     bool driveUnlockDialog(DatabaseWidget* target = nullptr);
     bool driveNewDatabaseWizard();

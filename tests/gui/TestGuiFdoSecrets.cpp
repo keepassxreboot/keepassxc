@@ -26,6 +26,9 @@
 #include "fdosecrets/objects/Service.h"
 #include "fdosecrets/objects/SessionCipher.h"
 #include "fdosecrets/widgets/AccessControlDialog.h"
+#include "fdosecrets/widgets/ClientAuthModels.h"
+#include "fdosecrets/widgets/ClientRecordDialog.h"
+#include "fdosecrets/widgets/DatabaseSettingsWidgetFdoSecrets.h"
 
 #include "config-keepassx-tests.h"
 
@@ -49,6 +52,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -2893,6 +2897,339 @@ void TestGuiFdoSecrets::processEvents()
 }
 
 // the following functions have return value, switch macros to the version supporting that
+namespace
+{
+    // A record anchored on the given path, created far enough in the past that
+    // tests can order records by creation without waiting.
+    ClientRecord makeRecord(const QString& name, const QString& path, int agoSeconds)
+    {
+        ClientRecord record;
+        record.id = QUuid::createUuid();
+        record.name = name;
+        record.created = Clock::currentDateTimeUtc().addSecs(-agoSeconds);
+        record.rules << MatchRule{{{0, RuleCondition::Kind::Path, path, {}}}};
+        return record;
+    }
+
+    // Run @a drive on the next client editor. The editor blocks in exec(), so
+    // this has to be set up before opening it.
+    void driveClientRecordDialog(std::function<void(FdoSecrets::ClientRecordDialog*)> drive)
+    {
+        QTimer::singleShot(0, qApp, [drive = std::move(drive)]() {
+            for (auto widget : QApplication::topLevelWidgets()) {
+                if (auto dlg = qobject_cast<FdoSecrets::ClientRecordDialog*>(widget)) {
+                    drive(dlg);
+                    // a failed check must not leave the editor open
+                    if (dlg->isVisible()) {
+                        dlg->reject();
+                    }
+                    return;
+                }
+            }
+            QFAIL("no client editor");
+        });
+    }
+} // namespace
+
+void TestGuiFdoSecrets::testDbSettingsRecordList()
+{
+    FdoSecrets::settings()->setEnabled(true);
+    auto firefox = makeRecord(QStringLiteral("firefox"), QStringLiteral("/usr/bin/firefox"), 120);
+    firefox.allEntries = AuthDecision::Allowed;
+    auto secretTool = makeRecord(QStringLiteral("secret-tool"), QStringLiteral("/usr/bin/secret-tool"), 60);
+    saveClientRecord(m_db.data(), firefox);
+    saveClientRecord(m_db.data(), secretTool);
+
+    auto entries = m_db->rootGroup()->entriesRecursive();
+    VERIFY(entries.size() >= 2);
+    setEntryClientDecision(entries[0], firefox.id, AuthDecision::Allowed);
+    setEntryClientDecision(entries[1], firefox.id, AuthDecision::Denied);
+
+    DatabaseSettingsWidgetFdoSecrets widget;
+    widget.loadSettings(m_db);
+    auto view = widget.findChild<QTableView*>("recordsView");
+    VERIFY(view);
+    auto model = view->model();
+    VERIFY(model);
+
+    // ordered by creation, oldest first
+    COMPARE(model->rowCount(), 2);
+    using Model = FdoSecrets::ClientRecordsModel;
+    COMPARE(model->index(0, Model::ColumnName).data().toString(), QStringLiteral("firefox"));
+    COMPARE(model->index(1, Model::ColumnName).data().toString(), QStringLiteral("secret-tool"));
+    COMPARE(model->index(0, Model::ColumnRules).data().toString(), QStringLiteral("path: /usr/bin/firefox"));
+    COMPARE(model->index(0, Model::ColumnDecisions).data().toString(),
+            QStringLiteral("Allowed: 1, Denied: 1, Others: allow"));
+    COMPARE(model->index(1, Model::ColumnDecisions).data().toString(),
+            QStringLiteral("Allowed: 0, Denied: 0, Others: ask"));
+}
+
+void TestGuiFdoSecrets::testDbSettingsRecordEdit()
+{
+    FdoSecrets::settings()->setEnabled(true);
+    auto record = makeRecord(QStringLiteral("firefox"), QStringLiteral("/usr/bin/firefox"), 60);
+    saveClientRecord(m_db.data(), record);
+    // creation times are stored with second precision, so compare against the
+    // record as the database has it
+    record = loadClientRecord(m_db.data(), record.id);
+    auto entry = m_db->rootGroup()->entriesRecursive().first();
+    setEntryClientDecision(entry, record.id, AuthDecision::Allowed);
+
+    DatabaseSettingsWidgetFdoSecrets widget;
+    widget.loadSettings(m_db);
+    auto view = widget.findChild<QTableView*>("recordsView");
+    VERIFY(view);
+    view->setCurrentIndex(view->model()->index(0, 0));
+
+    // the modal dialog blocks in exec(), so drive it from the event loop
+    QTimer::singleShot(0, this, [this]() {
+        auto dlg = m_mainWindow->findChild<FdoSecrets::ClientRecordDialog*>();
+        if (!dlg) {
+            for (auto w : QApplication::topLevelWidgets()) {
+                dlg = qobject_cast<FdoSecrets::ClientRecordDialog*>(w);
+                if (dlg) {
+                    break;
+                }
+            }
+        }
+        QVERIFY(dlg);
+
+        auto nameEdit = dlg->findChild<QLineEdit*>("nameEdit");
+        QVERIFY(nameEdit);
+        nameEdit->setText(QStringLiteral("firefox-esr"));
+
+        auto allEntries = dlg->findChild<QComboBox*>("allEntriesCombo");
+        QVERIFY(allEntries);
+        allEntries->setCurrentIndex(allEntries->findData(static_cast<int>(AuthDecision::Denied)));
+
+        auto decisions = dlg->findChild<QTableView*>("decisionsView");
+        QVERIFY(decisions);
+        QCOMPARE(decisions->model()->rowCount(), 1);
+        decisions->setCurrentIndex(decisions->model()->index(0, 0));
+        auto removeButton = decisions->parent()->findChild<QPushButton*>("removeButton");
+        QVERIFY(removeButton);
+        QVERIFY(removeButton->isEnabled());
+        removeButton->click();
+        QCOMPARE(decisions->model()->rowCount(), 0);
+
+        dlg->accept();
+    });
+    widget.findChild<QPushButton*>("recordEditButton")->click();
+    processEvents();
+
+    // staged only: the database still holds the record as it was
+    COMPARE(loadClientRecord(m_db.data(), record.id), record);
+    COMPARE(entryClientDecisions(entry).value(record.id), AuthDecision::Allowed);
+
+    widget.saveSettings();
+    const auto stored = loadClientRecord(m_db.data(), record.id);
+    VERIFY(stored.isValid());
+    COMPARE(stored.name, QStringLiteral("firefox-esr"));
+    COMPARE(stored.allEntries, AuthDecision::Denied);
+    COMPARE(stored.rules, record.rules);
+    VERIFY(!entryClientDecisions(entry).contains(record.id));
+}
+
+namespace
+{
+    /// The combo box choosing what a new row of a decisions table is about
+    QComboBox* subjectCombo(const QTableView* view)
+    {
+        for (auto combo : view->viewport()->findChildren<QComboBox*>()) {
+            if (combo->isEditable()) {
+                return combo;
+            }
+        }
+        return nullptr;
+    }
+
+    /// What the completer of @a combo offers for @a text
+    QStringList completions(const QComboBox* combo, const QString& text)
+    {
+        auto completer = combo->completer();
+        completer->setCompletionPrefix(text);
+        QStringList labels;
+        for (int row = 0; row < completer->completionCount(); ++row) {
+            labels << completer->completionModel()->index(row, 0).data().toString();
+        }
+        return labels;
+    }
+} // namespace
+
+void TestGuiFdoSecrets::testDbSettingsDecisionEdit()
+{
+    FdoSecrets::settings()->setEnabled(true);
+    FdoSecrets::settings()->setExposedGroup(m_db, m_db->rootGroup()->uuid());
+    auto record = makeRecord(QStringLiteral("firefox"), QStringLiteral("/usr/bin/firefox"), 60);
+    saveClientRecord(m_db.data(), record);
+    const auto entries = m_db->rootGroup()->entriesRecursive();
+    VERIFY(entries.size() >= 2);
+    auto decided = entries[0];
+    auto undecided = entries[1];
+    setEntryClientDecision(decided, record.id, AuthDecision::Allowed);
+
+    DatabaseSettingsWidgetFdoSecrets widget;
+    widget.loadSettings(m_db);
+    widget.findChild<QTableView*>("recordsView")->selectRow(0);
+
+    driveClientRecordDialog([&](FdoSecrets::ClientRecordDialog* dlg) {
+        auto view = dlg->findChild<QTableView*>("decisionsView");
+        auto model = view->model();
+        QCOMPARE(model->rowCount(), 1);
+        // every decision keeps its combo box open
+        auto combo = view->viewport()->findChild<QComboBox*>();
+        QVERIFY(combo);
+        combo->setCurrentIndex(combo->findData(static_cast<int>(AuthDecision::AlwaysAsk)));
+        QCOMPARE(model->index(0, 1).data().toString(), QStringLiteral("Always ask"));
+
+        // a new row asks for its entry first
+        auto addButton = view->parent()->findChild<QPushButton*>("addButton");
+        addButton->click();
+        QCOMPARE(model->rowCount(), 2);
+        QVERIFY(!addButton->isEnabled());
+        dlg->accept();
+        QVERIFY(dlg->isVisible());
+
+        auto entryCombo = subjectCombo(view);
+        QVERIFY(entryCombo);
+        // only entries without a decision are offered
+        QCOMPARE(entryCombo->findData(decided->uuid()), -1);
+        const auto choice = entryCombo->findData(undecided->uuid());
+        QVERIFY(choice >= 0);
+        entryCombo->setCurrentIndex(choice);
+        emit entryCombo->activated(choice);
+        QVERIFY(model->index(1, 0).data().toString().startsWith(undecided->title()));
+        QVERIFY(addButton->isEnabled() || entries.size() == 2);
+        model->setData(model->index(1, 1), static_cast<int>(AuthDecision::Denied), Qt::EditRole);
+        dlg->accept();
+    });
+    widget.findChild<QPushButton*>("recordEditButton")->click();
+    processEvents();
+
+    // entries are found by their own texts, not by the mark on requested ones
+    FdoSecrets::ClientRecordDialog dlg(m_db, record, {}, {undecided->uuid()}, {});
+    dlg.findChild<QPushButton*>("addButton")->click();
+    auto combo = subjectCombo(dlg.findChild<QTableView*>("decisionsView"));
+    VERIFY(combo);
+    COMPARE(combo->itemData(0).toUuid(), undecided->uuid());
+    VERIFY(completions(combo, undecided->title()).contains(combo->itemText(0)));
+    VERIFY(combo->itemText(0).contains(QStringLiteral("requested")));
+    VERIFY(completions(combo, QStringLiteral("requested")).isEmpty());
+
+    // staged only
+    COMPARE(entryClientDecisions(decided).value(record.id), AuthDecision::Allowed);
+    VERIFY(!entryClientDecisions(undecided).contains(record.id));
+
+    widget.saveSettings();
+    COMPARE(entryClientDecisions(decided).value(record.id), AuthDecision::AlwaysAsk);
+    COMPARE(entryClientDecisions(undecided).value(record.id), AuthDecision::Denied);
+}
+
+void TestGuiFdoSecrets::testDbSettingsChangedMeanwhile()
+{
+    FdoSecrets::settings()->setEnabled(true);
+    auto edited = makeRecord(QStringLiteral("edited"), QStringLiteral("/usr/bin/edited"), 120);
+    auto untouched = makeRecord(QStringLiteral("untouched"), QStringLiteral("/usr/bin/untouched"), 60);
+    saveClientRecord(m_db.data(), edited);
+    saveClientRecord(m_db.data(), untouched);
+    auto entry = m_db->rootGroup()->entriesRecursive().first();
+
+    DatabaseSettingsWidgetFdoSecrets widget;
+    widget.loadSettings(m_db);
+    auto view = widget.findChild<QTableView*>("recordsView");
+    auto warning = widget.findChild<MessageWidget*>("conflictWarning");
+    VERIFY(warning);
+    view->selectRow(0);
+    driveClientRecordDialog([](FdoSecrets::ClientRecordDialog* dlg) {
+        dlg->findChild<QLineEdit*>("nameEdit")->setText(QStringLiteral("renamed"));
+        dlg->accept();
+    });
+    widget.findChild<QPushButton*>("recordEditButton")->click();
+    processEvents();
+
+    // stored while the page is open, as an answered access request does
+    QSignalSpy modified(m_db.data(), &Database::modified);
+    untouched.allEntries = AuthDecision::Denied;
+    saveClientRecord(m_db.data(), untouched);
+    setEntryClientDecision(entry, edited.id, AuthDecision::Allowed);
+    VERIFY(waitForSignal(modified, 1));
+
+    // the page follows, and nothing the edit would overwrite has changed
+    using Model = FdoSecrets::ClientRecordsModel;
+    const auto decisionsAt = [&](int row) {
+        return view->model()->index(row, Model::ColumnDecisions).data().toString();
+    };
+    COMPARE(decisionsAt(0), QStringLiteral("Allowed: 1, Denied: 0, Others: ask"));
+    COMPARE(decisionsAt(1), QStringLiteral("Allowed: 0, Denied: 0, Others: deny"));
+    VERIFY(warning->isHidden());
+
+    // the edited record itself changes: saving would undo that
+    edited.allEntries = AuthDecision::Denied;
+    saveClientRecord(m_db.data(), edited);
+    modified.clear();
+    VERIFY(waitForSignal(modified, 1));
+    VERIFY(!warning->isHidden());
+    VERIFY(warning->text().contains(QStringLiteral("edited")));
+
+    widget.saveSettings();
+    // the edit wins for the record it was made on, everything else is kept
+    COMPARE(loadClientRecord(m_db.data(), edited.id).name, QStringLiteral("renamed"));
+    COMPARE(loadClientRecord(m_db.data(), edited.id).allEntries, AuthDecision::Undecided);
+    COMPARE(loadClientRecord(m_db.data(), untouched.id).allEntries, AuthDecision::Denied);
+    COMPARE(entryClientDecisions(entry).value(edited.id), AuthDecision::Allowed);
+}
+
+void TestGuiFdoSecrets::testDbSettingsRecordRemove()
+{
+    FdoSecrets::settings()->setEnabled(true);
+    auto record = makeRecord(QStringLiteral("firefox"), QStringLiteral("/usr/bin/firefox"), 60);
+    saveClientRecord(m_db.data(), record);
+    auto entry = m_db->rootGroup()->entriesRecursive().first();
+    setEntryClientDecision(entry, record.id, AuthDecision::Allowed);
+
+    DatabaseSettingsWidgetFdoSecrets widget;
+    widget.loadSettings(m_db);
+    auto view = widget.findChild<QTableView*>("recordsView");
+    VERIFY(view);
+    view->setCurrentIndex(view->model()->index(0, 0));
+
+    widget.findChild<QPushButton*>("recordRemoveButton")->click();
+    processEvents();
+    COMPARE(view->model()->rowCount(), 0);
+    // the row is gone from the page, but the database keeps it until saved
+    VERIFY(loadClientRecord(m_db.data(), record.id).isValid());
+
+    widget.saveSettings();
+    VERIFY(!loadClientRecord(m_db.data(), record.id).isValid());
+    // the removal sweeps the decisions referencing the record
+    VERIFY(entryClientDecisions(entry).isEmpty());
+}
+
+void TestGuiFdoSecrets::testDbSettingsOverlapWarning()
+{
+    FdoSecrets::settings()->setEnabled(true);
+    saveClientRecord(m_db.data(), makeRecord(QStringLiteral("firefox"), QStringLiteral("/usr/bin/firefox"), 120));
+
+    DatabaseSettingsWidgetFdoSecrets widget;
+    widget.loadSettings(m_db);
+    auto warning = widget.findChild<MessageWidget*>("authzWarning");
+    VERIFY(warning);
+    // the page itself is never shown here, so only explicit hiding is observable
+    VERIFY(warning->isHidden());
+
+    // a second record anchored on the same path can match the same client
+    saveClientRecord(m_db.data(), makeRecord(QStringLiteral("firefox-copy"), QStringLiteral("/usr/bin/firefox"), 60));
+    widget.loadSettings(m_db);
+    VERIFY(!warning->isHidden());
+    VERIFY(warning->text().contains(QStringLiteral("firefox-copy")));
+
+    // a record for a different executable does not overlap
+    removeClientRecord(m_db.data(), loadClientRecords(m_db.data()).last().id);
+    saveClientRecord(m_db.data(), makeRecord(QStringLiteral("pinentry"), QStringLiteral("/usr/bin/pinentry"), 30));
+    widget.loadSettings(m_db);
+    VERIFY(warning->isHidden());
+}
+
 #undef VERIFY
 #undef VERIFY2
 #undef COMPARE
