@@ -180,8 +180,9 @@ void TestKdbx4Format::testFormat400Upgrade()
     sourceDb->changeKdf(fastKdf(KeePass2::uuidToKdf(kdfUuid)));
     sourceDb->setCipher(cipherUuid);
 
-    // CustomData in meta should not cause any version change
-    sourceDb->metadata()->customData()->set("CustomPublicData", "Hey look, I turned myself into a pickle!");
+    // CustomData in meta with empty timestamp should not cause any version change
+    sourceDb->metadata()->customData()->setItem(
+        "CustomPublicData", CustomData::CustomDataItem{"Hey look, I turned myself into a pickle!", {}});
     if (addCustomData) {
         // this, however, should
         sourceDb->rootGroup()->customData()->set("CustomGroupData",
@@ -346,7 +347,7 @@ void TestKdbx4Format::testUpgradeMasterKeyIntegrity()
     if (upgradeAction == "none") {
         // do nothing
     } else if (upgradeAction == "meta-customdata") {
-        db->metadata()->customData()->set("abc", "def");
+        db->metadata()->customData()->setItem("abc", CustomData::CustomDataItem{"def", {}});
     } else if (upgradeAction == "kdf-aes-kdbx3") {
         db->changeKdf(fastKdf(KeePass2::uuidToKdf(KeePass2::KDF_AES_KDBX3)));
     } else if (upgradeAction == "kdf-argon2") {
@@ -699,7 +700,7 @@ void TestKdbx4Format::testKdbx40RoundTrip_b()
 
     const QString itemKey = "CustomPublicData";
     const QString itemValue = "You pass butter";
-    original.metadata()->customData()->set(itemKey, CustomData::CustomDataItem{itemValue, {}});
+    original.metadata()->customData()->setItem(itemKey, CustomData::CustomDataItem{itemValue, {}});
 
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -754,7 +755,7 @@ void TestKdbx4Format::testCustomDataItemTimestampRoundTrip_NonNull()
     const QString key = "KeePassRPC.Config";
     const QString value = R"({"Version":3,"RootUUID":null})";
     const auto itemTimestamp = Clock::currentDateTimeUtc().addSecs(-60);
-    original.metadata()->customData()->set(key, CustomData::CustomDataItem{value, itemTimestamp});
+    original.metadata()->customData()->setItem(key, CustomData::CustomDataItem{value, itemTimestamp});
 
     // Model a KDBX 4.1 file from another application containing an item timestamp.
     QBuffer input;

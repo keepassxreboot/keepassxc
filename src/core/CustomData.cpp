@@ -85,19 +85,18 @@ bool CustomData::containsValue(const QString& value) const
     return false;
 }
 
-void CustomData::set(const QString& key, CustomDataItem item)
+void CustomData::setItem(const QString& key, CustomDataItem item)
 {
-    bool addAttribute = !m_data.contains(key);
-    bool changeValue = !addAttribute && (m_data.value(key).value != item.value);
+    const auto existing = m_data.constFind(key);
+    const bool addAttribute = existing == m_data.cend();
+    const bool changeItem =
+        !addAttribute && (existing->value != item.value || existing->lastModified != item.lastModified);
 
     if (addAttribute) {
         emit aboutToBeAdded(key);
     }
 
-    if (!item.lastModified.isValid()) {
-        item.lastModified = Clock::currentDateTimeUtc();
-    }
-    if (addAttribute || changeValue) {
+    if (addAttribute || changeItem) {
         m_data.insert(key, item);
         updateLastModified();
         emitModified();
@@ -108,9 +107,13 @@ void CustomData::set(const QString& key, CustomDataItem item)
     }
 }
 
-void CustomData::set(const QString& key, const QString& value, const QDateTime& lastModified)
+void CustomData::set(const QString& key, const QString& value)
 {
-    set(key, {value, lastModified});
+    const auto existing = m_data.constFind(key);
+    if (existing != m_data.cend() && existing->value == value) {
+        return;
+    }
+    setItem(key, {value, Clock::currentDateTimeUtc()});
 }
 
 void CustomData::remove(const QString& key)
