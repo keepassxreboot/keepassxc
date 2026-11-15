@@ -118,11 +118,6 @@ namespace FdoSecrets
 
     AuthDecision DBusClient::connectionDecision(const Entry* entry) const
     {
-        // check if we have catch-all decision
-        if (m_authorizedAll != AuthDecision::Undecided) {
-            return m_authorizedAll;
-        }
-
         const auto key = itemKey(entry);
         // individual decisions, denials take precedence
         if (m_deniedOnce.contains(key)) {
@@ -173,21 +168,8 @@ namespace FdoSecrets
         }
     }
 
-    void DBusClient::setAllAuthorized(AuthDecision authorized)
-    {
-        // once variants doesn't make sense here
-        if (authorized == AuthDecision::AllowedOnce) {
-            authorized = AuthDecision::Allowed;
-        }
-        if (authorized == AuthDecision::DeniedOnce) {
-            authorized = AuthDecision::Denied;
-        }
-        m_authorizedAll = authorized;
-    }
-
     void DBusClient::clearAuthorization()
     {
-        m_authorizedAll = AuthDecision::Undecided;
         m_allowed.clear();
         m_allowedOnce.clear();
         m_denied.clear();

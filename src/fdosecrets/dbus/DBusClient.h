@@ -177,11 +177,6 @@ namespace FdoSecrets
         void setConnectionDecision(const Entry* entry, AuthDecision auth);
 
         /**
-         * Authorize client to access all items.
-         */
-        void setAllAuthorized(AuthDecision authorized);
-
-        /**
          * Forget all previous authorization.
          */
         void clearAuthorization();
@@ -195,8 +190,6 @@ namespace FdoSecrets
     private:
         QPointer<DBusMgr> m_dbus;
         PeerInfo m_process;
-
-        AuthDecision m_authorizedAll{AuthDecision::Undecided};
 
         // An entry is identified by its database together with its own uuid:
         // copies of a database hold entries with the same uuids.
