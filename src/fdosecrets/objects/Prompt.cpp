@@ -25,6 +25,7 @@
 
 #include "FdoSecretsSettings.h"
 #include "core/Entry.h"
+#include "fdosecrets/ClientAuth.h"
 #include "gui/MessageBox.h"
 
 #include <QThread>
@@ -409,14 +410,12 @@ namespace FdoSecrets
                     continue;
                 }
                 auto entry = item->backend();
-                if (client->itemKnown(entry) || !FdoSecrets::settings()->confirmAccessItem()) {
-                    if (!client->itemAuthorized(entry)) {
-                        m_numRejected += 1;
-                    }
-                    // Already saw this entry
-                    continue;
+                const auto decision = service()->authDecision(client, entry);
+                if (decision == AuthDecision::Undecided) {
+                    request.items.insert(entry->uuid(), item);
+                } else if (!decisionAllows(decision)) {
+                    m_numRejected += 1;
                 }
-                request.items.insert(entry->uuid(), item);
             }
             if (!request.items.isEmpty()) {
                 m_accessRequests << request;
@@ -509,9 +508,9 @@ namespace FdoSecrets
 
             // set auth
             auto entry = item->backend();
-            client->setItemAuthorized(entry, it.value());
+            client->setConnectionDecision(entry, it.value());
 
-            if (client->itemAuthorized(entry)) {
+            if (decisionAllows(it.value())) {
                 m_unlocked += item->objectPath();
             } else {
                 m_numRejected += 1;

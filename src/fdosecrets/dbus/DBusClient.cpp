@@ -116,52 +116,38 @@ namespace FdoSecrets
         return {db ? db->uuid() : QUuid(), entry->uuid()};
     }
 
-    bool DBusClient::itemKnown(const Entry* entry) const
+    AuthDecision DBusClient::connectionDecision(const Entry* entry) const
     {
-        const auto key = itemKey(entry);
-        return m_authorizedAll != AuthDecision::Undecided || m_allowed.contains(key) || m_allowedOnce.contains(key)
-               || m_denied.contains(key) || m_deniedOnce.contains(key);
-    }
-
-    bool DBusClient::itemAuthorized(const Entry* entry) const
-    {
-        const auto key = itemKey(entry);
-        if (!FdoSecrets::settings()->confirmAccessItem()) {
-            // everyone is authorized if this is not enabled
-            return true;
-        }
-
         // check if we have catch-all decision
-        if (m_authorizedAll == AuthDecision::Allowed) {
-            return true;
-        }
-        if (m_authorizedAll == AuthDecision::Denied) {
-            return false;
+        if (m_authorizedAll != AuthDecision::Undecided) {
+            return m_authorizedAll;
         }
 
-        // individual decisions
-        if (m_deniedOnce.contains(key) || m_denied.contains(key)) {
-            // explicitly denied
-            return false;
+        const auto key = itemKey(entry);
+        // individual decisions, denials take precedence
+        if (m_deniedOnce.contains(key)) {
+            return AuthDecision::DeniedOnce;
         }
-        if (m_allowedOnce.contains(key) || m_allowed.contains(key)) {
-            // explicitly allowed
-            return true;
+        if (m_denied.contains(key)) {
+            return AuthDecision::Denied;
         }
-        // haven't asked, not authorized by default
-        return false;
+        if (m_allowedOnce.contains(key)) {
+            return AuthDecision::AllowedOnce;
+        }
+        if (m_allowed.contains(key)) {
+            return AuthDecision::Allowed;
+        }
+        return AuthDecision::Undecided;
     }
 
-    bool DBusClient::itemAuthorizedResetOnce(const Entry* entry)
+    void DBusClient::resetOnce(const Entry* entry)
     {
         const auto key = itemKey(entry);
-        auto auth = itemAuthorized(entry);
         m_deniedOnce.remove(key);
         m_allowedOnce.remove(key);
-        return auth;
     }
 
-    void DBusClient::setItemAuthorized(const Entry* entry, AuthDecision auth)
+    void DBusClient::setConnectionDecision(const Entry* entry, AuthDecision auth)
     {
         const auto key = itemKey(entry);
         // an entry should only be in exactly one set at any time

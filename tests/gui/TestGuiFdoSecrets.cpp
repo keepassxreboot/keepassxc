@@ -18,6 +18,7 @@
 
 #include "TestGuiFdoSecrets.h"
 
+#include "fdosecrets/ClientAuth.h"
 #include "fdosecrets/FdoSecretsPlugin.h"
 #include "fdosecrets/FdoSecretsSettings.h"
 #include "fdosecrets/objects/Collection.h"
@@ -27,7 +28,10 @@
 
 #include "config-keepassx-tests.h"
 
+#include "core/Clock.h"
+#include "core/Entry.h"
 #include "core/Global.h"
+#include "core/Group.h"
 #include "core/Tools.h"
 #include "crypto/Crypto.h"
 #include "gui/Application.h"
@@ -873,6 +877,128 @@ void TestGuiFdoSecrets::testServiceUnlockItemsConcurrentLock()
     }
 }
 
+void TestGuiFdoSecrets::testServicePersistedAuthorization()
+{
+    FdoSecrets::settings()->setConfirmAccessItem(true);
+
+    auto service = enableService();
+    VERIFY(service);
+    auto coll = getDefaultCollection(service);
+    VERIFY(coll);
+    auto item = getFirstItem(coll);
+    VERIFY(item);
+    auto sess = openSession(service, DhIetf1024Sha256Aes128CbcPkcs7::Algorithm);
+    VERIFY(sess);
+    auto entry = entryForItem(item);
+    VERIFY(entry);
+
+    // never asked during this connection, and nothing persisted yet
+    DBUS_COMPARE(item->locked(), true);
+
+    // persist an identity record matching the fake client by path, allowing this entry
+    ClientRecord record;
+    record.id = QUuid::createUuid();
+    record.name = QStringLiteral("fake-client");
+    record.created = Clock::currentDateTimeUtc();
+    record.rules << MatchRule{{RuleCondition{0, RuleCondition::Kind::Path, QStringLiteral("fake-client"), {}}}};
+    saveClientRecord(m_db.data(), record);
+    setEntryClientDecision(entry, record.id, AuthDecision::Allowed);
+
+    // the persisted decision applies without any prompt...
+    DBUS_COMPARE(item->locked(), false);
+    DBUS_VERIFY(item->GetSecret(QDBusObjectPath(sess->path())));
+    // ...and unlike a once decision it is not consumed by the access
+    DBUS_COMPARE(item->locked(), false);
+
+    // a fresh connection (no runtime state) still sees the persisted decision
+    m_client->clearAuthorization();
+    DBUS_COMPARE(item->locked(), false);
+
+    // Unlock completes immediately without a prompt
+    {
+        DBUS_GET2(unlocked, promptPath, service->Unlock({QDBusObjectPath(item->path())}));
+        COMPARE(unlocked, {QDBusObjectPath(item->path())});
+        COMPARE(promptPath, QDBusObjectPath("/"));
+    }
+
+    // runtime once decisions take precedence over the persisted allow
+    m_client->setConnectionDecision(entry, AuthDecision::DeniedOnce);
+    DBUS_COMPARE(item->locked(), true);
+    {
+        auto reply = item->GetSecret(QDBusObjectPath(sess->path()));
+        VERIFY(reply.isError());
+        COMPARE(reply.error().name(), DBUS_ERROR_SECRET_IS_LOCKED);
+    }
+    // the once denial is consumed by the access: the persisted allow shows through again
+    DBUS_COMPARE(item->locked(), false);
+
+    // flip the persisted decision to deny: denied without prompting
+    setEntryClientDecision(entry, record.id, AuthDecision::Denied);
+    m_client->clearAuthorization();
+    DBUS_COMPARE(item->locked(), true);
+    {
+        DBUS_GET2(unlocked, promptPath, service->Unlock({QDBusObjectPath(item->path())}));
+        COMPARE(unlocked, {});
+
+        auto prompt = getProxy<PromptProxy>(promptPath);
+        VERIFY(prompt);
+        QSignalSpy spyPromptCompleted(prompt.data(), SIGNAL(Completed(bool, QDBusVariant)));
+        VERIFY(spyPromptCompleted.isValid());
+        DBUS_VERIFY(prompt->Prompt(""));
+
+        // no dialog shows up: the persisted denial answers the prompt
+        VERIFY(!driveAccessControlDialog());
+        VERIFY(waitForSignal(spyPromptCompleted, 1));
+        auto args = spyPromptCompleted.takeFirst();
+        COMPARE(args.at(0).toBool(), true);
+    }
+}
+
+void TestGuiFdoSecrets::testServicePersistedAllEntries()
+{
+    FdoSecrets::settings()->setConfirmAccessItem(true);
+
+    auto service = enableService();
+    VERIFY(service);
+    auto coll = getDefaultCollection(service);
+    VERIFY(coll);
+    auto item = getFirstItem(coll);
+    VERIFY(item);
+    auto entry = entryForItem(item);
+    VERIFY(entry);
+
+    // persist a catch-all allow for the fake client
+    ClientRecord record;
+    record.id = QUuid::createUuid();
+    record.name = QStringLiteral("fake-client");
+    record.created = Clock::currentDateTimeUtc();
+    record.rules << MatchRule{{RuleCondition{0, RuleCondition::Kind::Path, QStringLiteral("fake-client"), {}}}};
+    record.allEntries = AuthDecision::Allowed;
+    saveClientRecord(m_db.data(), record);
+
+    // every item in the collection is unlocked without prompting
+    DBUS_GET(itemPaths, coll->items());
+    VERIFY(itemPaths.size() > 1);
+    for (const auto& itemPath : asConst(itemPaths)) {
+        auto itemProxy = getProxy<ItemProxy>(itemPath);
+        VERIFY(itemProxy);
+        DBUS_COMPARE(itemProxy->locked(), false);
+    }
+
+    // the entry's own denial overrides the catch-all, while others stay allowed
+    setEntryClientDecision(entry, record.id, AuthDecision::Denied);
+    DBUS_COMPARE(item->locked(), true);
+    auto otherItem = getProxy<ItemProxy>(itemPaths.last());
+    VERIFY(otherItem);
+    DBUS_COMPARE(otherItem->locked(), false);
+
+    // a record whose rules do not match the client has no effect
+    setEntryClientDecision(entry, record.id, AuthDecision::Undecided);
+    record.rules = {MatchRule{{RuleCondition{0, RuleCondition::Kind::Path, QStringLiteral("someone-else"), {}}}}};
+    saveClientRecord(m_db.data(), record);
+    DBUS_COMPARE(item->locked(), true);
+}
+
 void TestGuiFdoSecrets::testAccessControlPerDatabaseDismissed()
 {
     FdoSecrets::settings()->setConfirmAccessItem(true);
@@ -1679,7 +1805,7 @@ void TestGuiFdoSecrets::testItemReplaceExistingLocked()
         auto entry = itemObj->backend();
         VERIFY(entry);
         FdoSecrets::settings()->setConfirmAccessItem(true);
-        m_client->setItemAuthorized(entry, AuthDecision::Undecided);
+        m_client->setConnectionDecision(entry, AuthDecision::Undecided);
         DBUS_COMPARE(item->locked(), true);
     }
 
@@ -1854,7 +1980,7 @@ void TestGuiFdoSecrets::testItemLockState()
     }
 
     // item is unlocked if the client is authorized
-    m_client->setItemAuthorized(entry, AuthDecision::Allowed);
+    m_client->setConnectionDecision(entry, AuthDecision::Allowed);
     DBUS_COMPARE(item->locked(), false);
     DBUS_VERIFY(item->GetSecret(QDBusObjectPath(sess->path())));
     DBUS_VERIFY(item->SetSecret(encrypted));
@@ -2104,6 +2230,17 @@ QSharedPointer<ItemProxy> TestGuiFdoSecrets::getFirstItem(const QSharedPointer<C
     DBUS_GET(itemPaths, coll->items());
     VERIFY(!itemPaths.isEmpty());
     return getProxy<ItemProxy>(itemPaths.first());
+}
+
+Entry* TestGuiFdoSecrets::entryForItem(const QSharedPointer<ItemProxy>& item)
+{
+    VERIFY(item);
+    DBUS_GET(attrs, item->attributes());
+    const auto uuid = QUuid::fromRfc4122(QByteArray::fromHex(attrs.value(ItemAttributes::UuidKey).toLatin1()));
+    VERIFY(!uuid.isNull());
+    auto entry = m_db->rootGroup()->findEntryByUuid(uuid);
+    VERIFY(entry);
+    return entry;
 }
 
 QSharedPointer<ItemProxy> TestGuiFdoSecrets::createItem(const QSharedPointer<SessionProxy>& sess,
