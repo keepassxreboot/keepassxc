@@ -196,6 +196,8 @@ Files: share/icons/application/scalable/actions/application-exit.svg
        share/icons/application/scalable/actions/message-close.svg
        share/icons/application/scalable/actions/move-down.svg
        share/icons/application/scalable/actions/move-up.svg
+       share/icons/application/scalable/actions/go-next.svg
+       share/icons/application/scalable/actions/go-previous.svg
        share/icons/application/scalable/actions/object-locked.svg
        share/icons/application/scalable/actions/object-unlocked.svg
        share/icons/application/scalable/actions/onepassword.svg

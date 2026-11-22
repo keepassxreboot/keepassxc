@@ -380,6 +380,8 @@ MainWindow::MainWindow()
     m_ui->actionEntryRemoveFromAgent->setIcon(icons()->icon("utilities-terminal"));
     m_ui->menuTags->setIcon(icons()->icon("tag-multiple"));
     m_ui->actionEntryDownloadIcon->setIcon(icons()->icon("favicon-download"));
+    m_ui->actionGroupNavigateBack->setIcon(icons()->icon("go-previous"));
+    m_ui->actionGroupNavigateForward->setIcon(icons()->icon("go-next"));
     m_ui->actionGroupSortAsc->setIcon(icons()->icon("sort-alphabetical-ascending"));
     m_ui->actionGroupSortDesc->setIcon(icons()->icon("sort-alphabetical-descending"));
 
@@ -519,6 +521,8 @@ MainWindow::MainWindow()
     m_actionMultiplexer.connect(m_ui->actionGroupEmptyRecycleBin, SIGNAL(triggered()), SLOT(emptyRecycleBin()));
     m_actionMultiplexer.connect(m_ui->actionGroupSortAsc, SIGNAL(triggered()), SLOT(sortGroupsAsc()));
     m_actionMultiplexer.connect(m_ui->actionGroupSortDesc, SIGNAL(triggered()), SLOT(sortGroupsDesc()));
+    m_actionMultiplexer.connect(m_ui->actionGroupNavigateBack, SIGNAL(triggered()), SLOT(navigateBack()));
+    m_actionMultiplexer.connect(m_ui->actionGroupNavigateForward, SIGNAL(triggered()), SLOT(navigateForward()));
     m_actionMultiplexer.connect(m_ui->actionGroupDownloadFavicons, SIGNAL(triggered()), SLOT(downloadAllFavicons()));
 
     connect(m_ui->actionSettings, SIGNAL(toggled(bool)), SLOT(switchToSettings(bool)));
@@ -550,6 +554,10 @@ MainWindow::MainWindow()
     m_ui->toolBar->installEventFilter(eventFilter);
     m_ui->tabWidget->tabBar()->installEventFilter(eventFilter);
     installEventFilter(eventFilter);
+
+    // Mouse side buttons (Back/Forward) navigate the group history, like in browsers and file managers.
+    // They must be caught application-wide because the item views would otherwise consume them.
+    qApp->installEventFilter(this);
 
 #ifdef Q_OS_MACOS
     setUnifiedTitleAndToolBarOnMac(true);
@@ -661,6 +669,7 @@ MainWindow::MainWindow()
 
 MainWindow::~MainWindow()
 {
+    qApp->removeEventFilter(this);
 #ifdef KPXC_FEATURE_SSHAGENT
     sshAgent()->removeAllIdentities();
 #endif
@@ -972,6 +981,8 @@ void MainWindow::updateMenuActionState()
     m_ui->actionClearSSHAgent->setEnabled(sshAgent()->isEnabled());
 #endif
 
+    m_ui->actionGroupNavigateBack->setEnabled(inDatabase && dbWidget->canNavigateBack());
+    m_ui->actionGroupNavigateForward->setEnabled(inDatabase && dbWidget->canNavigateForward());
     m_ui->actionGroupNew->setEnabled(groupSelected && !inRecycleBin);
     m_ui->actionGroupEdit->setEnabled(groupSelected);
     m_ui->actionGroupClone->setEnabled(groupSelected && dbWidget->canCloneCurrentGroup());
@@ -2111,6 +2122,8 @@ void MainWindow::initActionCollection()
                     m_ui->actionEntryRemoveFromAgent,
                     m_ui->actionEntryRestore,
                     // Group Menu
+                    m_ui->actionGroupNavigateBack,
+                    m_ui->actionGroupNavigateForward,
                     m_ui->actionGroupNew,
                     m_ui->actionGroupEdit,
                     m_ui->actionGroupClone,
@@ -2165,6 +2178,9 @@ void MainWindow::initActionCollection()
     ac->setDefaultShortcut(m_ui->actionSettings, QKeySequence::Preferences);
     ac->setDefaultShortcut(m_ui->actionQuit, QKeySequence::Quit);
     ac->setDefaultShortcut(m_ui->actionEntryNew, QKeySequence::New);
+    // Platform-standard Back/Forward keys (Alt+Left/Alt+Right on Linux and Windows)
+    ac->setDefaultShortcut(m_ui->actionGroupNavigateBack, QKeySequence::Back);
+    ac->setDefaultShortcut(m_ui->actionGroupNavigateForward, QKeySequence::Forward);
 
     // Prevent conflicts with global Mac shortcuts (force Control on all platforms)
     // Note: Qt::META means Ctrl on Mac.
@@ -2174,6 +2190,46 @@ void MainWindow::initActionCollection()
 #endif
 
     QTimer::singleShot(1, ac, &ActionCollection::restoreShortcuts);
+}
+
+/**
+ * Handle the mouse Back/Forward (side) buttons anywhere inside the main window while a
+ * database is shown in view mode. The buttons are swallowed there so that the item views
+ * do not change their selection on a side-button click.
+ */
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    const auto type = event->type();
+    if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonDblClick
+        && type != QEvent::MouseButtonRelease) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    auto mouseEvent = static_cast<QMouseEvent*>(event);
+    const auto button = mouseEvent->button();
+    if (button != Qt::BackButton && button != Qt::ForwardButton) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    auto widget = qobject_cast<QWidget*>(watched);
+    if (!widget || widget->window() != this || m_ui->stackedWidget->currentIndex() != DatabaseTabScreen) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    auto dbWidget = m_ui->tabWidget->currentDatabaseWidget();
+    if (!dbWidget || dbWidget->currentMode() != DatabaseWidget::Mode::ViewMode) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    // A quick second click arrives as a double-click instead of a press; treat both as a step
+    if (type != QEvent::MouseButtonRelease) {
+        if (button == Qt::BackButton) {
+            dbWidget->navigateBack();
+        } else {
+            dbWidget->navigateForward();
+        }
+    }
+    return true;
 }
 
 MainWindowEventFilter::MainWindowEventFilter(QObject* parent)

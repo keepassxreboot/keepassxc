@@ -64,6 +64,8 @@
         <file>application/scalable/actions/message-close.svg</file>
         <file>application/scalable/actions/move-down.svg</file>
         <file>application/scalable/actions/move-up.svg</file>
+        <file>application/scalable/actions/go-next.svg</file>
+        <file>application/scalable/actions/go-previous.svg</file>
         <file>application/scalable/actions/object-locked.svg</file>
         <file>application/scalable/actions/object-unlocked.svg</file>
         <file>application/scalable/actions/onepassword.svg</file>

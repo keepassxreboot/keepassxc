@@ -355,6 +355,9 @@
     <property name="title">
      <string>&amp;Groups</string>
     </property>
+    <addaction name="actionGroupNavigateBack"/>
+    <addaction name="actionGroupNavigateForward"/>
+    <addaction name="separator"/>
     <addaction name="actionGroupEmptyRecycleBin"/>
     <addaction name="separator"/>
     <addaction name="actionGroupNew"/>
@@ -618,6 +621,28 @@
    </property>
    <property name="toolTip">
     <string>Sort Groups A-Z</string>
+   </property>
+  </action>
+  <action name="actionGroupNavigateBack">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Go &amp;Back</string>
+   </property>
+   <property name="toolTip">
+    <string>Go back to the previous group</string>
+   </property>
+  </action>
+  <action name="actionGroupNavigateForward">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Go &amp;Forward</string>
+   </property>
+   <property name="toolTip">
+    <string>Go forward to the next group</string>
    </property>
   </action>
   <action name="actionGroupSortDesc">
