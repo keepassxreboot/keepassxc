@@ -152,6 +152,7 @@ private slots:
     void handleDatabaseUnlockDialogFinished(bool accepted, DatabaseWidget* dbWidget);
 
 private:
+    static Entry* resolvePasswordReferenceTarget(Entry* entry, const Group* rootGroup);
     enum Access
     {
         Denied,

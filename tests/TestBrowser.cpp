@@ -1378,3 +1378,50 @@ void TestBrowser::testBrowserHostCoalescedMessaging()
     QVERIFY(result.length() == 1);
     QCOMPARE(result.first(), secondOriginalMessage);
 }
+
+void TestBrowser::testPasswordReferenceResolution()
+{
+    auto db = QSharedPointer<Database>::create();
+    auto* root = db->rootGroup();
+
+    auto* target = new Entry();
+    target->setUuid(QUuid::createUuid());
+    target->setTitle("Target");
+    target->setPassword("secret");
+    target->setGroup(root);
+
+    // UUID reference is followed
+    auto* byUuid = new Entry();
+    byUuid->setUuid(QUuid::createUuid());
+    byUuid->setPassword(QString("{REF:P@I:%1}").arg(target->uuidToHex()));
+    byUuid->setGroup(root);
+    QCOMPARE(BrowserService::resolvePasswordReferenceTarget(byUuid, root), target);
+
+    // Plain entry resolves to itself
+    QCOMPARE(BrowserService::resolvePasswordReferenceTarget(target, root), target);
+
+    // Reference by title cannot be followed and must not loop forever
+    auto* byTitle = new Entry();
+    byTitle->setUuid(QUuid::createUuid());
+    byTitle->setPassword("{REF:P@T:Target}");
+    byTitle->setGroup(root);
+    QVERIFY(!BrowserService::resolvePasswordReferenceTarget(byTitle, root));
+
+    // Circular references must not loop forever
+    auto* a = new Entry();
+    auto* b = new Entry();
+    a->setUuid(QUuid::createUuid());
+    b->setUuid(QUuid::createUuid());
+    a->setPassword(QString("{REF:P@I:%1}").arg(b->uuidToHex()));
+    b->setPassword(QString("{REF:P@I:%1}").arg(a->uuidToHex()));
+    a->setGroup(root);
+    b->setGroup(root);
+    QVERIFY(!BrowserService::resolvePasswordReferenceTarget(a, root));
+
+    // Dangling reference
+    auto* dangling = new Entry();
+    dangling->setUuid(QUuid::createUuid());
+    dangling->setPassword(QString("{REF:P@I:%1}").arg(Tools::uuidToHex(QUuid::createUuid())));
+    dangling->setGroup(root);
+    QVERIFY(!BrowserService::resolvePasswordReferenceTarget(dangling, root));
+}

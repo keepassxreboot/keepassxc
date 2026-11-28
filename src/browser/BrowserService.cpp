@@ -49,6 +49,7 @@
 #include <QLocalSocket>
 #include <QLocale>
 #include <QProgressDialog>
+#include <QSet>
 #include <QStringView>
 #include <QUrl>
 
@@ -960,6 +961,34 @@ void BrowserService::addEntry(const EntryParameters& entryParameters,
     }
 }
 
+/**
+ * Follow UUID password references to the entry that actually holds the password.
+ *
+ * Only references by UUID can be followed. References by title, URL etc. and
+ * circular references cannot be resolved; nullptr is returned in that case.
+ */
+Entry* BrowserService::resolvePasswordReferenceTarget(Entry* entry, const Group* rootGroup)
+{
+    if (!entry || !rootGroup) {
+        return nullptr;
+    }
+
+    QSet<QUuid> visitedEntries{entry->uuid()};
+    while (entry->attributes()->isReference(EntryAttributes::PasswordKey)) {
+        const QUuid referenceUuid = entry->attributes()->referenceUuid(EntryAttributes::PasswordKey);
+        if (referenceUuid.isNull() || visitedEntries.contains(referenceUuid)) {
+            qWarning("Browser: unable to resolve password reference of entry %s", qPrintable(entry->uuidToHex()));
+            return nullptr;
+        }
+        visitedEntries.insert(referenceUuid);
+        entry = rootGroup->findEntryByUuid(referenceUuid);
+        if (!entry) {
+            return nullptr;
+        }
+    }
+    return entry;
+}
+
 bool BrowserService::updateEntry(const EntryParameters& entryParameters, const QString& uuid)
 {
     // TODO: select database based on this key id
@@ -976,14 +1005,9 @@ bool BrowserService::updateEntry(const EntryParameters& entryParameters, const Q
     }
 
     // Check if the entry password is a reference. If so, update the original entry instead
-    while (entry->attributes()->isReference(EntryAttributes::PasswordKey)) {
-        const QUuid referenceUuid = entry->attributes()->referenceUuid(EntryAttributes::PasswordKey);
-        if (!referenceUuid.isNull()) {
-            entry = db->rootGroup()->findEntryByUuid(referenceUuid);
-            if (!entry) {
-                return false;
-            }
-        }
+    entry = resolvePasswordReferenceTarget(entry, db->rootGroup());
+    if (!entry) {
+        return false;
     }
 
     auto username = entry->username();
