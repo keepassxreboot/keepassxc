@@ -17,6 +17,7 @@
 
 #include "TestSharing.h"
 
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QXmlStreamReader>
@@ -472,4 +473,50 @@ void TestSharing::testImportNeutralizesForeignReferences()
             QVERIFY(!entry->attributes()->value(key).contains("victim@example.org"));
         }
     }
+}
+
+void TestSharing::testExportOnlySharesKnownDeletions()
+{
+    QTemporaryDir directory;
+    ShareFixture fixture;
+    const auto path = directory.filePath("share.kdbx");
+
+    // Deletion history of private entries
+    const QUuid privateDeleted = QUuid::createUuid();
+    fixture.db->addDeletedObject({privateDeleted, QDateTime::currentDateTimeUtc()});
+
+    auto readExport = [&]() {
+        auto exported = QSharedPointer<Database>::create();
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            return exported;
+        }
+        KeePass2Reader reader;
+        reader.readDatabase(&file, shareKey(fixture.reference.password), exported.data());
+        return exported;
+    };
+    auto exportedDeletions = [&]() {
+        QSet<QUuid> uuids;
+        for (const auto& object : readExport()->deletedObjects()) {
+            uuids.insert(object.uuid);
+        }
+        return uuids;
+    };
+
+    // First export: the share does not exist yet, no deletions are exported
+    auto* shared = addEntry(fixture.sharedGroup, "Shared", "user", "pass");
+    const QUuid sharedUuid = shared->uuid();
+    QVERIFY(!ShareExport::intoContainer(path, fixture.reference, fixture.sharedGroup).isError());
+    QVERIFY(exportedDeletions().isEmpty());
+
+    // Deleting a shared entry propagates, the private deletion history does not
+    delete shared;
+    QVERIFY(!ShareExport::intoContainer(path, fixture.reference, fixture.sharedGroup).isError());
+    const auto deletions = exportedDeletions();
+    QVERIFY(deletions.contains(sharedUuid));
+    QVERIFY(!deletions.contains(privateDeleted));
+
+    // Known deletions stay in the share on later exports
+    QVERIFY(!ShareExport::intoContainer(path, fixture.reference, fixture.sharedGroup).isError());
+    QVERIFY(exportedDeletions().contains(sharedUuid));
 }
