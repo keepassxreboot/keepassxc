@@ -15,6 +15,9 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "ShareImport.h"
+#include "core/EntryAttributes.h"
+#include "core/EntryPlaceholders.h"
+#include "core/Group.h"
 #include "core/Merger.h"
 #include "format/KeePass2Reader.h"
 #include "keeshare/KeeShare.h"
@@ -39,6 +42,76 @@ namespace
         }
         unzCloseCurrentFile(uf);
         return data;
+    }
+
+    /**
+     * Replace field references ({REF:...}) inside an attribute value.
+     *
+     * References are resolved against the share container only, using the
+     * given entry as context. A reference that cannot be resolved within the
+     * container is replaced by an empty string. If the entry has no group
+     * (history items) all references are removed.
+     *
+     * @return the sanitized value
+     */
+    QString neutralizeReferences(const Entry* context, QString value)
+    {
+        constexpr int maxIterations = 10;
+        for (int i = 0; i < maxIterations; ++i) {
+            const auto match = EntryPlaceholders::matchReference(value);
+            if (!match.hasMatch()) {
+                return value;
+            }
+            QString resolved;
+            if (context && context->group()) {
+                resolved = context->resolvePlaceholder(match.captured(0));
+                if (resolved == match.captured(0)) {
+                    resolved.clear();
+                }
+            }
+            value.replace(match.capturedStart(0), match.capturedLength(0), resolved);
+        }
+        // Still references left (e.g. self-reproducing values): drop the value
+        return EntryPlaceholders::matchReference(value).hasMatch() ? QString() : value;
+    }
+
+    /**
+     * Field references in a share container are resolved by KeePassXC against the
+     * database the share is merged into. A share participant could therefore inject
+     * entries like {REF:P@T:Bank} that reveal private entries of the importing user
+     * (e.g. through browser integration, auto-type or a re-export of the share).
+     * Resolve all references within the container itself before merging.
+     *
+     * @return number of attribute values that contained references
+     */
+    int neutralizeReferencesInContainer(Database* sourceDb)
+    {
+        int changed = 0;
+
+        // Resolve all values first, then write them: resolving must see the original container content.
+        // History items have no group, their references are removed.
+        QList<QPair<Entry*, QHash<QString, QString>>> pending;
+        for (auto* entry : sourceDb->rootGroup()->entriesRecursive(true)) {
+            QHash<QString, QString> values;
+            for (const auto& key : entry->attributes()->keys()) {
+                const auto value = entry->attributes()->value(key);
+                if (EntryPlaceholders::matchReference(value).hasMatch()) {
+                    values.insert(key, neutralizeReferences(entry, value));
+                }
+            }
+            if (!values.isEmpty()) {
+                pending.append({entry, values});
+            }
+        }
+        for (const auto& item : pending) {
+            auto* attributes = item.first->attributes();
+            for (auto it = item.second.constBegin(); it != item.second.constEnd(); ++it) {
+                attributes->set(it.key(), it.value(), attributes->isProtected(it.key()));
+                ++changed;
+            }
+        }
+
+        return changed;
     }
 } // namespace
 
@@ -83,6 +156,10 @@ ShareObserver::Result ShareImport::containerInto(const QString& resolvedPath,
     if (!reader.readDatabase(&buffer, key, sourceDb.data())) {
         qCritical("Error while parsing the database: %s", qPrintable(reader.errorString()));
         return {reference.path, ShareObserver::Result::Error, reader.errorString()};
+    }
+    const int neutralized = neutralizeReferencesInContainer(sourceDb.data());
+    if (neutralized > 0) {
+        qWarning("KeeShare: neutralized %d field reference(s) in %s", neutralized, qPrintable(reference.path));
     }
     sourceDb->setEmitModified(true);
 
