@@ -180,6 +180,11 @@ EditEntryWidget::EditEntryWidget(QWidget* parent)
     m_editWidgetProperties->setCustomData(m_customData.data());
 
     m_mainUi->passwordEdit->setQualityVisible(true);
+    m_mainUi->passwordEdit->enablePasswordCharacters();
+    connect(m_mainUi->passwordEdit,
+            &PasswordWidget::passwordCharactersRequested,
+            this,
+            &EditEntryWidget::passwordCharactersRequested);
 
     connect(m_mainUi->passwordEdit,
             &PasswordWidget::requestPlaceholderResolution,

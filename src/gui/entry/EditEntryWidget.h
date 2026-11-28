@@ -92,6 +92,7 @@ public:
 
 signals:
     void editFinished(bool accepted);
+    void passwordCharactersRequested(const QString& password);
     void historyEntryActivated(Entry* entry);
 
 private slots:

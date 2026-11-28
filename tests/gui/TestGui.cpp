@@ -22,6 +22,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QDialog>
+#include <QLabel>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
@@ -34,6 +35,7 @@
 #include <QTableWidget>
 #include <QTest>
 #include <QToolBar>
+#include <QToolButton>
 
 #include "config-keepassx-tests.h"
 #include "core/PasswordHealth.h"
@@ -47,6 +49,7 @@
 #include "gui/EntryPreviewWidget.h"
 #include "gui/FileDialog.h"
 #include "gui/MessageBox.h"
+#include "gui/PasswordCharactersDialog.h"
 #include "gui/PasswordGeneratorWidget.h"
 #include "gui/PasswordWidget.h"
 #include "gui/SearchWidget.h"
@@ -1067,6 +1070,112 @@ void TestGui::testDicewareEntryEntropy()
 
         QTest::mouseClick(generatedPassword, Qt::LeftButton);
         QTest::keyClick(generatedPassword, Qt::Key_Escape););
+}
+
+void TestGui::testPasswordCharacters()
+{
+    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
+    auto* entry = entryView->entryFromIndex(entryView->model()->index(0, 1));
+    // Covers "&" (Qt mnemonic marker), a space and a character outside the BMP
+    const auto password = QString::fromUtf8("aB3& \xF0\x9F\x94\x91z");
+    entry->beginUpdate();
+    entry->setPassword(password);
+    entry->endUpdate();
+    clickIndex(entryView->model()->index(0, 1), entryView, Qt::LeftButton);
+
+    // Open from the preview panel
+    auto* previewWidget = m_dbWidget->findChild<EntryPreviewWidget*>("previewWidget");
+    auto* previewButton = previewWidget->findChild<QToolButton*>("passwordCharactersButton");
+    QVERIFY(previewButton->isVisible());
+    QTest::mouseClick(previewButton, Qt::LeftButton);
+
+    QPointer<PasswordCharactersDialog> dialog = m_dbWidget->findChild<PasswordCharactersDialog*>();
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->isVisible());
+
+    const QStringList expectedText = {"a", "B", "3", "&&", QString(QChar(0x2423)), password.mid(5, 2), "z"};
+    const QStringList expectedType = {"lower", "upper", "digit", "symbol", "space", "symbol", "lower"};
+    for (int i = 0; i < expectedText.size(); ++i) {
+        auto* button = dialog->findChild<QToolButton*>(QString("characterButton%1").arg(i + 1));
+        QVERIFY(button);
+        QCOMPARE(button->text(), expectedText[i]);
+        QCOMPARE(dialog->findChild<QLabel*>(QString("typeLabel%1").arg(i + 1))->text(), expectedType[i]);
+    }
+    QVERIFY(!dialog->findChild<QToolButton*>("characterButton8"));
+
+    // Clicking a character copies only that character
+    QTest::mouseClick(dialog->findChild<QToolButton*>("characterButton4"), Qt::LeftButton);
+    QCOMPARE(QApplication::clipboard()->text(), QString("&"));
+    dialog->close();
+    QTRY_VERIFY(!dialog);
+
+    // Open from the entry editor, which uses the unsaved text of the password field
+    triggerAction("actionEntryEdit");
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+    auto* editEntryWidget = m_dbWidget->findChild<EditEntryWidget*>("editEntryWidget");
+    auto* passwordWidget = editEntryWidget->findChild<PasswordWidget*>("passwordEdit");
+    QAction* action = nullptr;
+    for (auto* candidate : passwordWidget->findChildren<QAction*>()) {
+        if (candidate->text() == "Show password characters by position") {
+            action = candidate;
+        }
+    }
+    QVERIFY(action);
+    passwordWidget->setText("");
+    QVERIFY(!action->isEnabled());
+    passwordWidget->setText("{TITLE}");
+    QVERIFY(action->isEnabled());
+    action->trigger();
+
+    dialog = m_dbWidget->findChild<PasswordCharactersDialog*>();
+    QVERIFY(dialog);
+    // Placeholders are resolved before the characters are shown
+    QCOMPARE(dialog->findChild<QToolButton*>("characterButton1")->text(), entry->title().left(1));
+
+    // Locking the database closes the dialog
+    emit m_dbWidget->databaseLockRequested();
+    QTRY_VERIFY(!dialog);
+
+    // Only a plain space is labelled as one; other invisible characters show their code point
+    passwordWidget->setText(QString("\t") + QChar(0x00A0) + QChar(0x200B));
+    action->trigger();
+    dialog = m_dbWidget->findChild<PasswordCharactersDialog*>();
+    QVERIFY(dialog);
+    const QStringList codePoints = {"U+0009", "U+00A0", "U+200B"};
+    for (int i = 0; i < codePoints.size(); ++i) {
+        QCOMPARE(dialog->findChild<QToolButton*>(QString("characterButton%1").arg(i + 1))->text(), codePoints[i]);
+        QCOMPARE(dialog->findChild<QLabel*>(QString("typeLabel%1").arg(i + 1))->text(), QString("other"));
+    }
+    dialog->close();
+    QTRY_VERIFY(!dialog);
+
+    // Very long values are capped, and a large UI font must not break the sizing
+    const auto originalFont = QApplication::font();
+    auto largeFont = originalFont;
+    largeFont.setPointSize(48);
+    QApplication::setFont(largeFont);
+    passwordWidget->setText(QString(300, 'a'));
+    action->trigger();
+    dialog = m_dbWidget->findChild<PasswordCharactersDialog*>();
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->isVisible());
+    QVERIFY(dialog->findChild<QToolButton*>("characterButton256"));
+    QVERIFY(!dialog->findChild<QToolButton*>("characterButton257"));
+    QApplication::setFont(originalFont);
+    dialog->close();
+    QTRY_VERIFY(!dialog);
+
+    auto* buttonBox = editEntryWidget->findChild<QDialogButtonBox*>("buttonBox");
+    MessageBox::setNextAnswer(MessageBox::Discard);
+    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Cancel), Qt::LeftButton);
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+
+    // A password which resolves to nothing leaves nothing to show
+    entry->beginUpdate();
+    entry->attributes()->set("Empty", "");
+    entry->setPassword("{S:Empty}");
+    entry->endUpdate();
+    QTRY_VERIFY(!previewButton->isVisible());
 }
 
 void TestGui::testTotp()

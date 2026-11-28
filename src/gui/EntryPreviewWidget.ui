@@ -240,6 +240,9 @@
               </property>
               <item row="1" column="1" colspan="2">
                <layout class="QHBoxLayout" name="horizontalLayout_7">
+                <property name="spacing">
+                 <number>6</number>
+                </property>
                 <item>
                  <widget class="QToolButton" name="togglePasswordButton">
                   <property name="text">
@@ -253,6 +256,25 @@
                   </property>
                   <property name="checkable">
                    <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QToolButton" name="passwordCharactersButton">
+                  <property name="toolTip">
+                   <string>Show password characters by position</string>
+                  </property>
+                  <property name="accessibleName">
+                   <string>Show password characters by position</string>
+                  </property>
+                  <property name="text">
+                   <string notr="true"/>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>14</width>
+                    <height>14</height>
+                   </size>
                   </property>
                  </widget>
                 </item>
