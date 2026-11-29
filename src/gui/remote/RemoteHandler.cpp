@@ -146,7 +146,7 @@ RemoteHandler::RemoteResult RemoteHandler::upload(const QString& filePath, const
             result.errorMessage = tr("Failed to upload merged database. Command `%1` exited with status code: %2")
                                       .arg(params->uploadCommand)
                                       .arg(statusCode)
-                                      + (detail.isEmpty() ? QString() : tr("\n%1").arg(detail));
+                                  + (detail.isEmpty() ? QString() : tr("\n%1").arg(detail));
         } else {
             remoteProcess->kill();
             result.success = false;

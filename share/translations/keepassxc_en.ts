@@ -2888,10 +2888,6 @@ Disable safe saves and try again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remote sync &apos;%1&apos; failed: %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Syncing...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2985,6 +2981,11 @@ Disable safe saves and try again?</source>
     </message>
     <message>
         <source>Merge canceled, no changes were made.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remote sync &apos;%1&apos; failed:
+%2</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -9608,6 +9609,11 @@ This option is deprecated, use --set-key-file instead.</source>
     </message>
     <message>
         <source>Failed to upload merged database. Command `%1` exited with status code: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>
+%1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
