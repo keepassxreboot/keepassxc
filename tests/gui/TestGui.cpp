@@ -1638,7 +1638,27 @@ void TestGui::testSaveAs()
 
     fileInfo.refresh();
     QCOMPARE(fileInfo.lastModified(), lastModified);
+
+    // The new file is the most recent database
+    const auto lastDatabases = config()->get(Config::LastDatabases).toStringList();
+    QVERIFY(!lastDatabases.isEmpty());
+    QCOMPARE(lastDatabases.first(), QDir::toNativeSeparators(tmpFileName));
     tmpFile.remove();
+
+    // Saving reports whether the file was written
+    QVERIFY(tmpFile.open());
+    tmpFileName = tmpFile.fileName();
+    tmpFile.remove();
+    m_db->metadata()->setName("testSaveAs2");
+    fileDialog()->setNextFileName(tmpFileName);
+    QVERIFY(m_dbWidget->saveAs());
+    QVERIFY(QFile::exists(tmpFileName));
+    QFile::remove(tmpFileName);
+
+    // A file that cannot be written is not a save
+    m_db->metadata()->setName("testSaveAs3");
+    fileDialog()->setNextFileName(QDir(tmpFileName).filePath("missing/database.kdbx"));
+    QVERIFY(!m_dbWidget->saveAs());
 }
 
 void TestGui::testSaveBackup()
