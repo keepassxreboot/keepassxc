@@ -18,6 +18,7 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
 set(core_SOURCES
         core/Alloc.cpp
+        core/AutoOpen.cpp
         core/AutoTypeAssociations.cpp
         core/Base32.cpp
         core/Bootstrap.cpp
