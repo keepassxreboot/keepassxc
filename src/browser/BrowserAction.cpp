@@ -313,7 +313,8 @@ QJsonObject BrowserAction::handleSetLogin(const QJsonObject& json, const QString
     const auto downloadFavicon = browserRequest.getString("downloadFavicon");
     const QString realm;
 
-    if (EntryPlaceholders::containsPlaceholder(login) || EntryPlaceholders::containsPlaceholder(password)) {
+    if (EntryPlaceholders::containsPlaceholder(login) || EntryPlaceholders::containsPlaceholder(password)
+        || EntryPlaceholders::containsPlaceholder(url)) {
         return getErrorReply(action, ERROR_KEEPASS_CANNOT_USE_REFERENCES);
     }
 
