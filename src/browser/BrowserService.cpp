@@ -952,9 +952,6 @@ void BrowserService::addEntry(const EntryParameters& entryParameters,
         entry->setGroup(getDefaultEntryGroup(db));
     }
 
-    const QString host = QUrl(entryParameters.siteUrl).host();
-    const QString submitHost = QUrl(entryParameters.formUrl).host();
-
     if (downloadFavicon && m_currentDatabaseWidget) {
         m_currentDatabaseWidget->downloadFaviconInBackground(entry);
     }
