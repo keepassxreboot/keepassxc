@@ -71,6 +71,7 @@ private slots:
     void testAutoType();
     void testTrayRestoreHide();
     void testShortcutConfig();
+    void testReassignWindowShortcut();
     void testMenuActionStates();
     void testDeleteEntryDuringModalDialog();
 

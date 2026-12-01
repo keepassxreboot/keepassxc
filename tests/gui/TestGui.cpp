@@ -2215,6 +2215,32 @@ void TestGui::testShortcutConfig()
     disconnect(a, nullptr, nullptr, nullptr);
 }
 
+void TestGui::testReassignWindowShortcut()
+{
+    auto ac = ActionCollection::instance();
+    auto* minimizeAction = m_mainWindow->findChild<QAction*>("actionMinimizeWindow");
+    QVERIFY(minimizeAction);
+    QVERIFY(ac->actions().contains(minimizeAction));
+    const QKeySequence seq(Qt::CTRL | Qt::Key_M);
+    QCOMPARE(minimizeAction->shortcut(), seq);
+
+    // Reassign Ctrl+M to the menubar toggle, as the shortcut settings page does on a conflict
+    auto* menubarAction = m_mainWindow->findChild<QAction*>("actionShowMenubar");
+    QVERIFY(menubarAction);
+    QCOMPARE(ac->isConflictingShortcut(menubarAction, seq), minimizeAction);
+    minimizeAction->setShortcut({});
+    menubarAction->setShortcut(seq);
+
+    const bool checked = menubarAction->isChecked();
+    QTest::keyClick(m_mainWindow.data(), Qt::Key_M, Qt::ControlModifier);
+    QCOMPARE(menubarAction->isChecked(), !checked);
+    QTest::keyClick(m_mainWindow.data(), Qt::Key_M, Qt::ControlModifier);
+    QCOMPARE(menubarAction->isChecked(), checked);
+
+    menubarAction->setShortcut(ac->defaultShortcut(menubarAction));
+    minimizeAction->setShortcut(ac->defaultShortcut(minimizeAction));
+}
+
 void TestGui::testAutoType()
 {
     // Clear entries from root group to guarantee order

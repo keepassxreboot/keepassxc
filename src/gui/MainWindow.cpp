@@ -282,9 +282,18 @@ MainWindow::MainWindow()
     connect(m_ui->menuGroups, SIGNAL(aboutToShow()), SLOT(obtainContextFocusLock()));
     connect(m_ui->menuGroups, SIGNAL(aboutToHide()), SLOT(releaseContextFocusLock()));
 
-    // Control window state
-    new QShortcut(Qt::CTRL | Qt::Key_M, this, SLOT(minimizeOrHide()));
-    new QShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_M, this, SLOT(hideWindow()));
+    // Control window state, registered as actions so the shortcuts can be reassigned
+    auto actionMinimizeWindow = new QAction(tr("Minimize Window"), this);
+    actionMinimizeWindow->setObjectName("actionMinimizeWindow");
+    connect(actionMinimizeWindow, &QAction::triggered, this, &MainWindow::minimizeOrHide);
+    auto actionHideWindow = new QAction(tr("Hide Window"), this);
+    actionHideWindow->setObjectName("actionHideWindow");
+    connect(actionHideWindow, &QAction::triggered, this, &MainWindow::hideWindow);
+    addActions({actionMinimizeWindow, actionHideWindow});
+    auto ac = ActionCollection::instance();
+    ac->addActions({actionMinimizeWindow, actionHideWindow});
+    ac->setDefaultShortcut(actionMinimizeWindow, Qt::CTRL | Qt::Key_M);
+    ac->setDefaultShortcut(actionHideWindow, Qt::CTRL | Qt::SHIFT | Qt::Key_M);
     // Control database tabs
     // Ctrl+Tab is broken on Mac, so use Alt (i.e. the Option key) - https://bugreports.qt.io/browse/QTBUG-8596
     auto dbTabModifier2 = Qt::CTRL;
