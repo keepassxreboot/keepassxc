@@ -163,8 +163,7 @@ QString BrowserMessageBuilder::encryptMessage(const QJsonObject& message,
                                               const QString& nonce,
                                               const QString& publicKey,
                                               const QString& secretKey,
-                                              const qsizetype maxLength,
-                                              const qsizetype macBytes)
+                                              const qsizetype maxLength)
 {
     if (message.isEmpty() || nonce.isEmpty()) {
         return {};
@@ -172,7 +171,7 @@ QString BrowserMessageBuilder::encryptMessage(const QJsonObject& message,
 
     const auto reply(QJsonDocument(message).toJson());
     if (!reply.isEmpty()) {
-        return encrypt(reply, nonce, publicKey, secretKey, maxLength, macBytes);
+        return encrypt(reply, nonce, publicKey, secretKey, maxLength);
     }
 
     return {};
@@ -182,14 +181,13 @@ QJsonObject BrowserMessageBuilder::decryptMessage(const QString& message,
                                                   const QString& nonce,
                                                   const QString& publicKey,
                                                   const QString& secretKey,
-                                                  const qsizetype maxLength,
-                                                  const qsizetype macBytes)
+                                                  const qsizetype maxLength)
 {
     if (message.isEmpty() || nonce.isEmpty()) {
         return {};
     }
 
-    const auto ba = decrypt(message, nonce, publicKey, secretKey, maxLength, macBytes);
+    const auto ba = decrypt(message, nonce, publicKey, secretKey, maxLength);
     if (ba.isEmpty()) {
         return {};
     }
@@ -201,8 +199,7 @@ QString BrowserMessageBuilder::encrypt(const QString& plaintext,
                                        const QString& nonce,
                                        const QString& publicKey,
                                        const QString& secretKey,
-                                       const qsizetype maxLength,
-                                       const qsizetype macBytes)
+                                       const qsizetype maxLength)
 {
     const QByteArray messageBytes = plaintext.toUtf8();
     if (messageBytes.length() > maxLength) {
@@ -237,7 +234,7 @@ QString BrowserMessageBuilder::encrypt(const QString& plaintext,
     }
 
     std::vector<unsigned char> encryptedData;
-    encryptedData.resize(maxLength + macBytes);
+    encryptedData.resize(maxLength + MacBytes);
 
     if (crypto_box_easy(encryptedData.data(),
                         messageVec.data(),
@@ -246,7 +243,7 @@ QString BrowserMessageBuilder::encrypt(const QString& plaintext,
                         publicKeyVec.data(),
                         secretKeyVec.data())
         == 0) {
-        const auto res = getQByteArray(encryptedData.data(), (macBytes + messageBytes.length()));
+        const auto res = getQByteArray(encryptedData.data(), (MacBytes + messageBytes.length()));
         const auto resBase64 = res.toBase64();
         if (resBase64.length() > BrowserShared::SOCKET_BUFFER_SIZE) {
             qWarning() << "Encoded message length" << resBase64.length() << "exceeds the maximum socket buffer size.";
@@ -262,18 +259,17 @@ QByteArray BrowserMessageBuilder::decrypt(const QString& encrypted,
                                           const QString& nonce,
                                           const QString& publicKey,
                                           const QString& secretKey,
-                                          const qsizetype maxLength,
-                                          const qsizetype macBytes)
+                                          const qsizetype maxLength)
 {
     const QByteArray encryptedBytes = base64Decode(encrypted);
     if (encryptedBytes.size() == 0 && encrypted.size() > 0) {
         qWarning() << "Message is not a valid base64 encoded string.";
     }
-    if (maxLength < 0 || encryptedBytes.size() < macBytes) {
+    if (maxLength < 0 || encryptedBytes.size() < MacBytes) {
         qWarning() << "Message length" << encryptedBytes.length() << "is smaller than required.";
         return {};
     }
-    if (encryptedBytes.size() - macBytes > maxLength) {
+    if (encryptedBytes.size() - MacBytes > maxLength) {
         qWarning() << "Message length" << encryptedBytes.length() << "exceeds the maximum size.";
         return {};
     }
@@ -305,7 +301,7 @@ QByteArray BrowserMessageBuilder::decrypt(const QString& encrypted,
     }
 
     std::vector<unsigned char> decryptedData;
-    decryptedData.resize(encryptedVec.size() - macBytes);
+    decryptedData.resize(encryptedVec.size() - MacBytes);
 
     if (crypto_box_open_easy(decryptedData.data(),
                              encryptedVec.data(),

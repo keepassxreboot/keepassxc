@@ -115,28 +115,6 @@ void TestBrowser::testEncryptMessage()
     encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize + 1);
     QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP"));
 
-    // Test the same boundaries with MACBYTES-1
-    encrypted = browserMessageBuilder()->encryptMessage(
-        message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize - 1, MacBytes - 1);
-    QVERIFY(encrypted.isEmpty()); // Exceeds
-    encrypted =
-        browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize, MacBytes - 1);
-    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/o="));
-    encrypted = browserMessageBuilder()->encryptMessage(
-        message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize + 1, MacBytes - 1);
-    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/o="));
-
-    // Test the same boundaries with MACBYTES+1
-    encrypted = browserMessageBuilder()->encryptMessage(
-        message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize - 1, MacBytes + 1);
-    QVERIFY(encrypted.isEmpty()); // Exceeds
-    encrypted =
-        browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize, MacBytes + 1);
-    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rPAA=="));
-    encrypted = browserMessageBuilder()->encryptMessage(
-        message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize + 1, MacBytes + 1);
-    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rPAA=="));
-
     // Encrypt JSON with NULL character. Result will be {"action": "test"}.
     message["action"] = "test\u0000-action";
     encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY);
@@ -183,20 +161,6 @@ void TestBrowser::testDecryptMessage()
     QCOMPARE(decrypted["action"].toString(), QString("test-action"));
     decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize + 1);
     QCOMPARE(decrypted["action"].toString(), QString("test-action"));
-
-    // Test the same boundaries with MACBYTES-1
-    for (int i = messageSize - 1; i <= messageSize + 1; ++i) {
-        decrypted =
-            browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, i, MacBytes - 1);
-        QVERIFY(decrypted.isEmpty());
-    }
-
-    // Test the same boundaries with MACBYTES+1
-    for (int i = messageSize - 1; i <= messageSize + 1; ++i) {
-        decrypted =
-            browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, i, MacBytes + 1);
-        QCOMPARE(decrypted["action"].toString(), QString("test-action"));
-    }
 
     // Malformed base64
     decrypted = browserMessageBuilder()->decryptMessage(
