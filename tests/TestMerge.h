@@ -36,6 +36,8 @@ private slots:
     void testResolveGroupConflictOlder();
     void testMergeNotModified();
     void testMergeModified();
+    void testMergeHistoryWithHistoryLimit_data();
+    void testMergeHistoryWithHistoryLimit();
     void testResolveConflictEntry_Synchronize();
     void testResolveConflictEntry_KeepNewer();
     void testDeletionConflictEntry_Synchronized();
