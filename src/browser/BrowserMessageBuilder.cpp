@@ -24,6 +24,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+
+#include <algorithm>
+
 #ifdef QT_DEBUG
 #include <QDebug>
 #endif
@@ -237,7 +240,8 @@ QString BrowserMessageBuilder::encrypt(const QString& plaintext,
     }
 
     std::vector<unsigned char> encryptedData;
-    encryptedData.resize(maxLength + macBytes);
+    encryptedData.resize(
+        maxLength + std::max<qsizetype>(macBytes, static_cast<qsizetype>(crypto_box_MACBYTES)));
 
     if (crypto_box_easy(encryptedData.data(),
                         messageVec.data(),
@@ -305,7 +309,8 @@ QByteArray BrowserMessageBuilder::decrypt(const QString& encrypted,
     }
 
     std::vector<unsigned char> decryptedData;
-    decryptedData.resize(encryptedVec.size() - macBytes);
+    decryptedData.resize(encryptedVec.size()
+                         - std::min<qsizetype>(macBytes, static_cast<qsizetype>(crypto_box_MACBYTES)));
 
     if (crypto_box_open_easy(decryptedData.data(),
                              encryptedVec.data(),
