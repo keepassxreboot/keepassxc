@@ -33,6 +33,7 @@
 
 #include "autotype/AutoType.h"
 #include "core/AsyncTask.h"
+#include "core/DatabaseSaver.h"
 #include "core/EntrySearcher.h"
 #include "core/Merger.h"
 #include "core/Tools.h"
@@ -91,9 +92,9 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     , m_databaseOpenWidget(new DatabaseOpenWidget(this))
     , m_groupView(new GroupView(m_db.data(), this))
     , m_tagView(new TagView(this))
-    , m_saveAttempts(0)
     , m_remoteSettings(new RemoteSettings(m_db, this))
     , m_entrySearcher(new EntrySearcher(false))
+    , m_saver(new DatabaseSaver(this))
 {
     Q_ASSERT(m_db);
 
@@ -226,12 +227,12 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
 
     connectDatabaseSignals();
 
-    m_blockAutoSave = false;
     m_reloading = false;
 
-    m_autosaveTimer = new QTimer(this);
-    m_autosaveTimer->setSingleShot(true);
-    connect(m_autosaveTimer, SIGNAL(timeout()), this, SLOT(onAutosaveDelayTimeout()));
+    m_saver->setDatabase(m_db);
+    connect(m_saver, &DatabaseSaver::writeStarted, this, &DatabaseWidget::onWriteStarted);
+    connect(m_saver, &DatabaseSaver::writeFinished, this, &DatabaseWidget::onWriteFinished);
+    connect(m_saver, &DatabaseSaver::autoSaveRequested, this, &DatabaseWidget::save);
 
     m_searchLimitGroup = config()->get(Config::SearchLimitGroup).toBool();
 
@@ -486,6 +487,7 @@ void DatabaseWidget::replaceDatabase(QSharedPointer<Database> db)
     // signals triggering dangling pointers.
     auto oldDb = m_db;
     m_db = std::move(db);
+    m_saver->setDatabase(m_db);
     connectDatabaseSignals();
     m_groupView->changeDatabase(m_db);
     m_tagView->setDatabase(m_db);
@@ -1355,7 +1357,7 @@ void DatabaseWidget::loadDatabase(bool accepted)
 
         m_groupBeforeLock = QUuid();
         m_entryBeforeLock = QUuid();
-        m_saveAttempts = 0;
+        m_saver->resetFailedSaves();
         emit databaseUnlocked();
 #ifdef KPXC_FEATURE_SSHAGENT
         sshAgent()->databaseUnlocked(m_db);
@@ -1854,41 +1856,12 @@ void DatabaseWidget::onDatabaseModified()
 {
     refreshSearch();
     m_remoteSettings->loadSettings();
-    int autosaveDelayMs = m_db->metadata()->autosaveDelayMin() * 60 * 1000; // min to msec for QTimer
-    bool autosaveAfterEveryChangeConfig = config()->get(Config::AutoSaveAfterEveryChange).toBool();
-    if (autosaveDelayMs > 0 && autosaveAfterEveryChangeConfig) {
-        // reset delay when modified
-        m_autosaveTimer->start(autosaveDelayMs);
-        return;
-    }
-    if (!m_blockAutoSave && autosaveAfterEveryChangeConfig) {
-        save();
-    } else {
-        // Only block once, then reset
-        m_blockAutoSave = false;
-    }
-}
-
-void DatabaseWidget::onAutosaveDelayTimeout()
-{
-    const bool isAutosaveDelayEnabled = m_db->metadata()->autosaveDelayMin() > 0;
-    const bool autosaveAfterEveryChangeConfig = config()->get(Config::AutoSaveAfterEveryChange).toBool();
-    if (!(isAutosaveDelayEnabled && autosaveAfterEveryChangeConfig)) {
-        // User might disable the delay/autosave while the timer is running
-        return;
-    }
-    if (!m_blockAutoSave) {
-        save();
-    } else {
-        // Only block once, then reset
-        m_blockAutoSave = false;
-    }
+    m_saver->databaseModified();
 }
 
 void DatabaseWidget::triggerAutosaveTimer()
 {
-    m_autosaveTimer->stop();
-    QMetaObject::invokeMethod(m_autosaveTimer, "timeout");
+    m_saver->triggerAutoSaveTimer();
 }
 
 void DatabaseWidget::onDatabaseNonDataChanged()
@@ -2116,7 +2089,7 @@ bool DatabaseWidget::lock()
     } else if (m_db->hasNonDataChanges() && config()->get(Config::AutoSaveNonDataChanges).toBool()) {
         // Silently auto-save non-data changes, ignore errors
         QString errorMessage;
-        performSave(errorMessage);
+        m_saver->write(errorMessage);
     }
 
     if (m_groupView->currentGroup()) {
@@ -2152,14 +2125,14 @@ void DatabaseWidget::reloadDatabaseFile(bool triggeredBySave)
 {
     if (triggeredBySave) {
         // not a failed save attempt due to file locking
-        m_saveAttempts = 0;
+        m_saver->resetFailedSaves();
     }
     // Ignore reload if we are locked, saving, reloading, or currently editing an entry or group
     if (!m_db || isLocked() || isEntryEditActive() || isGroupEditActive() || isSaving() || m_reloading) {
         return;
     }
 
-    m_blockAutoSave = true;
+    m_saver->setAutoSaveBlocked(true);
     m_reloading = true;
 
     emit reloadBegin();
@@ -2233,7 +2206,7 @@ void DatabaseWidget::reloadDatabaseFile(bool triggeredBySave)
         replaceDatabase(db);
         processAutoOpen();
         restoreGroupEntryFocus(groupBeforeReload, entryBeforeReload);
-        m_blockAutoSave = false;
+        m_saver->setAutoSaveBlocked(false);
 
         emit updateSyncProgress(100, tr("Reload successful"));
         reloadFinish(false);
@@ -2253,7 +2226,7 @@ void DatabaseWidget::reloadDatabaseFile(bool triggeredBySave)
             // db file gone or invalid so mark modified
             m_db->markAsModified();
         }
-        m_blockAutoSave = false;
+        m_saver->setAutoSaveBlocked(false);
         reloadFinish();
         return;
     }
@@ -2290,7 +2263,7 @@ void DatabaseWidget::reloadDatabaseFile(bool triggeredBySave)
         case MessageBox::Overwrite:
         case MessageBox::Ignore:
             m_db->setIgnoreFileChangesUntilSaved(true);
-            m_blockAutoSave = false;
+            m_saver->setAutoSaveBlocked(false);
             reloadFinish(!triggeredBySave);
             // If triggered by save, attempt another save
             if (triggeredBySave) {
@@ -2508,20 +2481,13 @@ bool DatabaseWidget::save()
         return saveAs();
     }
 
-    // Prevent recursions and infinite save loops
-    m_blockAutoSave = true;
-    ++m_saveAttempts;
-
     QString errorMessage;
-    if (performSave(errorMessage)) {
-        m_saveAttempts = 0;
-        m_blockAutoSave = false;
-        m_autosaveTimer->stop(); // stop autosave delay to avoid triggering another save
+    if (m_saver->save(errorMessage)) {
         hideMessage();
         return true;
     }
 
-    if (m_saveAttempts > 2 && config()->get(Config::UseAtomicSaves).toBool()) {
+    if (m_saver->safeSavesKeepFailing()) {
         // Saving failed 3 times, issue a warning and attempt to resolve
         auto result = MessageBox::question(this,
                                            tr("Disable safe saves?"),
@@ -2577,7 +2543,8 @@ bool DatabaseWidget::saveAs()
     bool ok = false;
     if (!newFilePath.isEmpty()) {
         QString errorMessage;
-        if (!performSave(errorMessage, newFilePath)) {
+        ok = m_saver->write(errorMessage, newFilePath);
+        if (!ok) {
             showMessage(tr("Writing the database failed: %1").arg(errorMessage),
                         MessageWidget::Error,
                         true,
@@ -2588,9 +2555,9 @@ bool DatabaseWidget::saveAs()
     return ok;
 }
 
-bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
+void DatabaseWidget::onWriteStarted()
 {
-    QPointer<QWidget> focusWidget(qApp->focusWidget());
+    m_focusBeforeWrite = qApp->focusWidget();
 
     // Lock out interactions
     auto mainWindow = getMainWindow();
@@ -2598,53 +2565,20 @@ bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
         mainWindow->setDisabled(true);
     }
     QApplication::processEvents();
+}
 
-    Database::SaveAction saveAction = Database::Atomic;
-    if (!config()->get(Config::UseAtomicSaves).toBool()) {
-        if (config()->get(Config::UseDirectWriteSaves).toBool()) {
-            saveAction = Database::DirectWrite;
-        } else {
-            saveAction = Database::TempFile;
-        }
-    }
-
-    QString backupFilePath;
-    if (config()->get(Config::BackupBeforeSave).toBool()) {
-        backupFilePath = config()->get(Config::BackupFilePathPattern).toString();
-        // Fall back to default
-        if (backupFilePath.isEmpty()) {
-            backupFilePath = config()->getDefault(Config::BackupFilePathPattern).toString();
-        }
-
-        QFileInfo dbFileInfo(m_db->filePath());
-        backupFilePath = Tools::substituteBackupFilePath(backupFilePath, dbFileInfo.canonicalFilePath());
-        if (!backupFilePath.isNull()) {
-            // Note that we cannot guarantee that backupFilePath is actually a valid filename. QT currently provides
-            // no function for this. Moreover, we don't check if backupFilePath is a file and not a directory.
-            // If this isn't the case, just let the backup fail.
-            if (QDir::isRelativePath(backupFilePath)) {
-                backupFilePath = QDir::cleanPath(dbFileInfo.absolutePath() + QDir::separator() + backupFilePath);
-            }
-        }
-    }
-
-    bool ok;
-    if (fileName.isEmpty()) {
-        ok = m_db->save(saveAction, backupFilePath, &errorMessage);
-    } else {
-        ok = m_db->saveAs(fileName, saveAction, backupFilePath, &errorMessage);
-    }
-
+void DatabaseWidget::onWriteFinished()
+{
     // Return control
+    auto mainWindow = getMainWindow();
     if (mainWindow) {
         mainWindow->setDisabled(false);
     }
 
-    if (focusWidget && focusWidget->isVisible()) {
-        focusWidget->setFocus();
+    if (m_focusBeforeWrite && m_focusBeforeWrite->isVisible()) {
+        m_focusBeforeWrite->setFocus();
     }
-
-    return ok;
+    m_focusBeforeWrite.clear();
 }
 
 /**
@@ -2672,20 +2606,8 @@ bool DatabaseWidget::saveBackup()
         return false;
     }
 
-    // Record modified state so we can restore after save
-    bool modified = m_db->isModified();
-
     QString error;
-    bool ok = m_db->saveAs(newFilePath, Database::DirectWrite, {}, &error);
-
-    // Restore database to original state
-    m_db->setFilePath(oldFilePath);
-    if (modified) {
-        // Source database is marked as clean when copy is saved, even if source has unsaved changes
-        m_db->markAsModified();
-    }
-
-    if (!ok) {
+    if (!m_saver->writeCopy(newFilePath, error)) {
         // Failed to save backup, post the error
         showErrorMessage(tr("Failed to save backup database: %1").arg(error));
         return false;
