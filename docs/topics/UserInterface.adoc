@@ -29,6 +29,9 @@ To enable it:
 . Under *Entry Management*, check the box for _"Copy data on double clicking field in entry view"_.
 ====
 
+=== Viewing Individual Password Characters
+Some websites, such as banks, ask for only certain characters of your password, for example the 2nd, 5th and 9th. Click the magnifying glass button next to the password, either in the preview panel or in the password field while viewing or editing an entry. A window shows each character in large type with its position and type (upper case, lower case, digit and so on). Click a character to copy it to the clipboard.
+
 === Toolbar
 The toolbar provides a quick way to perform common tasks with your database. Some entries in the toolbar are dynamically disabled based on the information contained in the selected entry. Every common action in KeePassXC can be controlled with a keyboard shortcut as well.
 

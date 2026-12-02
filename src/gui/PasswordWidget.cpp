@@ -78,6 +78,16 @@ PasswordWidget::PasswordWidget(QWidget* parent)
     m_ui->passwordEdit->addAction(m_passwordGeneratorAction, QLineEdit::TrailingPosition);
     m_passwordGeneratorAction->setVisible(false);
 
+    m_passwordCharactersAction =
+        new QAction(icons()->icon("system-search"), tr("Show password characters by position"), this);
+    m_ui->passwordEdit->addAction(m_passwordCharactersAction, QLineEdit::TrailingPosition);
+    m_passwordCharactersAction->setVisible(false);
+    connect(m_passwordCharactersAction, &QAction::triggered, this, [this] {
+        QString resolvedPwd = text();
+        emit requestPlaceholderResolution(text(), resolvedPwd);
+        emit passwordCharactersRequested(resolvedPwd);
+    });
+
     m_capslockAction =
         new QAction(icons()->icon("dialog-warning", true, StateColorPalette().color(StateColorPalette::Error)),
                     tr("Warning: Caps Lock enabled!"),
@@ -96,6 +106,7 @@ PasswordWidget::PasswordWidget(QWidget* parent)
         emit requestPlaceholderResolution(pwd, resolvedPwd);
 
         updatePasswordStrength(resolvedPwd);
+        m_passwordCharactersAction->setEnabled(!resolvedPwd.isEmpty());
         emit textChanged(pwd);
     });
 }
@@ -167,6 +178,12 @@ void PasswordWidget::enablePasswordGenerator()
         m_passwordGeneratorAction->setVisible(true);
         connect(m_passwordGeneratorAction, &QAction::triggered, this, &PasswordWidget::popupPasswordGenerator);
     }
+}
+
+void PasswordWidget::enablePasswordCharacters()
+{
+    m_passwordCharactersAction->setVisible(true);
+    m_passwordCharactersAction->setEnabled(!text().isEmpty());
 }
 
 void PasswordWidget::setShowPassword(bool show)

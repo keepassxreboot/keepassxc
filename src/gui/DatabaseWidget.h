@@ -201,6 +201,7 @@ public slots:
     void filterByTag();
     void setTag(QAction* action);
     void showTotp();
+    void showPasswordCharacters(const QString& password);
     void showTotpKeyQrCode();
     void copyTotp();
     void copyPasswordTotp();

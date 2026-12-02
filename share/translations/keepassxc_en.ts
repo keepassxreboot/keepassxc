@@ -4533,6 +4533,10 @@ Would you like to overwrite the existing attachment?</source>
         <source>Double click to copy to clipboard</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Show password characters by position</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EntryURLModel</name>
@@ -7099,6 +7103,64 @@ The following data is missing:
     </message>
 </context>
 <context>
+    <name>PasswordCharactersDialog</name>
+    <message>
+        <source>Password Characters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click a character to copy it to the clipboard.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy character %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Character %1: %2 %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>digit</source>
+        <comment>Type of a password character</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>upper</source>
+        <comment>Type of a password character: upper case letter</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>lower</source>
+        <comment>Type of a password character: lower case letter</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>letter</source>
+        <comment>Type of a password character: letter without case</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>space</source>
+        <comment>Type of a password character</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>symbol</source>
+        <comment>Type of a password character</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Only the first %1 characters are shown.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>other</source>
+        <comment>Type of a password character: invisible or control character</comment>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>PasswordEditWidget</name>
     <message>
         <source>Enter password:</source>
@@ -7486,6 +7548,10 @@ Do you want to overwrite it?</source>
     </message>
     <message>
         <source>Toggle password visibility using Control + H. Open the password generator using Control + G.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show password characters by position</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
