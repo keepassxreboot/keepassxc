@@ -358,6 +358,9 @@ To setup an entry for auto open perform the following steps:
   c. Prepend an exclamation mark (`!`) to explicitly exclude a device.
   d. Examples: `LAPTOP, DESKTOP` will auto open on a computer named LAPTOP or DESKTOP. `!LAPTOP` will auto open on all devices *not* named LAPTOP.
 
+.Skipping automatic opening
+To skip entries from triggering automatic open, set the entry to be expired. You will still be able to manually open the database by clicking the kdbx url.
+
 .Auto open IfDevice example
 image::autoopen_ifdevice.png[]
 
