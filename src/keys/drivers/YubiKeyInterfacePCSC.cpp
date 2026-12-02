@@ -254,10 +254,15 @@ namespace
             // pioRecvPci is nullptr because we do not expect any PCI response header
             const SCUINT dwRecvBufferSize = dwRecvLength;
             rv = SCardTransmit(handle, pioSendPci, pbSendBuffer, dwSendLength, nullptr, pbRecvBuffer, &dwRecvLength);
+            if (rv != SCARD_S_SUCCESS) {
+                // On failure the returned length does not describe valid data in the buffer.
+                // For example, pcsc-lite reports the required size on SCARD_E_INSUFFICIENT_BUFFER.
+                return rv;
+            }
 
-            if (dwRecvLength < 2) {
+            if (dwRecvLength < 2 || dwRecvLength > dwRecvBufferSize) {
                 // Any valid response should be at least 2 bytes (response status)
-                // However the protocol itself could fail
+                // and must fit in the receive buffer
                 return SCARD_E_UNEXPECTED;
             }
 
@@ -272,7 +277,8 @@ namespace
                     }
                     // Overwrite Status Word in the receiving buffer
                     dwRecvLength -= 2;
-                    SCUINT dwRecvLength_sr = dwRecvBufferSize - dwRecvLength; // at least 2 bytes for SW are available
+                    const SCUINT dwRecvAvailable = dwRecvBufferSize - dwRecvLength; // at least 2 bytes for SW
+                    SCUINT dwRecvLength_sr = dwRecvAvailable;
                     const uint8_t bRecvDataSize =
                         qBound(static_cast<SCUINT>(0), dwRecvLength_sr - 2, static_cast<SCUINT>(255));
                     uint8_t pbSendBuffer_sr[] = {CLA_ISO, INS_GET_RESPONSE, 0, 0, bRecvDataSize};
@@ -284,9 +290,13 @@ namespace
                                        pbRecvBuffer + dwRecvLength,
                                        &dwRecvLength_sr);
 
-                    // Check if any new data are received. Break if the smart card's status is other than success,
-                    // or no new bytes were received.
-                    if (!(rv == SCARD_S_SUCCESS && dwRecvLength_sr >= 2)) {
+                    // Break if the transmission failed, or if the response does not contain a status word
+                    // or does not fit in the remaining buffer space.
+                    if (rv != SCARD_S_SUCCESS) {
+                        break;
+                    }
+                    if (dwRecvLength_sr < 2 || dwRecvLength_sr > dwRecvAvailable) {
+                        rv = SCARD_E_UNEXPECTED;
                         break;
                     }
 
