@@ -33,6 +33,7 @@
 
 #include "autotype/AutoType.h"
 #include "core/AsyncTask.h"
+#include "core/AutoOpen.h"
 #include "core/EntrySearcher.h"
 #include "core/Merger.h"
 #include "core/Tools.h"
@@ -2761,89 +2762,19 @@ void DatabaseWidget::processAutoOpen()
 {
     Q_ASSERT(m_db);
 
-    auto* autoopenGroup = m_db->rootGroup()->findGroupByPath("/AutoOpen");
-    if (!autoopenGroup) {
-        return;
-    }
-
-    for (const auto* entry : autoopenGroup->entries()) {
-        if (entry->isExpired() || entry->url().isEmpty()
-            || (entry->password().isEmpty() && entry->username().isEmpty())) {
-            continue;
-        }
-
-        // Support ifDevice advanced entry, a comma separated list of computer names
-        // that control whether to perform AutoOpen on this entry or not. Can be
-        // negated using '!'
-        auto ifDevice = entry->attribute("IfDevice");
-        if (!ifDevice.isEmpty()) {
-            bool loadDb = false;
-            auto hostName = QHostInfo::localHostName();
-            for (auto& device : ifDevice.split(",")) {
-                device = device.trimmed();
-                if (device.startsWith("!")) {
-                    if (device.mid(1).compare(hostName, Qt::CaseInsensitive) == 0) {
-                        // Machine name matched an exclusion, don't load this database
-                        loadDb = false;
-                        break;
-                    } else {
-                        // Not matching an exclusion allows loading on all machines
-                        loadDb = true;
-                    }
-                } else if (device.compare(hostName, Qt::CaseInsensitive) == 0) {
-                    // Explicitly named for loading
-                    loadDb = true;
-                }
-            }
-            if (!loadDb) {
-                continue;
-            }
-        }
-
+    for (const auto* entry : AutoOpen::entries(m_db.data(), QHostInfo::localHostName())) {
         openDatabaseFromEntry(entry);
     }
 }
 
 void DatabaseWidget::openDatabaseFromEntry(const Entry* entry, bool inBackground)
 {
-    auto keyFile = entry->resolveMultiplePlaceholders(entry->username());
-    auto password = entry->resolveMultiplePlaceholders(entry->password());
-    auto databaseUrl = entry->resolveMultiplePlaceholders(entry->url());
-    if (databaseUrl.startsWith("kdbx://")) {
-        databaseUrl = databaseUrl.mid(7);
-    }
-
-    QFileInfo dbFileInfo;
-    if (databaseUrl.startsWith("file://")) {
-        QUrl url(databaseUrl);
-        dbFileInfo.setFile(url.toLocalFile());
-    } else {
-        dbFileInfo.setFile(databaseUrl);
-        if (dbFileInfo.isRelative()) {
-            QFileInfo currentpath(m_db->filePath());
-            dbFileInfo.setFile(currentpath.absoluteDir(), databaseUrl);
-        }
-    }
-
-    if (!dbFileInfo.isFile()) {
-        showErrorMessage(tr("Could not find database file: %1").arg(databaseUrl));
+    const auto target = AutoOpen::resolve(entry, m_db->filePath());
+    if (!target.isValid()) {
+        showErrorMessage(tr("Could not find database file: %1").arg(target.databaseUrl));
         return;
     }
 
-    QFileInfo keyFileInfo;
-    if (!keyFile.isEmpty()) {
-        if (keyFile.startsWith("file://")) {
-            QUrl keyfileUrl(keyFile);
-            keyFileInfo.setFile(keyfileUrl.toLocalFile());
-        } else {
-            keyFileInfo.setFile(keyFile);
-            if (keyFileInfo.isRelative()) {
-                QFileInfo currentpath(m_db->filePath());
-                keyFileInfo.setFile(currentpath.absoluteDir(), keyFile);
-            }
-        }
-    }
-
     // Request to open the database file in the background with a password and keyfile
-    emit requestOpenDatabase(dbFileInfo.canonicalFilePath(), inBackground, password, keyFileInfo.canonicalFilePath());
+    emit requestOpenDatabase(target.databasePath, inBackground, target.password, target.keyFilePath);
 }
