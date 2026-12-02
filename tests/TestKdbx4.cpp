@@ -19,6 +19,7 @@
 
 #include "config-keepassx-tests.h"
 #include "core/Metadata.h"
+#include "format/Kdbx4Writer.h"
 #include "format/KdbxXmlReader.h"
 #include "format/KdbxXmlWriter.h"
 #include "format/KeePass2.h"
@@ -28,6 +29,7 @@
 #include "keys/PasswordKey.h"
 #include "mock/MockChallengeResponseKey.h"
 #include "mock/MockClock.h"
+#include <QTemporaryDir>
 #include <QTest>
 
 int main(int argc, char* argv[])
@@ -178,8 +180,9 @@ void TestKdbx4Format::testFormat400Upgrade()
     sourceDb->changeKdf(fastKdf(KeePass2::uuidToKdf(kdfUuid)));
     sourceDb->setCipher(cipherUuid);
 
-    // CustomData in meta should not cause any version change
-    sourceDb->metadata()->customData()->set("CustomPublicData", "Hey look, I turned myself into a pickle!");
+    // CustomData in meta with empty timestamp should not cause any version change
+    sourceDb->metadata()->customData()->setItem(
+        "CustomPublicData", CustomData::CustomDataItem{"Hey look, I turned myself into a pickle!", {}});
     if (addCustomData) {
         // this, however, should
         sourceDb->rootGroup()->customData()->set("CustomGroupData",
@@ -344,7 +347,7 @@ void TestKdbx4Format::testUpgradeMasterKeyIntegrity()
     if (upgradeAction == "none") {
         // do nothing
     } else if (upgradeAction == "meta-customdata") {
-        db->metadata()->customData()->set("abc", "def");
+        db->metadata()->customData()->setItem("abc", CustomData::CustomDataItem{"def", {}});
     } else if (upgradeAction == "kdf-aes-kdbx3") {
         db->changeKdf(fastKdf(KeePass2::uuidToKdf(KeePass2::KDF_AES_KDBX3)));
     } else if (upgradeAction == "kdf-argon2") {
@@ -655,4 +658,172 @@ void TestKdbx4Format::testChangeKdfDowngradesToKdbx3()
     QVERIFY(reader.readDatabase(&buffer, key, &reopened));
     QCOMPARE(reader.version(), KeePass2::FILE_VERSION_3_1);
     QCOMPARE(reopened.kdf()->uuid(), KeePass2::KDF_AES_KDBX3);
+}
+
+// Read+Write an existing 4.0 db without (user-supplied) CustomData remains 4.0
+void TestKdbx4Format::testKdbx40RoundTrip_a()
+{
+    Database original;
+    original.setKdf(fastKdf(KeePass2::uuidToKdf(KeePass2::KDF_AES_KDBX4)));
+    auto key = QSharedPointer<CompositeKey>::create();
+    key->addKey(QSharedPointer<PasswordKey>::create("test"));
+    QVERIFY(original.setKey(key));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath("database.kdbx");
+    KeePass2Writer writer;
+    QVERIFY2(writer.writeDatabase(path, &original), qPrintable(writer.errorString()));
+    QCOMPARE(writer.version(), KeePass2::FILE_VERSION_4);
+
+    Database loaded;
+    QString error;
+    QVERIFY2(loaded.open(path, key, &error), qPrintable(error));
+    // The normal save path adds the random slug, even without user metadata edits.
+    QVERIFY2(loaded.save(Database::Atomic, {}, &error), qPrintable(error));
+
+    Database reopened;
+    KeePass2Reader reader;
+    QVERIFY2(reader.readDatabase(path, key, &reopened), qPrintable(reader.errorString()));
+    QVERIFY(reopened.metadata()->customData()->contains(CustomData::RandomSlug));
+    QCOMPARE(reader.version(), KeePass2::FILE_VERSION_4);
+}
+
+// Read+Write an existing 4.0 db with CustomData remains 4.0
+void TestKdbx4Format::testKdbx40RoundTrip_b()
+{
+    Database original;
+    original.setKdf(fastKdf(KeePass2::uuidToKdf(KeePass2::KDF_AES_KDBX4)));
+    auto key = QSharedPointer<CompositeKey>::create();
+    key->addKey(QSharedPointer<PasswordKey>::create("test"));
+    QVERIFY(original.setKey(key));
+
+    const QString itemKey = "CustomPublicData";
+    const QString itemValue = "You pass butter";
+    original.metadata()->customData()->setItem(itemKey, CustomData::CustomDataItem{itemValue, {}});
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath("database.kdbx");
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        // Write a legacy fixture directly. The 4.0 writer omits item timestamps.
+        Kdbx4Writer writer;
+        QCOMPARE(original.formatVersion(), KeePass2::FILE_VERSION_4);
+        QVERIFY2(writer.writeDatabase(&file, &original), qPrintable(writer.errorString()));
+    }
+
+    Database loaded;
+    QString error;
+    QVERIFY2(loaded.open(path, key, &error), qPrintable(error));
+    QCOMPARE(loaded.metadata()->customData()->value(itemKey), itemValue);
+    QVERIFY2(loaded.save(Database::Atomic, {}, &error), qPrintable(error));
+
+    Database reopened;
+    KeePass2Reader reader;
+    QVERIFY2(reader.readDatabase(path, key, &reopened), qPrintable(reader.errorString()));
+    QCOMPARE(reader.version(), KeePass2::FILE_VERSION_4);
+    const auto* customData = reopened.metadata()->customData();
+    QCOMPARE(customData->value(itemKey), itemValue);
+    QVERIFY(!customData->lastModified(itemKey).isValid());
+}
+
+// A 4.0 db with non-null CustomDataItem timestamps writes as 4.1
+void TestKdbx4Format::testCustomDataItemTimestampRequiresKdbx41()
+{
+    Database db;
+    db.setKdf(KeePass2::uuidToKdf(KeePass2::KDF_AES_KDBX4));
+    db.metadata()->customData()->set("TEST_CUSTOM_DATA", "value");
+    QVERIFY(db.metadata()->customData()->lastModified("TEST_CUSTOM_DATA").isValid());
+
+    // Setting custom data generates a per-item timestamp. Recomputing the minimum
+    // format version must account for that timestamp.
+    QCOMPARE(KeePass2Writer::kdbxVersionRequired(&db, true), KeePass2::FILE_VERSION_4_1);
+}
+
+// Read+Write an existing 4.1 db preserves non-null CustomData timestamps
+void TestKdbx4Format::testCustomDataItemTimestampRoundTrip_NonNull()
+{
+    auto* clock = new MockClock(2010, 5, 5, 10, 30, 10);
+    MockClock::setup(clock);
+    Database original;
+    QVERIFY(original.setKey(QSharedPointer<CompositeKey>::create()));
+    original.setFormatVersion(KeePass2::FILE_VERSION_4_1);
+    // KeePassRPC's SetKPRPCConfig stores this database-level setting in KeePass.
+    // https://github.com/kee-org/keepassrpc/blob/master/KeePassRPC/Extensions.cs
+    const QString key = "KeePassRPC.Config";
+    const QString value = R"({"Version":3,"RootUUID":null})";
+    const auto itemTimestamp = Clock::currentDateTimeUtc().addSecs(-60);
+    original.metadata()->customData()->setItem(key, CustomData::CustomDataItem{value, itemTimestamp});
+
+    // Model a KDBX 4.1 file from another application containing an item timestamp.
+    QBuffer input;
+    QVERIFY(input.open(QIODevice::ReadWrite));
+    KeePass2Writer inputWriter;
+    QVERIFY2(inputWriter.writeDatabase(&input, &original), qPrintable(inputWriter.errorString()));
+    QCOMPARE(inputWriter.version(), KeePass2::FILE_VERSION_4_1);
+
+    QVERIFY(input.seek(0));
+    Database loaded;
+    KeePass2Reader inputReader;
+    QVERIFY2(inputReader.readDatabase(&input, original.key(), &loaded), qPrintable(inputReader.errorString()));
+    QCOMPARE(loaded.metadata()->customData()->lastModified(key), itemTimestamp);
+
+    clock->advanceSecond(1);
+    QBuffer output;
+    QVERIFY(output.open(QIODevice::ReadWrite));
+    KeePass2Writer outputWriter;
+    QVERIFY2(outputWriter.writeDatabase(&output, &loaded), qPrintable(outputWriter.errorString()));
+    QCOMPARE(loaded.metadata()->customData()->lastModified(key), itemTimestamp);
+
+    QVERIFY(output.seek(0));
+    Database reloaded;
+    KeePass2Reader outputReader;
+    QVERIFY2(outputReader.readDatabase(&output, loaded.key(), &reloaded), qPrintable(outputReader.errorString()));
+    QCOMPARE(reloaded.metadata()->customData()->value(key), value);
+    QCOMPARE(reloaded.metadata()->customData()->lastModified(key), itemTimestamp);
+}
+
+// Read+Write an existing 4.1 db preserves null CustomData timestamps
+void TestKdbx4Format::testCustomDataItemTimestampRoundTrip_Null()
+{
+    Database original;
+    QVERIFY(original.setKey(QSharedPointer<CompositeKey>::create()));
+    original.setFormatVersion(KeePass2::FILE_VERSION_4_1);
+    const QString itemKey = "legacy";
+    const QString itemValue = "value";
+
+    // The old setter gets a missing timestamp from the clock. Use an invalid
+    // clock only for fixture creation so the writer omits it even in 4.1.
+    const auto now = Clock::currentDateTimeUtc();
+    MockClock::setup(new MockClock(QDateTime{}));
+    original.metadata()->customData()->set(itemKey, itemValue);
+    MockClock::setup(new MockClock(now));
+    QVERIFY(!original.metadata()->customData()->lastModified(itemKey).isValid());
+
+    QBuffer input;
+    QVERIFY(input.open(QIODevice::ReadWrite));
+    KeePass2Writer inputWriter;
+    QVERIFY2(inputWriter.writeDatabase(&input, &original), qPrintable(inputWriter.errorString()));
+    QCOMPARE(inputWriter.version(), KeePass2::FILE_VERSION_4_1);
+
+    QVERIFY(input.seek(0));
+    Database loaded;
+    KeePass2Reader inputReader;
+    QVERIFY2(inputReader.readDatabase(&input, original.key(), &loaded), qPrintable(inputReader.errorString()));
+    QVERIFY(!loaded.metadata()->customData()->lastModified(itemKey).isValid());
+
+    QBuffer output;
+    QVERIFY(output.open(QIODevice::ReadWrite));
+    KeePass2Writer outputWriter;
+    QVERIFY2(outputWriter.writeDatabase(&output, &loaded), qPrintable(outputWriter.errorString()));
+
+    QVERIFY(output.seek(0));
+    Database reloaded;
+    KeePass2Reader outputReader;
+    QVERIFY2(outputReader.readDatabase(&output, loaded.key(), &reloaded), qPrintable(outputReader.errorString()));
+    QCOMPARE(outputReader.version(), KeePass2::FILE_VERSION_4_1);
+    QCOMPARE(reloaded.metadata()->customData()->value(itemKey), itemValue);
+    QVERIFY(!reloaded.metadata()->customData()->lastModified(itemKey).isValid());
 }

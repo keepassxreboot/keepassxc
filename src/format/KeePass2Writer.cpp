@@ -104,6 +104,14 @@ quint32 KeePass2Writer::kdbxVersionRequired(Database const* db, bool ignoreCurre
         }
     }
 
+    const auto* customData = db->metadata()->customData();
+    for (const auto& key : customData->keys()) {
+        if (customData->lastModified(key).isValid()) {
+            VERSION_MAX(version, KeePass2::FILE_VERSION_4_1)
+            break;
+        }
+    }
+
     return version;
 }
 
