@@ -379,6 +379,18 @@ void TestGui::testMergeDatabase()
     }
 
     QVERIFY(mergeDialog);
+
+    // the change table has an Outcome column
+    auto* changeTable = mergeDialog->findChild<QTableWidget*>("changeTable");
+    QVERIFY(changeTable);
+    bool hasOutcomeColumn = false;
+    for (int column = 0; column < changeTable->columnCount(); ++column) {
+        if (changeTable->horizontalHeaderItem(column)->text() == "Outcome") {
+            hasOutcomeColumn = !changeTable->isColumnHidden(column);
+        }
+    }
+    QVERIFY(hasOutcomeColumn);
+
     QTest::keyClick(mergeDialog, Qt::Key_Enter);
 
     QTRY_COMPARE(dbMergeSpy.count(), 1);

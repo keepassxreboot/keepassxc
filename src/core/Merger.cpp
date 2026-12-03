@@ -44,6 +44,11 @@ Merger::Change::Change(Type type, const Entry& entry, QString details)
         m_group = group->fullPath();
     }
 }
+Merger::Change::Change(Type type, const Entry& entry, Outcome outcome, QString details)
+    : Change(type, entry, std::move(details))
+{
+    m_outcome = outcome;
+}
 Merger::Change::Change(QString details)
     : m_details{std::move(details)}
 {
@@ -52,7 +57,7 @@ Merger::Change::Change(QString details)
 bool Merger::Change::operator==(const Merger::Change& other) const
 {
     return m_type == other.m_type && m_group == other.m_group && m_title == other.m_title && m_uuid == other.m_uuid
-           && m_details == other.m_details;
+           && m_details == other.m_details && m_outcome == other.m_outcome;
 }
 
 bool Merger::Change::operator!=(const Merger::Change& other) const
@@ -79,6 +84,25 @@ const QUuid& Merger::Change::uuid() const
 const QString& Merger::Change::details() const
 {
     return m_details;
+}
+Merger::Change::Outcome Merger::Change::outcome() const
+{
+    return m_outcome;
+}
+
+QString Merger::Change::outcomeString() const
+{
+    switch (m_outcome) {
+    case Outcome::IncomingReplacesCurrent:
+        return tr("Incoming version replaces yours, yours kept in history");
+    case Outcome::IncomingAddedToHistory:
+        return tr("Yours stays current, incoming version added to history");
+    case Outcome::SameTimestampConflict:
+        return tr("Conflict: both changed at the same time, yours stays, incoming changes may be lost");
+    case Outcome::None:
+        break;
+    }
+    return {};
 }
 
 QString Merger::Change::typeString() const
@@ -116,8 +140,15 @@ QString Merger::Change::toString() const
     if (!m_uuid.isNull()) {
         result += QString(" [%1]").arg(m_uuid.toString());
     }
+    QStringList notes;
     if (!m_details.isEmpty()) {
-        result += QString(" (%1)").arg(m_details);
+        notes << m_details;
+    }
+    if (m_outcome != Outcome::None) {
+        notes << outcomeString();
+    }
+    if (!notes.isEmpty()) {
+        result += QString(" (%1)").arg(notes.join("; "));
     }
     return result;
 }
@@ -459,7 +490,8 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
                qPrintable(currentGroup->name()));
         changes << Change(Change::Type::Modified,
                           *targetEntry,
-                          tr("%1 (Add local modifications to new entry)").arg(differences.join(", ")));
+                          Change::Outcome::IncomingReplacesCurrent,
+                          differences.join(", "));
         mergeHistory(targetEntry, clonedEntry, mergeMethod, maxItems);
         eraseEntry(targetEntry);
         moveEntry(clonedEntry, currentGroup);
@@ -470,9 +502,15 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
                qPrintable(targetEntry->group()->name()));
         const bool changed = mergeHistory(sourceEntry, targetEntry, mergeMethod, maxItems);
         if (changed) {
+            const bool sameTimestampConflict =
+                comparison == 0
+                && !targetEntry->equals(
+                    sourceEntry, CompareItemIgnoreMilliseconds | CompareItemIgnoreHistory | CompareItemIgnoreLocation);
             changes << Change(Change::Type::Modified,
                               *targetEntry,
-                              tr("%1 (Add new modifications to existing entry)").arg(differences.join(", ")));
+                              sameTimestampConflict ? Change::Outcome::SameTimestampConflict
+                                                    : Change::Outcome::IncomingAddedToHistory,
+                              differences.join(", "));
         }
     }
     return changes;

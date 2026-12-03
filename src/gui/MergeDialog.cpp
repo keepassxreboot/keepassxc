@@ -72,6 +72,7 @@ QVector<MergeDialog::MergeDialogColumns> MergeDialog::columns()
             MergeDialogColumns::Title,
             MergeDialogColumns::Uuid,
             MergeDialogColumns::Type,
+            MergeDialogColumns::Outcome,
             MergeDialogColumns::Details};
 }
 
@@ -91,6 +92,8 @@ QString MergeDialog::columnName(MergeDialogColumns column)
         return tr("UUID");
     case MergeDialogColumns::Type:
         return tr("Change");
+    case MergeDialogColumns::Outcome:
+        return tr("Outcome");
     case MergeDialogColumns::Details:
         return tr("Details");
     }
@@ -111,6 +114,8 @@ QString MergeDialog::cellValue(const Merger::Change& change, MergeDialogColumns 
         break;
     case MergeDialogColumns::Type:
         return change.typeString();
+    case MergeDialogColumns::Outcome:
+        return change.outcomeString();
     case MergeDialogColumns::Details:
         return change.details();
     }

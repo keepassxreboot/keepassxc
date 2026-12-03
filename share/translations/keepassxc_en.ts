@@ -6587,6 +6587,10 @@ This version is not meant for production use.</source>
         <source>Change</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Outcome</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Merger</name>
@@ -6651,14 +6655,6 @@ This version is not meant for production use.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>%1 (Add local modifications to new entry)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>%1 (Add new modifications to existing entry)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Explicit deletion</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6668,6 +6664,18 @@ This version is not meant for production use.</source>
     </message>
     <message>
         <source>Adding new icon %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Incoming version replaces yours, yours kept in history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Yours stays current, incoming version added to history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conflict: both changed at the same time, yours stays, incoming changes may be lost</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

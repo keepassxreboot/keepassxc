@@ -209,6 +209,124 @@ void TestMerge::testResolveConflictNewer()
  * destination database after, the entry should remain the
  * same.
  */
+/**
+ * Each modified entry reports what happens to it: the incoming version replaces
+ * the current one, is only added to its history, or conflicts on the same timestamp.
+ */
+void TestMerge::testMergeOutcome()
+{
+    auto findChange = [](const Merger::ChangeList& changes, const QUuid& uuid) -> const Merger::Change* {
+        for (const auto& change : changes) {
+            if (change.uuid() == uuid && change.type() == Merger::Change::Type::Modified) {
+                return &change;
+            }
+        }
+        return nullptr;
+    };
+
+    // Incoming is newer: it replaces the current entry
+    {
+        QScopedPointer<Database> dbDestination(createTestDatabase());
+        QScopedPointer<Database> dbSource(
+            createTestDatabaseStructureClone(dbDestination.data(), Entry::CloneNoFlags, Group::CloneIncludeEntries));
+        Entry* entrySource = dbSource->rootGroup()->findEntryByPath("entry1");
+        QVERIFY(entrySource);
+
+        m_clock->advanceSecond(1);
+        entrySource->beginUpdate();
+        entrySource->setPassword("incoming");
+        entrySource->endUpdate();
+        m_clock->advanceSecond(1);
+
+        const auto changes = Merger(dbSource.data(), dbDestination.data()).merge(true);
+        const auto* change = findChange(changes, entrySource->uuid());
+        QVERIFY(change);
+        QCOMPARE(change->outcome(), Merger::Change::Outcome::IncomingReplacesCurrent);
+        QVERIFY(!change->outcomeString().isEmpty());
+        QVERIFY(change->details().contains("Password"));
+        QVERIFY(change->toString().contains(change->outcomeString()));
+    }
+
+    // Current is newer: it stays, the incoming version goes into history
+    {
+        QScopedPointer<Database> dbDestination(createTestDatabase());
+        QScopedPointer<Database> dbSource(
+            createTestDatabaseStructureClone(dbDestination.data(), Entry::CloneNoFlags, Group::CloneIncludeEntries));
+        Entry* entrySource = dbSource->rootGroup()->findEntryByPath("entry1");
+        Entry* entryDestination = dbDestination->rootGroup()->findEntryByPath("entry1");
+        QVERIFY(entrySource && entryDestination);
+
+        m_clock->advanceSecond(1);
+        entrySource->beginUpdate();
+        entrySource->setPassword("incoming");
+        entrySource->endUpdate();
+        m_clock->advanceSecond(1);
+        entryDestination->beginUpdate();
+        entryDestination->setPassword("mine");
+        entryDestination->endUpdate();
+        m_clock->advanceSecond(1);
+
+        const auto changes = Merger(dbSource.data(), dbDestination.data()).merge(true);
+        const auto* change = findChange(changes, entrySource->uuid());
+        QVERIFY(change);
+        QCOMPARE(change->outcome(), Merger::Change::Outcome::IncomingAddedToHistory);
+    }
+
+    // Both changed with the same timestamp but different contents
+    {
+        QScopedPointer<Database> dbDestination(createTestDatabase());
+        QScopedPointer<Database> dbSource(
+            createTestDatabaseStructureClone(dbDestination.data(), Entry::CloneNoFlags, Group::CloneIncludeEntries));
+        Entry* entrySource = dbSource->rootGroup()->findEntryByPath("entry1");
+        Entry* entryDestination = dbDestination->rootGroup()->findEntryByPath("entry1");
+        QVERIFY(entrySource && entryDestination);
+
+        // An earlier edit on the incoming side only, so its history adds something
+        m_clock->advanceSecond(1);
+        entrySource->beginUpdate();
+        entrySource->setUsername("earlier");
+        entrySource->endUpdate();
+
+        m_clock->advanceSecond(1);
+        entrySource->beginUpdate();
+        entrySource->setPassword("incoming");
+        entrySource->endUpdate();
+        entryDestination->beginUpdate();
+        entryDestination->setPassword("mine");
+        entryDestination->endUpdate();
+        m_clock->advanceSecond(1);
+
+        const auto changes = Merger(dbSource.data(), dbDestination.data()).merge(true);
+        const auto* change = findChange(changes, entrySource->uuid());
+        QVERIFY(change);
+        QCOMPARE(change->outcome(), Merger::Change::Outcome::SameTimestampConflict);
+    }
+
+    // Added entries carry no outcome
+    {
+        QScopedPointer<Database> dbDestination(createTestDatabase());
+        QScopedPointer<Database> dbSource(
+            createTestDatabaseStructureClone(dbDestination.data(), Entry::CloneNoFlags, Group::CloneIncludeEntries));
+        auto* newEntry = new Entry();
+        newEntry->setUuid(QUuid::createUuid());
+        newEntry->setTitle("new entry");
+        newEntry->setGroup(dbSource->rootGroup());
+        m_clock->advanceSecond(1);
+
+        const auto changes = Merger(dbSource.data(), dbDestination.data()).merge(true);
+        bool found = false;
+        for (const auto& change : changes) {
+            if (change.uuid() == newEntry->uuid()) {
+                QCOMPARE(change.type(), Merger::Change::Type::Added);
+                QCOMPARE(change.outcome(), Merger::Change::Outcome::None);
+                QVERIFY(change.outcomeString().isEmpty());
+                found = true;
+            }
+        }
+        QVERIFY(found);
+    }
+}
+
 void TestMerge::testResolveConflictExisting()
 {
     QScopedPointer<Database> dbDestination(createTestDatabase());
