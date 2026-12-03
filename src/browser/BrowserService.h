@@ -191,6 +191,7 @@ private:
     bool removeFirstDomain(QString& hostname);
     bool
     shouldIncludeEntry(Entry* entry, const QString& url, const QString& submitUrl, const bool omitWwwSubdomain = false);
+    Entry* resolvePasswordReferenceTarget(Entry* entry, const Group* rootGroup) const;
 
     QList<QPointer<Entry>> getPasskeyEntries(const QString& rpId, const StringPairList& keyList);
     QList<QPointer<Entry>>
