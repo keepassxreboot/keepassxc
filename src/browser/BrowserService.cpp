@@ -967,7 +967,7 @@ void BrowserService::addEntry(const EntryParameters& entryParameters,
  * Only references by UUID can be followed. References by title, URL etc. and
  * circular references cannot be resolved; nullptr is returned in that case.
  */
-Entry* BrowserService::resolvePasswordReferenceTarget(Entry* entry, const Group* rootGroup)
+Entry* BrowserService::resolvePasswordReferenceTarget(Entry* entry, const Group* rootGroup) const
 {
     if (!entry || !rootGroup) {
         return nullptr;
