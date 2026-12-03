@@ -1997,6 +1997,49 @@ void TestGui::testDatabaseLocking()
     QCOMPARE(actionDatabaseMerge->isEnabled(), true);
 }
 
+void TestGui::testLockHiddenKeepsSplitterSizes()
+{
+    auto sizesOf = [](Config::ConfigKey key) {
+        QList<int> sizes;
+        for (const auto& size : config()->get(key).toList()) {
+            sizes.append(size.toInt());
+        }
+        return sizes;
+    };
+
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    triggerAction("actionLockAllDatabases");
+    QTRY_VERIFY(m_dbWidget->isLocked());
+    const auto expected = sizesOf(Config::GUI_SplitterState);
+    QVERIFY(expected.size() == 2 && expected[0] > 0);
+
+    auto* editPassword = m_dbWidget->findChild<QWidget*>("databaseOpenWidget")
+                             ->findChild<PasswordWidget*>("editPassword")
+                             ->findChild<QLineEdit*>("passwordEdit");
+    QTest::keyClicks(editPassword, "a");
+    QTest::keyClick(editPassword, Qt::Key_Enter);
+    QTRY_VERIFY(!m_dbWidget->isLocked());
+
+    // Reopen the database while the window stays hidden, as with minimize on startup
+    m_db->markAsClean();
+    triggerAction("actionDatabaseClose");
+    QTRY_COMPARE(m_tabWidget->count(), 0);
+    m_tabWidget->hide();
+    m_tabWidget->addDatabaseTab(m_dbFilePath);
+    m_dbWidget = m_tabWidget->currentDatabaseWidget();
+    auto* openWidget = m_dbWidget->findChild<QWidget*>("databaseOpenWidget");
+    openWidget->findChild<PasswordWidget*>("editPassword")->findChild<QLineEdit*>("passwordEdit")->setText("a");
+    QMetaObject::invokeMethod(openWidget, "openDatabase");
+    QTRY_VERIFY(!m_dbWidget->isLocked());
+    m_db = m_dbWidget->database();
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    triggerAction("actionLockAllDatabases");
+    QTRY_VERIFY(m_dbWidget->isLocked());
+
+    m_tabWidget->show();
+    QCOMPARE(sizesOf(Config::GUI_SplitterState), expected);
+}
+
 void TestGui::testDragAndDropKdbxFiles()
 {
     const int openedDatabasesCount = m_tabWidget->count();
