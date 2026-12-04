@@ -101,6 +101,7 @@ public:
     bool isRecycleBinSelected() const;
     bool canNavigateBack() const;
     bool canNavigateForward() const;
+    QList<Group*> recentGroups() const;
     bool hasRecycledSelectedEntries() const;
     int numberOfSelectedEntries() const;
     int currentEntryIndex() const;
@@ -235,6 +236,8 @@ public slots:
     void sortGroupsDesc();
     void navigateBack();
     void navigateForward();
+    bool navigateToGroup(const QUuid& groupUuid);
+    void clearVisitedGroups();
     void switchToDatabaseSecurity();
     void switchToDatabaseReports();
     void switchToDatabaseSettings();
@@ -337,9 +340,10 @@ private:
     QUuid m_groupBeforeLock;
     QUuid m_entryBeforeLock;
 
-    // Browser-style group navigation history (Back/Forward)
+    // Browser-style group navigation history (Back/Forward) and recently visited groups (newest first)
     QList<QUuid> m_backHistory;
     QList<QUuid> m_forwardHistory;
+    QList<QUuid> m_recentGroups;
     QUuid m_historyCurrentGroup;
     bool m_navigatingHistory = false;
 

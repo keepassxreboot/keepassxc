@@ -256,6 +256,16 @@ MainWindow::MainWindow()
     m_actionMultiplexer.connect(m_setTagsMenuActions, SIGNAL(triggered(QAction*)), SLOT(setTag(QAction*)));
     connect(m_ui->menuTags, &QMenu::aboutToShow, this, &MainWindow::updateSetTagsMenu);
 
+    // Recently visited groups are listed between Back/Forward and Clear History, under a label
+    m_recentGroupsLabel = new QAction(tr("Recently Visited Groups"), m_ui->menuNavigate);
+    m_recentGroupsLabel->setEnabled(false);
+    m_ui->menuNavigate->insertAction(m_ui->actionGroupClearHistory, m_recentGroupsLabel);
+    m_recentGroupsEnd = m_ui->menuNavigate->insertSeparator(m_ui->actionGroupClearHistory);
+    m_ui->menuNavigate->setToolTipsVisible(true);
+    m_recentGroupActions = new QActionGroup(m_ui->menuNavigate);
+    connect(m_recentGroupActions, &QActionGroup::triggered, this, &MainWindow::navigateToRecentGroup);
+    connect(m_ui->menuNavigate, &QMenu::aboutToShow, this, &MainWindow::updateNavigateMenu);
+
     Qt::Key globalAutoTypeKey = static_cast<Qt::Key>(config()->get(Config::GlobalAutoTypeKey).toInt());
     Qt::KeyboardModifiers globalAutoTypeModifiers =
         static_cast<Qt::KeyboardModifiers>(config()->get(Config::GlobalAutoTypeModifiers).toInt());
@@ -281,6 +291,8 @@ MainWindow::MainWindow()
     connect(m_entryNewContextMenu, SIGNAL(aboutToHide()), SLOT(releaseContextFocusLock()));
     connect(m_ui->menuGroups, SIGNAL(aboutToShow()), SLOT(obtainContextFocusLock()));
     connect(m_ui->menuGroups, SIGNAL(aboutToHide()), SLOT(releaseContextFocusLock()));
+    connect(m_ui->menuNavigate, SIGNAL(aboutToShow()), SLOT(obtainContextFocusLock()));
+    connect(m_ui->menuNavigate, SIGNAL(aboutToHide()), SLOT(releaseContextFocusLock()));
 
     // Control window state
     new QShortcut(Qt::CTRL | Qt::Key_M, this, SLOT(minimizeOrHide()));
@@ -523,6 +535,7 @@ MainWindow::MainWindow()
     m_actionMultiplexer.connect(m_ui->actionGroupSortDesc, SIGNAL(triggered()), SLOT(sortGroupsDesc()));
     m_actionMultiplexer.connect(m_ui->actionGroupNavigateBack, SIGNAL(triggered()), SLOT(navigateBack()));
     m_actionMultiplexer.connect(m_ui->actionGroupNavigateForward, SIGNAL(triggered()), SLOT(navigateForward()));
+    m_actionMultiplexer.connect(m_ui->actionGroupClearHistory, SIGNAL(triggered()), SLOT(clearVisitedGroups()));
     m_actionMultiplexer.connect(m_ui->actionGroupDownloadFavicons, SIGNAL(triggered()), SLOT(downloadAllFavicons()));
 
     connect(m_ui->actionSettings, SIGNAL(toggled(bool)), SLOT(switchToSettings(bool)));
@@ -828,6 +841,43 @@ void MainWindow::updateSetTagsMenu()
     }
 }
 
+/**
+ * List the recently visited groups of the current database in the Navigate menu, newest first.
+ */
+void MainWindow::updateNavigateMenu()
+{
+    for (auto action : m_recentGroupActions->actions()) {
+        delete action;
+    }
+
+    QList<Group*> groups;
+    auto dbWidget = m_ui->tabWidget->currentDatabaseWidget();
+    if (dbWidget && dbWidget->currentMode() == DatabaseWidget::Mode::ViewMode) {
+        groups = dbWidget->recentGroups();
+    }
+
+    m_recentGroupsLabel->setText(groups.isEmpty() ? tr("No Recently Visited Groups") : tr("Recently Visited Groups"));
+    const auto metrics = m_ui->menuNavigate->fontMetrics();
+    for (const auto group : groups) {
+        // Show the whole path, so that groups with the same name can be told apart
+        const auto path = group->hierarchy().join(" / ");
+        auto action = new QAction(Icons::groupIconPixmap(group),
+                                  Tools::escapeAccelerators(metrics.elidedText(path, Qt::ElideMiddle, 400)),
+                                  m_recentGroupActions);
+        action->setToolTip(path.toHtmlEscaped());
+        action->setData(group->uuid());
+        m_ui->menuNavigate->insertAction(m_recentGroupsEnd, action);
+    }
+}
+
+void MainWindow::navigateToRecentGroup(QAction* action)
+{
+    auto dbWidget = m_ui->tabWidget->currentDatabaseWidget();
+    if (dbWidget) {
+        dbWidget->navigateToGroup(action->data().toUuid());
+    }
+}
+
 void MainWindow::openRecentDatabase(QAction* action)
 {
     openDatabase(action->data().toString());
@@ -983,6 +1033,9 @@ void MainWindow::updateMenuActionState()
 
     m_ui->actionGroupNavigateBack->setEnabled(inDatabase && dbWidget->canNavigateBack());
     m_ui->actionGroupNavigateForward->setEnabled(inDatabase && dbWidget->canNavigateForward());
+    m_ui->actionGroupClearHistory->setEnabled(inDatabase
+                                              && (dbWidget->canNavigateBack() || dbWidget->canNavigateForward()
+                                                  || !dbWidget->recentGroups().isEmpty()));
     m_ui->actionGroupNew->setEnabled(groupSelected && !inRecycleBin);
     m_ui->actionGroupEdit->setEnabled(groupSelected);
     m_ui->actionGroupClone->setEnabled(groupSelected && dbWidget->canCloneCurrentGroup());
@@ -2124,6 +2177,7 @@ void MainWindow::initActionCollection()
                     // Group Menu
                     m_ui->actionGroupNavigateBack,
                     m_ui->actionGroupNavigateForward,
+                    m_ui->actionGroupClearHistory,
                     m_ui->actionGroupNew,
                     m_ui->actionGroupEdit,
                     m_ui->actionGroupClone,

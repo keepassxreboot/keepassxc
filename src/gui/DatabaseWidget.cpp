@@ -1857,6 +1857,8 @@ namespace
 {
     // Keep the history bounded, like a browser tab history
     constexpr int MaxGroupNavigationHistory = 100;
+    // Recently visited groups shown in the Navigate menu, not counting the current group
+    constexpr int MaxRecentGroups = 10;
 } // namespace
 
 bool DatabaseWidget::canNavigateBack() const
@@ -1880,6 +1882,63 @@ void DatabaseWidget::navigateForward()
 }
 
 /**
+ * The groups visited most recently, newest first, without the current group
+ * and without groups that no longer exist.
+ */
+QList<Group*> DatabaseWidget::recentGroups() const
+{
+    QList<Group*> groups;
+    if (!m_db || isLocked()) {
+        return groups;
+    }
+    for (const auto& uuid : m_recentGroups) {
+        if (uuid == m_historyCurrentGroup) {
+            continue;
+        }
+        auto group = m_db->rootGroup()->findGroupByUuid(uuid);
+        if (group) {
+            groups.append(group);
+            if (groups.size() == MaxRecentGroups) {
+                break;
+            }
+        }
+    }
+    return groups;
+}
+
+/**
+ * Select a group as a normal navigation step, so that Back returns to the group shown before.
+ */
+bool DatabaseWidget::navigateToGroup(const QUuid& groupUuid)
+{
+    if (!m_db || isLocked() || currentMode() != Mode::ViewMode) {
+        return false;
+    }
+    auto group = m_db->rootGroup()->findGroupByUuid(groupUuid);
+    if (!group) {
+        return false;
+    }
+    m_groupView->setCurrentGroup(group);
+    m_groupView->scrollTo(m_groupView->currentIndex());
+    return true;
+}
+
+/**
+ * Forget the Back/Forward history and the recently visited groups, keeping the current group.
+ */
+void DatabaseWidget::clearVisitedGroups()
+{
+    m_backHistory.clear();
+    m_forwardHistory.clear();
+    m_recentGroups.clear();
+    if (!m_historyCurrentGroup.isNull()) {
+        m_recentGroups.append(m_historyCurrentGroup);
+    }
+    // Let the menus refresh their enabled state
+    emit groupChanged();
+}
+
+/**
  * Record a user-initiated change of the selected group. Selecting a new group
  * pushes the previous one onto the back history and drops the forward history,
  * the same way a browser does when following a link.
@@ -1899,6 +1958,15 @@ void DatabaseWidget::recordGroupNavigation(const Group* group)
         m_forwardHistory.clear();
     }
     m_historyCurrentGroup = uuid;
+
+    // Every group shown counts as visited, also when reached with Back or Forward
+    if (!uuid.isNull()) {
+        m_recentGroups.removeAll(uuid);
+        m_recentGroups.prepend(uuid);
+        while (m_recentGroups.size() > MaxGroupNavigationHistory) {
+            m_recentGroups.removeLast();
+        }
+    }
 }
 
 /**
@@ -1943,6 +2011,7 @@ void DatabaseWidget::clearNavigationHistory()
 {
     m_backHistory.clear();
     m_forwardHistory.clear();
+    m_recentGroups.clear();
     m_historyCurrentGroup = QUuid();
 }
 

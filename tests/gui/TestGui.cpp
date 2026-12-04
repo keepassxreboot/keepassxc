@@ -2631,6 +2631,96 @@ void TestGui::testGroupNavigationHistory()
     QVERIFY(!m_dbWidget->canNavigateForward());
 }
 
+void TestGui::testGroupNavigationMenu()
+{
+    auto* groupView = m_dbWidget->groupView();
+    auto* menuBar = m_mainWindow->findChild<QMenuBar*>("menubar");
+    auto* menuGroups = m_mainWindow->findChild<QMenu*>("menuGroups");
+    auto* menuNavigate = m_mainWindow->findChild<QMenu*>("menuNavigate");
+    auto* backAction = m_mainWindow->findChild<QAction*>("actionGroupNavigateBack");
+    auto* forwardAction = m_mainWindow->findChild<QAction*>("actionGroupNavigateForward");
+    auto* clearAction = m_mainWindow->findChild<QAction*>("actionGroupClearHistory");
+    QVERIFY(menuBar && menuGroups && menuNavigate && backAction && forwardAction && clearAction);
+
+    // Back and Forward live in their own menu, right after Groups, and not in the Groups menu,
+    // which is also the context menu of the group tree
+    const auto barActions = menuBar->actions();
+    QCOMPARE(barActions.indexOf(menuNavigate->menuAction()), barActions.indexOf(menuGroups->menuAction()) + 1);
+    QVERIFY(menuNavigate->actions().contains(backAction));
+    QVERIFY(menuNavigate->actions().contains(forwardAction));
+    QVERIFY(!menuGroups->actions().contains(backAction));
+    QVERIFY(!menuGroups->actions().contains(forwardAction));
+
+    // The groups listed in the menu, in order
+    auto recentGroupActions = [menuNavigate] {
+        emit menuNavigate->aboutToShow();
+        QList<QAction*> actions;
+        for (auto action : menuNavigate->actions()) {
+            if (action->data().toUuid() != QUuid()) {
+                actions.append(action);
+            }
+        }
+        return actions;
+    };
+    auto recentGroupNames = [&recentGroupActions] {
+        QStringList names;
+        for (auto action : recentGroupActions()) {
+            names.append(action->text());
+        }
+        return names;
+    };
+
+    Group* rootGroup = m_db->rootGroup();
+    Group* generalGroup = rootGroup->findGroupByPath("General");
+    Group* windowsGroup = rootGroup->findGroupByPath("Windows");
+    Group* internetGroup = rootGroup->findGroupByPath("Internet");
+    QVERIFY(generalGroup && windowsGroup && internetGroup);
+    const auto root = rootGroup->name();
+
+    // Nothing visited yet but the current group
+    QVERIFY(recentGroupNames().isEmpty());
+    QVERIFY(!clearAction->isEnabled());
+
+    // Newest first, without the current group, each group listed once with its path
+    groupView->setCurrentGroup(generalGroup);
+    groupView->setCurrentGroup(windowsGroup);
+    groupView->setCurrentGroup(generalGroup);
+    groupView->setCurrentGroup(internetGroup);
+    QCOMPARE(recentGroupNames(),
+             QStringList({root + " / General", root + " / Windows", root}));
+    QVERIFY(clearAction->isEnabled());
+
+    // Groups reached with Back count as visited too
+    triggerAction("actionGroupNavigateBack");
+    QCOMPARE(groupView->currentGroup(), generalGroup);
+    QCOMPARE(recentGroupNames(), QStringList({root + " / Internet", root + " / Windows", root}));
+
+    // Choosing a group from the list is a normal navigation step: Back returns to the previous group
+    auto actions = recentGroupActions();
+    QCOMPARE(actions.at(1)->text(), root + " / Windows");
+    actions.at(1)->trigger();
+    QApplication::processEvents();
+    QCOMPARE(groupView->currentGroup(), windowsGroup);
+    QVERIFY(!forwardAction->isEnabled());
+    triggerAction("actionGroupNavigateBack");
+    QCOMPARE(groupView->currentGroup(), generalGroup);
+
+    // Deleted groups are not listed
+    delete windowsGroup;
+    QApplication::processEvents();
+    QCOMPARE(recentGroupNames(), QStringList({root + " / Internet", root}));
+
+    // Clear History forgets everything but the current group
+    triggerAction("actionGroupClearHistory");
+    QCOMPARE(groupView->currentGroup(), generalGroup);
+    QVERIFY(recentGroupNames().isEmpty());
+    QVERIFY(!backAction->isEnabled());
+    QVERIFY(!forwardAction->isEnabled());
+    QVERIFY(!clearAction->isEnabled());
+    groupView->setCurrentGroup(internetGroup);
+    QCOMPARE(recentGroupNames(), QStringList({root + " / General"}));
+}
+
 void TestGui::testDeleteEntryDuringModalDialog()
 {
     // Delete key in native file dialogs on macOS
