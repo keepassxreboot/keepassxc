@@ -393,6 +393,36 @@ void TestGui::testMergeDatabase()
     QVERIFY(visibleColumns.contains("Yours modified"));
     QVERIFY(visibleColumns.contains("Incoming modified"));
 
+    // sorting by a date column orders the rows by date, empty dates always at the bottom
+    int yoursModifiedColumn = -1;
+    for (int column = 0; column < changeTable->columnCount(); ++column) {
+        if (changeTable->horizontalHeaderItem(column)->text() == "Yours modified") {
+            yoursModifiedColumn = column;
+        }
+    }
+    QVERIFY(changeTable->rowCount() > 1);
+    for (auto order : {Qt::AscendingOrder, Qt::DescendingOrder}) {
+        changeTable->sortByColumn(yoursModifiedColumn, order);
+        QList<QDateTime> dates;
+        for (int row = 0; row < changeTable->rowCount(); ++row) {
+            dates << changeTable->item(row, yoursModifiedColumn)->data(Qt::UserRole).toDateTime();
+        }
+        // the test data has rows with and without a date, so the empty-date rule is exercised
+        QVERIFY(dates.contains(QDateTime()));
+        QVERIFY(std::any_of(dates.cbegin(), dates.cend(), [](const QDateTime& date) { return date.isValid(); }));
+        bool seenEmpty = false;
+        for (int row = 0; row < dates.size(); ++row) {
+            if (!dates[row].isValid()) {
+                seenEmpty = true;
+                continue;
+            }
+            QVERIFY2(!seenEmpty, "an empty date sorted above a filled one");
+            if (row > 0 && dates[row - 1].isValid()) {
+                QVERIFY(order == Qt::AscendingOrder ? dates[row - 1] <= dates[row] : dates[row - 1] >= dates[row]);
+            }
+        }
+    }
+
     QTest::keyClick(mergeDialog, Qt::Key_Enter);
 
     QTRY_COMPARE(dbMergeSpy.count(), 1);

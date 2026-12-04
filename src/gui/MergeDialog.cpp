@@ -24,6 +24,41 @@
 #include <QPushButton>
 #include <QShortcut>
 
+namespace
+{
+    // Role holding the date a date cell is sorted by
+    constexpr int SortDateRole = Qt::UserRole;
+    // Role holding the row's index into the change list, which stays valid after sorting
+    constexpr int ChangeIndexRole = Qt::UserRole + 1;
+
+    // Sorts date cells by their date instead of their text, with empty dates always at the bottom
+    class ChangeTableItem : public QTableWidgetItem
+    {
+    public:
+        using QTableWidgetItem::QTableWidgetItem;
+
+        bool operator<(const QTableWidgetItem& other) const override
+        {
+            const auto date = data(SortDateRole);
+            const auto otherDate = other.data(SortDateRole);
+            if (!date.canConvert<QDateTime>() || !otherDate.canConvert<QDateTime>()) {
+                return QTableWidgetItem::operator<(other);
+            }
+
+            const auto dateTime = date.toDateTime();
+            const auto otherDateTime = otherDate.toDateTime();
+            if (dateTime.isValid() != otherDateTime.isValid()) {
+                // Qt reverses this comparison for a descending sort, so take the order into account
+                // to keep the empty dates at the bottom in both directions
+                const bool ascending =
+                    !tableWidget() || tableWidget()->horizontalHeader()->sortIndicatorOrder() == Qt::AscendingOrder;
+                return dateTime.isValid() == ascending;
+            }
+            return dateTime < otherDateTime;
+        }
+    };
+} // namespace
+
 MergeDialog::MergeDialog(QSharedPointer<Database> source, QSharedPointer<Database> target, QWidget* parent)
     : QDialog(parent)
     , m_ui(new Ui::MergeDialog())
@@ -180,6 +215,8 @@ void MergeDialog::updateChangeTable()
 
     m_changes = Merger(m_sourceDatabase.data(), m_targetDatabase.get()).merge(true);
 
+    // Fill the table unsorted, otherwise rows move while they are being added
+    m_ui->changeTable->setSortingEnabled(false);
     m_ui->changeTable->clear();
 
     auto allColumns = columns();
@@ -195,7 +232,14 @@ void MergeDialog::updateChangeTable()
     for (int row = 0; row < m_changes.size(); ++row) {
         const auto& change = m_changes[row];
         for (auto column : allColumns) {
-            m_ui->changeTable->setItem(row, columnIndex(column), new QTableWidgetItem(cellValue(change, column)));
+            auto* item = new ChangeTableItem(cellValue(change, column));
+            item->setData(ChangeIndexRole, row);
+            if (column == MergeDialogColumns::TargetTime) {
+                item->setData(SortDateRole, change.targetTime());
+            } else if (column == MergeDialogColumns::SourceTime) {
+                item->setData(SortDateRole, change.sourceTime());
+            }
+            m_ui->changeTable->setItem(row, columnIndex(column), item);
         }
         // Mark the newer of the two modification times in bold
         if (change.targetTime().isValid() && change.sourceTime().isValid()
@@ -209,6 +253,9 @@ void MergeDialog::updateChangeTable()
         }
     }
 
+    // Start in merge order; clicking a column header sorts by it
+    m_ui->changeTable->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
+    m_ui->changeTable->setSortingEnabled(true);
     m_ui->changeTable->horizontalHeader()->resizeSections(QHeaderView::ResizeMode::ResizeToContents);
 }
 
