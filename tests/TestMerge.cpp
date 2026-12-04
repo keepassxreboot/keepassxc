@@ -245,6 +245,11 @@ void TestMerge::testMergeOutcome()
         QVERIFY(!change->outcomeString().isEmpty());
         QVERIFY(change->details().contains("Password"));
         QVERIFY(change->toString().contains(change->outcomeString()));
+        // Both modification times are reported, the incoming one is newer
+        QCOMPARE(change->sourceTime(), entrySource->timeInfo().lastModificationTime());
+        QCOMPARE(change->targetTime(),
+                 dbDestination->rootGroup()->findEntryByPath("entry1")->timeInfo().lastModificationTime());
+        QVERIFY(change->targetTime() < change->sourceTime());
     }
 
     // Current is newer: it stays, the incoming version goes into history
@@ -270,6 +275,9 @@ void TestMerge::testMergeOutcome()
         const auto* change = findChange(changes, entrySource->uuid());
         QVERIFY(change);
         QCOMPARE(change->outcome(), Merger::Change::Outcome::IncomingAddedToHistory);
+        QCOMPARE(change->targetTime(), entryDestination->timeInfo().lastModificationTime());
+        QCOMPARE(change->sourceTime(), entrySource->timeInfo().lastModificationTime());
+        QVERIFY(change->targetTime() > change->sourceTime());
     }
 
     // Both changed with the same timestamp but different contents
@@ -320,6 +328,9 @@ void TestMerge::testMergeOutcome()
                 QCOMPARE(change.type(), Merger::Change::Type::Added);
                 QCOMPARE(change.outcome(), Merger::Change::Outcome::None);
                 QVERIFY(change.outcomeString().isEmpty());
+                // Only the incoming side has a time
+                QVERIFY(!change.targetTime().isValid());
+                QCOMPARE(change.sourceTime(), newEntry->timeInfo().lastModificationTime());
                 found = true;
             }
         }

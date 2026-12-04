@@ -18,6 +18,7 @@
 #include "MergeDialog.h"
 #include "ui_MergeDialog.h"
 
+#include "core/Clock.h"
 #include "core/Database.h"
 
 #include <QPushButton>
@@ -73,6 +74,8 @@ QVector<MergeDialog::MergeDialogColumns> MergeDialog::columns()
             MergeDialogColumns::Uuid,
             MergeDialogColumns::Type,
             MergeDialogColumns::Outcome,
+            MergeDialogColumns::TargetTime,
+            MergeDialogColumns::SourceTime,
             MergeDialogColumns::Details};
 }
 
@@ -94,6 +97,10 @@ QString MergeDialog::columnName(MergeDialogColumns column)
         return tr("Change");
     case MergeDialogColumns::Outcome:
         return tr("Outcome");
+    case MergeDialogColumns::TargetTime:
+        return tr("Yours modified");
+    case MergeDialogColumns::SourceTime:
+        return tr("Incoming modified");
     case MergeDialogColumns::Details:
         return tr("Details");
     }
@@ -116,6 +123,16 @@ QString MergeDialog::cellValue(const Merger::Change& change, MergeDialogColumns 
         return change.typeString();
     case MergeDialogColumns::Outcome:
         return change.outcomeString();
+    case MergeDialogColumns::TargetTime:
+        if (change.targetTime().isValid()) {
+            return Clock::toString(change.targetTime().toLocalTime());
+        }
+        break;
+    case MergeDialogColumns::SourceTime:
+        if (change.sourceTime().isValid()) {
+            return Clock::toString(change.sourceTime().toLocalTime());
+        }
+        break;
     case MergeDialogColumns::Details:
         return change.details();
     }
@@ -179,6 +196,16 @@ void MergeDialog::updateChangeTable()
         const auto& change = m_changes[row];
         for (auto column : allColumns) {
             m_ui->changeTable->setItem(row, columnIndex(column), new QTableWidgetItem(cellValue(change, column)));
+        }
+        // Mark the newer of the two modification times in bold
+        if (change.targetTime().isValid() && change.sourceTime().isValid()
+            && change.targetTime() != change.sourceTime()) {
+            const auto newerColumn = change.targetTime() > change.sourceTime() ? MergeDialogColumns::TargetTime
+                                                                               : MergeDialogColumns::SourceTime;
+            auto* item = m_ui->changeTable->item(row, columnIndex(newerColumn));
+            auto font = item->font();
+            font.setBold(true);
+            item->setFont(font);
         }
     }
 

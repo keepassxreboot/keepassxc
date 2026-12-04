@@ -54,6 +54,8 @@ Merger::Change::Change(QString details)
 {
 }
 
+// The times are display information only and are left out of the comparison: for deletions the
+// target item can already have been replaced by an earlier merge step in a real (non dry) run
 bool Merger::Change::operator==(const Merger::Change& other) const
 {
     return m_type == other.m_type && m_group == other.m_group && m_title == other.m_title && m_uuid == other.m_uuid
@@ -88,6 +90,20 @@ const QString& Merger::Change::details() const
 Merger::Change::Outcome Merger::Change::outcome() const
 {
     return m_outcome;
+}
+const QDateTime& Merger::Change::targetTime() const
+{
+    return m_targetTime;
+}
+const QDateTime& Merger::Change::sourceTime() const
+{
+    return m_sourceTime;
+}
+Merger::Change& Merger::Change::setTimes(const QDateTime& targetTime, const QDateTime& sourceTime)
+{
+    m_targetTime = targetTime;
+    m_sourceTime = sourceTime;
+    return *this;
 }
 
 QString Merger::Change::outcomeString() const
@@ -223,7 +239,8 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
         Entry* targetEntry = context.m_targetRootGroup->findEntryByUuid(sourceEntry->uuid());
         if (!targetEntry) {
             // This entry does not exist at all. Create it.
-            changes << Change(Change::Type::Added, *sourceEntry);
+            changes << Change(Change::Type::Added, *sourceEntry)
+                           .setTimes({}, sourceEntry->timeInfo().lastModificationTime());
             if (!m_dryRun) {
                 targetEntry = sourceEntry->clone(Entry::CloneIncludeHistory);
                 moveEntry(targetEntry, context.m_targetGroup);
@@ -233,8 +250,11 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
             const bool locationChanged =
                 targetEntry->timeInfo().locationChanged() < sourceEntry->timeInfo().locationChanged();
             if (locationChanged && targetEntry->group() != context.m_targetGroup) {
-                changes << Change(
-                    Change::Type::Moved, *sourceEntry, tr("Previous location: %1").arg(targetEntry->group()->name()));
+                changes << Change(Change::Type::Moved,
+                                  *sourceEntry,
+                                  tr("Previous location: %1").arg(targetEntry->group()->name()))
+                               .setTimes(targetEntry->timeInfo().lastModificationTime(),
+                                         sourceEntry->timeInfo().lastModificationTime());
                 if (!m_dryRun) {
                     moveEntry(targetEntry, context.m_targetGroup);
                 }
@@ -249,10 +269,11 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
         bool groupCreated = false;
         Group* targetChildGroup = context.m_targetRootGroup->findGroupByUuid(sourceChildGroup->uuid());
         if (!targetChildGroup) {
-            changes << Change(
-                Change::Type::Added,
-                *sourceChildGroup,
-                tr("Number of entries in group: %1").arg(QString::number(sourceChildGroup->entries().size())));
+            changes
+                << Change(Change::Type::Added,
+                          *sourceChildGroup,
+                          tr("Number of entries in group: %1").arg(QString::number(sourceChildGroup->entries().size())))
+                       .setTimes({}, sourceChildGroup->timeInfo().lastModificationTime());
             // Create the target group, it will be cleaned up later if in dry run mode
             targetChildGroup = sourceChildGroup->clone(Entry::CloneNoFlags, Group::CloneNoFlags);
             groupCreated = true;
@@ -266,8 +287,11 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
             bool locationChanged =
                 targetChildGroup->timeInfo().locationChanged() < sourceChildGroup->timeInfo().locationChanged();
             if (locationChanged && targetChildGroup->parent() != context.m_targetGroup) {
-                changes << Change(
-                    Change::Type::Moved, *sourceChildGroup, tr("Previous location: %1").arg(targetChildGroup->name()));
+                changes << Change(Change::Type::Moved,
+                                  *sourceChildGroup,
+                                  tr("Previous location: %1").arg(targetChildGroup->name()))
+                               .setTimes(targetChildGroup->timeInfo().lastModificationTime(),
+                                         sourceChildGroup->timeInfo().lastModificationTime());
                 if (!m_dryRun) {
                     moveGroup(targetChildGroup, context.m_targetGroup);
                     TimeInfo timeinfo = targetChildGroup->timeInfo();
@@ -354,7 +378,8 @@ Merger::resolveGroupConflict(const MergeContext& context, const Group* sourceChi
                 targetChildGroup->setTimeInfo(timeInfo);
             },
             tr("Modification time"));
-        changes << Change(Change::Type::Modified, *sourceChildGroup, modifications.join(", "));
+        changes << Change(Change::Type::Modified, *sourceChildGroup, modifications.join(", "))
+                       .setTimes(timeExisting, timeOther);
     }
     return changes;
 }
@@ -491,7 +516,9 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
         changes << Change(Change::Type::Modified,
                           *targetEntry,
                           Change::Outcome::IncomingReplacesCurrent,
-                          differences.join(", "));
+                          differences.join(", "))
+                       .setTimes(targetEntry->timeInfo().lastModificationTime(),
+                                 sourceEntry->timeInfo().lastModificationTime());
         mergeHistory(targetEntry, clonedEntry, mergeMethod, maxItems);
         eraseEntry(targetEntry);
         moveEntry(clonedEntry, currentGroup);
@@ -510,7 +537,9 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
                               *targetEntry,
                               sameTimestampConflict ? Change::Outcome::SameTimestampConflict
                                                     : Change::Outcome::IncomingAddedToHistory,
-                              differences.join(", "));
+                              differences.join(", "))
+                           .setTimes(targetEntry->timeInfo().lastModificationTime(),
+                                     sourceEntry->timeInfo().lastModificationTime());
         }
     }
     return changes;
@@ -689,9 +718,11 @@ Merger::ChangeList Merger::mergeDeletions(const MergeContext& context)
         }
         deletions << object;
         if (entry->group()) {
-            changes << Change(Change::Type::Deleted, *entry, tr("Explicit deletion"));
+            changes << Change(Change::Type::Deleted, *entry, tr("Explicit deletion"))
+                           .setTimes(entry->timeInfo().lastModificationTime(), object.deletionTime);
         } else {
-            changes << Change(Change::Type::Deleted, *entry, tr("Implicit deletion (e.g. removal of parent group)"));
+            changes << Change(Change::Type::Deleted, *entry, tr("Implicit deletion (e.g. removal of parent group)"))
+                           .setTimes(entry->timeInfo().lastModificationTime(), object.deletionTime);
         }
         if (!m_dryRun) {
             eraseEntry(entry);
@@ -716,9 +747,11 @@ Merger::ChangeList Merger::mergeDeletions(const MergeContext& context)
         }
         deletions << object;
         if (group->parentGroup()) {
-            changes << Change(Change::Type::Deleted, *group, tr("Explicit deletion"));
+            changes << Change(Change::Type::Deleted, *group, tr("Explicit deletion"))
+                           .setTimes(group->timeInfo().lastModificationTime(), object.deletionTime);
         } else {
-            changes << Change(Change::Type::Deleted, *group, tr("Implicit deletion (e.g. removal of parent group)"));
+            changes << Change(Change::Type::Deleted, *group, tr("Implicit deletion (e.g. removal of parent group)"))
+                           .setTimes(group->timeInfo().lastModificationTime(), object.deletionTime);
         }
         if (!m_dryRun) {
             eraseGroup(group);

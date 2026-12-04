@@ -68,6 +68,11 @@ public:
         [[nodiscard]] const QUuid& uuid() const;
         [[nodiscard]] const QString& details() const;
         [[nodiscard]] Outcome outcome() const;
+        // Last modification time on each side (null when that side has no such item);
+        // for deletions, the incoming time is the deletion time
+        [[nodiscard]] const QDateTime& targetTime() const;
+        [[nodiscard]] const QDateTime& sourceTime() const;
+        Change& setTimes(const QDateTime& targetTime, const QDateTime& sourceTime);
         [[nodiscard]] QString outcomeString() const;
 
         [[nodiscard]] QString toString() const;
@@ -83,6 +88,8 @@ public:
         QUuid m_uuid;
         QString m_details;
         Outcome m_outcome{Outcome::None};
+        QDateTime m_targetTime;
+        QDateTime m_sourceTime;
     };
 
     using ChangeList = QList<Change>;

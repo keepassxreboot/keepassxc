@@ -380,16 +380,18 @@ void TestGui::testMergeDatabase()
 
     QVERIFY(mergeDialog);
 
-    // the change table has an Outcome column
+    // the change table shows the outcome and both modification times
     auto* changeTable = mergeDialog->findChild<QTableWidget*>("changeTable");
     QVERIFY(changeTable);
-    bool hasOutcomeColumn = false;
+    QStringList visibleColumns;
     for (int column = 0; column < changeTable->columnCount(); ++column) {
-        if (changeTable->horizontalHeaderItem(column)->text() == "Outcome") {
-            hasOutcomeColumn = !changeTable->isColumnHidden(column);
+        if (!changeTable->isColumnHidden(column)) {
+            visibleColumns << changeTable->horizontalHeaderItem(column)->text();
         }
     }
-    QVERIFY(hasOutcomeColumn);
+    QVERIFY(visibleColumns.contains("Outcome"));
+    QVERIFY(visibleColumns.contains("Yours modified"));
+    QVERIFY(visibleColumns.contains("Incoming modified"));
 
     QTest::keyClick(mergeDialog, Qt::Key_Enter);
 

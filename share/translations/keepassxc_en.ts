@@ -6591,6 +6591,14 @@ This version is not meant for production use.</source>
         <source>Outcome</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Yours modified</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Incoming modified</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Merger</name>
