@@ -2010,8 +2010,13 @@ void TestGui::testLockHiddenKeepsSplitterSizes()
     MessageBox::setNextAnswer(MessageBox::Cancel);
     triggerAction("actionLockAllDatabases");
     QTRY_VERIFY(m_dbWidget->isLocked());
-    const auto expected = sizesOf(Config::GUI_SplitterState);
-    QVERIFY(expected.size() == 2 && expected[0] > 0);
+    const QList<Config::ConfigKey> keys = {
+        Config::GUI_SplitterState, Config::GUI_GroupSplitterState, Config::GUI_PreviewSplitterState};
+    QHash<Config::ConfigKey, QList<int>> expected;
+    for (auto key : keys) {
+        expected[key] = sizesOf(key);
+        QVERIFY(expected[key].size() == 2 && expected[key][0] > 0);
+    }
 
     auto* editPassword = m_dbWidget->findChild<QWidget*>("databaseOpenWidget")
                              ->findChild<PasswordWidget*>("editPassword")
@@ -2037,7 +2042,15 @@ void TestGui::testLockHiddenKeepsSplitterSizes()
     QTRY_VERIFY(m_dbWidget->isLocked());
 
     m_tabWidget->show();
-    QCOMPARE(sizesOf(Config::GUI_SplitterState), expected);
+    for (auto key : keys) {
+        QCOMPARE(sizesOf(key), expected[key]);
+    }
+}
+
+void TestGui::testCollapsedSplitterSizesReset()
+{
+    m_dbWidget->setSplitterSizes({{Config::GUI_GroupSplitterState, {0, 0}}});
+    QVERIFY(m_dbWidget->splitterSizes()[Config::GUI_GroupSplitterState][0] > 0);
 }
 
 void TestGui::testDragAndDropKdbxFiles()
