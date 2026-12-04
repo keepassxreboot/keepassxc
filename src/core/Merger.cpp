@@ -529,10 +529,13 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
                qPrintable(targetEntry->group()->name()));
         const bool changed = mergeHistory(sourceEntry, targetEntry, mergeMethod, maxItems);
         if (changed) {
+            // Last access time and usage count change when an entry is only opened or copied, so they
+            // don't count as conflicting contents
             const bool sameTimestampConflict =
                 comparison == 0
-                && !targetEntry->equals(
-                    sourceEntry, CompareItemIgnoreMilliseconds | CompareItemIgnoreHistory | CompareItemIgnoreLocation);
+                && !targetEntry->equals(sourceEntry,
+                                        CompareItemIgnoreMilliseconds | CompareItemIgnoreHistory
+                                            | CompareItemIgnoreLocation | CompareItemIgnoreStatistics);
             changes << Change(Change::Type::Modified,
                               *targetEntry,
                               sameTimestampConflict ? Change::Outcome::SameTimestampConflict

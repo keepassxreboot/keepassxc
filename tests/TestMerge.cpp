@@ -310,6 +310,44 @@ void TestMerge::testMergeOutcome()
         QCOMPARE(change->outcome(), Merger::Change::Outcome::SameTimestampConflict);
     }
 
+    // Same timestamp and same contents, only the statistics (last access, usage count) and history differ:
+    // not a conflict, the incoming history is added
+    {
+        QScopedPointer<Database> dbDestination(createTestDatabase());
+        QScopedPointer<Database> dbSource(
+            createTestDatabaseStructureClone(dbDestination.data(), Entry::CloneNoFlags, Group::CloneIncludeEntries));
+        Entry* entrySource = dbSource->rootGroup()->findEntryByPath("entry1");
+        Entry* entryDestination = dbDestination->rootGroup()->findEntryByPath("entry1");
+        QVERIFY(entrySource && entryDestination);
+
+        // The incoming side reaches the same contents in two steps, so its history has an extra version
+        m_clock->advanceSecond(1);
+        entrySource->beginUpdate();
+        entrySource->setUsername("same");
+        entrySource->endUpdate();
+
+        m_clock->advanceSecond(1);
+        entrySource->beginUpdate();
+        entrySource->setPassword("same");
+        entrySource->endUpdate();
+        entryDestination->beginUpdate();
+        entryDestination->setUsername("same");
+        entryDestination->setPassword("same");
+        entryDestination->endUpdate();
+
+        // Opening or copying the entry later changes only its statistics
+        TimeInfo timeInfo = entryDestination->timeInfo();
+        timeInfo.setLastAccessTime(m_clock->advanceMinute(5));
+        timeInfo.setUsageCount(timeInfo.usageCount() + 3);
+        entryDestination->setTimeInfo(timeInfo);
+        m_clock->advanceSecond(1);
+
+        const auto changes = Merger(dbSource.data(), dbDestination.data()).merge(true);
+        const auto* change = findChange(changes, entrySource->uuid());
+        QVERIFY(change);
+        QCOMPARE(change->outcome(), Merger::Change::Outcome::IncomingAddedToHistory);
+    }
+
     // Added entries carry no outcome
     {
         QScopedPointer<Database> dbDestination(createTestDatabase());
