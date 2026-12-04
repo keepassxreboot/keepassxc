@@ -61,6 +61,9 @@ private:
         Title,
         Uuid,
         Type,
+        Outcome,
+        TargetTime,
+        SourceTime,
         Details
     };
     static QVector<MergeDialogColumns> columns();

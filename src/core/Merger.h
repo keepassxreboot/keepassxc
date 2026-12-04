@@ -46,9 +46,19 @@ public:
             Metadata,
         };
 
+        // What happens to an existing entry when both databases changed it
+        enum class Outcome
+        {
+            None,
+            IncomingReplacesCurrent,
+            IncomingAddedToHistory,
+            SameTimestampConflict,
+        };
+
         Change(Type type, QString details);
         Change(Type type, const Group& group, QString details = "");
         Change(Type type, const Entry& entry, QString details = "");
+        Change(Type type, const Entry& entry, Outcome outcome, QString details);
         explicit Change(QString details = "");
 
         [[nodiscard]] Type type() const;
@@ -57,6 +67,13 @@ public:
         [[nodiscard]] const QString& group() const;
         [[nodiscard]] const QUuid& uuid() const;
         [[nodiscard]] const QString& details() const;
+        [[nodiscard]] Outcome outcome() const;
+        // Last modification time on each side (null when that side has no such item);
+        // for deletions, the incoming time is the deletion time
+        [[nodiscard]] const QDateTime& targetTime() const;
+        [[nodiscard]] const QDateTime& sourceTime() const;
+        Change& setTimes(const QDateTime& targetTime, const QDateTime& sourceTime);
+        [[nodiscard]] QString outcomeString() const;
 
         [[nodiscard]] QString toString() const;
         void merge();
@@ -70,6 +87,9 @@ public:
         QString m_group;
         QUuid m_uuid;
         QString m_details;
+        Outcome m_outcome{Outcome::None};
+        QDateTime m_targetTime;
+        QDateTime m_sourceTime;
     };
 
     using ChangeList = QList<Change>;
