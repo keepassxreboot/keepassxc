@@ -31,6 +31,8 @@
 #include <QTextDocumentFragment>
 #include <QTextEdit>
 
+#include <numeric>
+
 #include "autotype/AutoType.h"
 #include "core/AsyncTask.h"
 #include "core/EntrySearcher.h"
@@ -384,9 +386,12 @@ QHash<Config::ConfigKey, QList<int>> DatabaseWidget::splitterSizes() const
 
 void DatabaseWidget::setSplitterSizes(const QHash<Config::ConfigKey, QList<int>>& sizes)
 {
-    // Set the splitter sizes, if the size is invalid set a default ratio based on this widget size
+    // Set the splitter sizes, if the size is invalid or fully collapsed set a default ratio based on this widget size
     for (auto itr = sizes.constBegin(); itr != sizes.constEnd(); ++itr) {
         auto value = itr.value();
+        if (std::accumulate(value.cbegin(), value.cend(), 0) <= 0) {
+            value.clear();
+        }
         switch (itr.key()) {
         case Config::GUI_SplitterState:
             if (value.size() < 2) {

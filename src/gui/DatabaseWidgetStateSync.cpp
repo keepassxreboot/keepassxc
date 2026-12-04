@@ -145,7 +145,8 @@ void DatabaseWidgetStateSync::updateAll(bool forceSync)
 
 void DatabaseWidgetStateSync::updateSplitterSizes()
 {
-    if (!m_blockUpdates) {
+    // Splitters of a database unlocked while hidden have no layout yet and report bogus sizes
+    if (!m_blockUpdates && m_activeDbWidget->isVisible()) {
         m_splitterSizes = m_activeDbWidget->splitterSizes();
         m_syncTimer.start();
     }
