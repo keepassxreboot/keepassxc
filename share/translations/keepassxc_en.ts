@@ -6675,15 +6675,15 @@ This version is not meant for production use.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Incoming version replaces yours, yours kept in history</source>
+        <source>Overwrite from new version, history added</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Yours stays current, incoming version added to history</source>
+        <source>Current version kept, history added</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Conflict: both changed at the same time, yours stays, incoming changes may be lost</source>
+        <source>Conflict, requires manual edit</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

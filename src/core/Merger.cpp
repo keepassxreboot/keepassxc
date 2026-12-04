@@ -110,11 +110,11 @@ QString Merger::Change::outcomeString() const
 {
     switch (m_outcome) {
     case Outcome::IncomingReplacesCurrent:
-        return tr("Incoming version replaces yours, yours kept in history");
+        return tr("Overwrite from new version, history added");
     case Outcome::IncomingAddedToHistory:
-        return tr("Yours stays current, incoming version added to history");
+        return tr("Current version kept, history added");
     case Outcome::SameTimestampConflict:
-        return tr("Conflict: both changed at the same time, yours stays, incoming changes may be lost");
+        return tr("Conflict, requires manual edit");
     case Outcome::None:
         break;
     }
