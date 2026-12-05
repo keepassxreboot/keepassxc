@@ -9,7 +9,9 @@
   
   <action id="org.keepassxc.KeePassXC.unlockDatabase">
     <description>Quick Unlock for a KeePassXC Database</description>
+    <description xml:lang="ru">Быстрая разблокировка базы данных KeePassXC</description>
     <message>Authentication is required to unlock a KeePassXC Database</message>
+    <message xml:lang="ru">Для разблокировки базы данных KeePassXC требуется аутентификация</message>
     <defaults>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_self</allow_active>
