@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2024 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -37,6 +37,10 @@ private slots:
     void testLoadingRSAPrivateKeyFromPem();
     void testCreatingAttestationObjectWithEC();
     void testCreatingAttestationObjectWithRSA();
+#if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 14, 0)
+    void testLoadingMLDSAPrivateKeyFromPem();
+    void testCreatingAttestationObjectWithMLDSA();
+#endif
     void testRegister();
     void testGet();
 

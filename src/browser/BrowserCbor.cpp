@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2024 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -46,6 +46,7 @@ QByteArray BrowserCbor::cborEncodeAttestation(const QByteArray& authData) const
 }
 
 // https://w3c.github.io/webauthn/#authdata-attestedcredentialdata-credentialpublickey
+// https://www.rfc-editor.org/info/rfc9964/ for ML-DSA
 QByteArray BrowserCbor::cborEncodePublicKey(int alg, const QByteArray& first, const QByteArray& second) const
 {
     const auto keyType = getCoseKeyType(alg);
@@ -122,6 +123,23 @@ QByteArray BrowserCbor::cborEncodePublicKey(int alg, const QByteArray& first, co
 
         // Public key
         writer.append(-2);
+        writer.append(first);
+
+        writer.endMap();
+    } else if (alg == WebAuthnAlgorithms::MLDSA44 || alg == WebAuthnAlgorithms::MLDSA65
+               || alg == WebAuthnAlgorithms::MLDSA87) {
+        writer.startMap(3);
+
+        // Key type
+        writer.append(1);
+        writer.append(keyType);
+
+        // Algorithm
+        writer.append(3);
+        writer.append(alg);
+
+        // Public key
+        writer.append(-1);
         writer.append(first);
 
         writer.endMap();
@@ -235,6 +253,7 @@ QVariant BrowserCbor::handleCborValue(const QCborValue& value) const
 }
 
 // https://www.rfc-editor.org/rfc/rfc8152#section-13.1
+// TODO: Add ML-DSA. What is it?
 unsigned int BrowserCbor::getCurveParameter(int alg) const
 {
     switch (alg) {
@@ -265,6 +284,10 @@ unsigned int BrowserCbor::getCoseKeyType(int alg) const
         return WebAuthnCoseKeyType::OKP;
     case WebAuthnAlgorithms::RS256:
         return WebAuthnCoseKeyType::RSA;
+    case WebAuthnAlgorithms::MLDSA44:
+    case WebAuthnAlgorithms::MLDSA65:
+    case WebAuthnAlgorithms::MLDSA87:
+        return WebAuthnCoseKeyType::AKP;
     default:
         return WebAuthnCoseKeyType::INVALID_COSE_KEY_TYPE;
     }

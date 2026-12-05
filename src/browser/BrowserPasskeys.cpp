@@ -32,8 +32,10 @@
 #include <botan/pkcs8.h>
 #include <botan/pubkey.h>
 #include <botan/rsa.h>
-#include <botan/sodium.h>
-
+#include <botan/version.h>
+#if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 14, 0)
+#include <botan/ml_dsa.h>
+#endif
 #include <bitset>
 
 Q_GLOBAL_STATIC(BrowserPasskeys, s_browserPasskeys);
@@ -238,8 +240,7 @@ QByteArray BrowserPasskeys::buildAuthenticatorData(const QString& rpId,
 // See: https://w3c.github.io/webauthn/#sctn-encoded-credPubKey-examples
 AttestationKeyPair BrowserPasskeys::buildCredentialPrivateKey(int alg, const TestingVariables& testingVariables)
 {
-    // Only support -7, P256 (EC), -8 (EdDSA) and -257 (RSA) for now
-    if (alg != WebAuthnAlgorithms::ES256 && alg != WebAuthnAlgorithms::RS256 && alg != WebAuthnAlgorithms::EDDSA) {
+    if (!passkeyUtils()->isSupportedAlgorithm(alg)) {
         return {};
     }
 
@@ -318,6 +319,30 @@ AttestationKeyPair BrowserPasskeys::buildCredentialPrivateKey(int alg, const Tes
                          e.what());
                 return {};
             }
+#if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 14, 0)
+        } else if (alg == WebAuthnAlgorithms::MLDSA44 || alg == WebAuthnAlgorithms::MLDSA65
+                   || alg == WebAuthnAlgorithms::MLDSA87) {
+            Botan::DilithiumMode dilithium_mode = Botan::DilithiumMode::ML_DSA_4x4;
+            if (alg == WebAuthnAlgorithms::MLDSA65) {
+                dilithium_mode = Botan::DilithiumMode::ML_DSA_6x5;
+            } else if (alg == WebAuthnAlgorithms::MLDSA87) {
+                dilithium_mode = Botan::DilithiumMode::ML_DSA_8x7;
+            }
+
+            Botan::ML_DSA_PrivateKey privateKey(*randomGen()->getRng(), dilithium_mode);
+            auto publicKeyBits = privateKey.public_key_bits();
+            auto privateKeyBits = privateKey.raw_private_key_bits();
+
+            firstPart = browserMessageBuilder()->getQByteArray(publicKeyBits.data(), publicKeyBits.size());
+            secondPart = browserMessageBuilder()->getQByteArray(privateKeyBits.data(), privateKeyBits.size());
+
+            auto publicKey = Botan::ML_DSA_PublicKey(privateKey.algorithm_identifier(), privateKey.public_key_bits());
+            auto publicKeySpki = publicKey.subject_public_key();
+            spki = browserMessageBuilder()->getQByteArray(publicKeySpki.data(), publicKeySpki.size());
+
+            auto privateKeyPem = Botan::PKCS8::PEM_encode(privateKey);
+            pem = QByteArray::fromStdString(privateKeyPem);
+#endif
         }
     }
 
@@ -375,6 +400,14 @@ QByteArray BrowserPasskeys::buildSignature(const QByteArray& authenticatorData,
 
             signer.update(reinterpret_cast<const uint8_t*>(attToBeSigned.constData()), attToBeSigned.size());
             rawSignature = signer.signature(*randomGen()->getRng());
+#if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 14, 0)
+        } else if (algName == "ML-DSA") {
+            Botan::ML_DSA_PrivateKey privateKey(algId, privateKeyBytes);
+            Botan::PK_Signer signer(privateKey, *randomGen()->getRng());
+
+            signer.update(reinterpret_cast<const uint8_t*>(attToBeSigned.constData()), attToBeSigned.size());
+            rawSignature = signer.signature(*randomGen()->getRng());
+#endif
         } else {
             qWarning("BrowserWebAuthn::buildSignature: Algorithm not supported");
             return {};
@@ -464,7 +497,7 @@ WebAuthnAlgorithms BrowserPasskeys::getAlgorithmFromPublicKey(const QJsonObject&
     const auto pubKeyCredParams = credentialCreationOptions["credTypesAndPubKeyAlgs"].toArray();
     if (!pubKeyCredParams.isEmpty()) {
         const auto alg = pubKeyCredParams.first()["alg"].toInt();
-        if (alg == WebAuthnAlgorithms::ES256 || alg == WebAuthnAlgorithms::RS256 || alg == WebAuthnAlgorithms::EDDSA) {
+        if (passkeyUtils()->isSupportedAlgorithm(alg)) {
             return static_cast<WebAuthnAlgorithms>(alg);
         }
     }
