@@ -43,6 +43,24 @@ YubiKeySlot ChallengeResponseKey::slotData() const
     return m_keySlot;
 }
 
+/**
+ * Change the hardware key slot used for future challenges.
+ *
+ * Any device programmed with the same challenge-response secret produces
+ * the same response, so the slot is only device selection metadata.
+ * Any previously computed response is cleared.
+ *
+ * @param keySlot hardware key serial number and slot
+ */
+void ChallengeResponseKey::setSlotData(const YubiKeySlot& keySlot)
+{
+    if (m_keySlot != keySlot) {
+        m_keySlot = keySlot;
+        m_key.clear();
+        m_error.clear();
+    }
+}
+
 QString ChallengeResponseKey::error() const
 {
     return m_error;

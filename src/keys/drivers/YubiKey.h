@@ -61,6 +61,8 @@ public:
     ChallengeResult challenge(YubiKeySlot slot, const QByteArray& challenge, Botan::secure_vector<char>& response);
     bool testChallenge(YubiKeySlot slot, bool* wouldBlock = nullptr);
 
+    static QList<YubiKeySlot> challengeCandidates(const YubiKeySlot& stored, const QList<YubiKeySlot>& available);
+
     QString errorMessage();
 
 signals:
