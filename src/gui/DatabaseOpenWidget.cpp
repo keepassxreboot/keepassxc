@@ -462,7 +462,7 @@ bool DatabaseOpenWidget::openWithHardwareKeyFallback(const QSharedPointer<Compos
             // Stop on device errors (e.g., timeout) to avoid repeated touch requests
             return false;
         }
-        if (crKey->rawKey().isEmpty()) {
+        if (!crKey->hasResponse()) {
             // The hardware key was not challenged, so the error is unrelated to it (e.g., unreadable file)
             return false;
         }

@@ -61,6 +61,16 @@ void ChallengeResponseKey::setSlotData(const YubiKeySlot& keySlot)
     }
 }
 
+/**
+ * Check whether a challenge response is stored, without copying the key material.
+ *
+ * @return true if the last challenge succeeded and its response is available
+ */
+bool ChallengeResponseKey::hasResponse() const
+{
+    return !m_key.empty();
+}
+
 QString ChallengeResponseKey::error() const
 {
     return m_error;

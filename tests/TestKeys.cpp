@@ -407,8 +407,10 @@ void TestKeys::testChallengeCandidates()
 void TestKeys::testChallengeResponseKeySlotUpdate()
 {
     auto crKey = QSharedPointer<ChallengeResponseKey>::create(YubiKeySlot(1000, 2));
+    QVERIFY(!crKey->hasResponse());
     crKey->setSlotData(YubiKeySlot(2000, 1));
     QCOMPARE(crKey->slotData(), YubiKeySlot(2000, 1));
+    QVERIFY(!crKey->hasResponse());
 
     auto compositeKey = QSharedPointer<CompositeKey>::create();
     compositeKey->addChallengeResponseKey(crKey);
