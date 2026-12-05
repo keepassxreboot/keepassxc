@@ -6945,6 +6945,10 @@ This version is not meant for production use.</source>
         <source>Comment</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>n/a</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>PasskeyExportDialog</name>
