@@ -32,9 +32,11 @@
 #include "format/KeePass2.h"
 #include "format/KeePass2Reader.h"
 #include "format/KeePass2Writer.h"
+#include "keys/ChallengeResponseKey.h"
 #include "keys/CompositeKey.h"
 #include "keys/FileKey.h"
 #include "keys/PasswordKey.h"
+#include "keys/drivers/YubiKey.h"
 #include "mock/MockChallengeResponseKey.h"
 
 QTEST_GUILESS_MAIN(TestKeys)
@@ -369,4 +371,54 @@ void TestKeys::testAesKdfSeedSize_data()
     QTest::newRow("31 bytes") << 31 << false;
     QTest::newRow("32 bytes") << 32 << true;
     QTest::newRow("33 bytes") << 33 << false;
+}
+
+void TestKeys::testChallengeCandidates()
+{
+    const YubiKeySlot stored(1000, 2);
+
+    // Stored slot is among the available slots: only the stored slot is used
+    const QList<YubiKeySlot> availableWithStored{YubiKeySlot(2000, 2), stored};
+    QCOMPARE(YubiKey::challengeCandidates(stored, availableWithStored), QList<YubiKeySlot>{stored});
+
+    // Nothing available: fall back to the stored slot
+    const QList<YubiKeySlot> availableNone;
+    QCOMPARE(YubiKey::challengeCandidates(stored, availableNone), QList<YubiKeySlot>{stored});
+
+    // Single backup key programmed in the same slot
+    const QList<YubiKeySlot> availableBackup{YubiKeySlot(2000, 2)};
+    QCOMPARE(YubiKey::challengeCandidates(stored, availableBackup), QList<YubiKeySlot>{YubiKeySlot(2000, 2)});
+
+    // Only other slot numbers available: fall back to the stored slot
+    const QList<YubiKeySlot> availableOtherSlots{YubiKeySlot(2000, 1), YubiKeySlot(3000, 1)};
+    QCOMPARE(YubiKey::challengeCandidates(stored, availableOtherSlots), QList<YubiKeySlot>{stored});
+
+    // Mixed: only the same slot number, ordered by serial number
+    const QList<YubiKeySlot> availableMixed{
+        YubiKeySlot(3000, 1), YubiKeySlot(2000, 1), YubiKeySlot(3000, 2), YubiKeySlot(2000, 2)};
+    const QList<YubiKeySlot> expectedMixed{YubiKeySlot(2000, 2), YubiKeySlot(3000, 2)};
+    QCOMPARE(YubiKey::challengeCandidates(stored, availableMixed), expectedMixed);
+
+    // Duplicates are removed
+    const QList<YubiKeySlot> availableDuplicates{YubiKeySlot(2000, 2), YubiKeySlot(2000, 2)};
+    QCOMPARE(YubiKey::challengeCandidates(stored, availableDuplicates), QList<YubiKeySlot>{YubiKeySlot(2000, 2)});
+}
+
+void TestKeys::testChallengeResponseKeySlotUpdate()
+{
+    auto crKey = QSharedPointer<ChallengeResponseKey>::create(YubiKeySlot(1000, 2));
+    QVERIFY(!crKey->hasResponse());
+    crKey->setSlotData(YubiKeySlot(2000, 1));
+    QCOMPARE(crKey->slotData(), YubiKeySlot(2000, 1));
+    QVERIFY(!crKey->hasResponse());
+
+    auto compositeKey = QSharedPointer<CompositeKey>::create();
+    compositeKey->addChallengeResponseKey(crKey);
+    auto data = compositeKey->serialize();
+
+    auto compositeKeyDeserialized = QSharedPointer<CompositeKey>::create();
+    compositeKeyDeserialized->deserialize(data);
+    const auto& crKeys = compositeKeyDeserialized->challengeResponseKeys();
+    QCOMPARE(crKeys.size(), 1);
+    QCOMPARE(crKeys.first()->slotData(), YubiKeySlot(2000, 1));
 }

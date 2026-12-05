@@ -31,8 +31,10 @@ public:
     QByteArray rawKey() const override;
     void setRawKey(const QByteArray&) override;
     YubiKeySlot slotData() const;
+    void setSlotData(const YubiKeySlot& keySlot);
 
     virtual bool challenge(const QByteArray& challenge);
+    bool hasResponse() const;
     QString error() const;
 
     QByteArray serialize() const override;
