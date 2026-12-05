@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2024 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -23,12 +23,16 @@
 #include <QCborMap>
 #include <QJsonObject>
 
+// https://www.iana.org/assignments/cose#algorithms
 enum WebAuthnAlgorithms : int
 {
     ES256 = -7,
     EDDSA = -8,
     ES384 = -35,
     ES512 = -36,
+    MLDSA44 = -48,
+    MLDSA65 = -49,
+    MLDSA87 = -50,
     RS256 = -257
 };
 
@@ -47,12 +51,14 @@ enum WebAuthnCurveKey : int
 
 // https://www.rfc-editor.org/rfc/rfc8152
 // For RSA: https://www.rfc-editor.org/rfc/rfc8230#section-4
+// https://www.iana.org/assignments/cose#algorithms
 enum WebAuthnCoseKeyType : int
 {
     INVALID_COSE_KEY_TYPE = 0,
     OKP = 1, // Octet Keypair
     EC2 = 2, // Elliptic Curve
-    RSA = 3 // RSA
+    RSA = 3, // RSA
+    AKP = 7 // ML-DSA
 };
 
 class BrowserCbor

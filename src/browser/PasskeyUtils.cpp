@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2025 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -24,6 +24,8 @@
 
 #include <QList>
 #include <QUrl>
+
+#include <botan/version.h>
 
 Q_GLOBAL_STATIC(PasskeyUtils, s_passkeyUtils);
 
@@ -164,8 +166,7 @@ QJsonArray PasskeyUtils::parseCredentialTypes(const QJsonArray& credentialTypes)
             }
 
             const auto currentAlg = currentObject["alg"].toInt();
-            if (currentAlg != WebAuthnAlgorithms::ES256 && currentAlg != WebAuthnAlgorithms::RS256
-                && currentAlg != WebAuthnAlgorithms::EDDSA) {
+            if (!isSupportedAlgorithm(currentAlg)) {
                 continue;
             }
 
@@ -305,6 +306,17 @@ bool PasskeyUtils::isUserVerificationRequired(const QJsonObject& authenticatorSe
     return userVerification == BrowserPasskeys::REQUIREMENT_REQUIRED
            || (userVerification == BrowserPasskeys::REQUIREMENT_PREFERRED
                && BrowserPasskeys::SUPPORT_USER_VERIFICATION);
+}
+
+bool PasskeyUtils::isSupportedAlgorithm(const int alg) const
+{
+#if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 14, 0)
+    return alg == WebAuthnAlgorithms::ES256 || alg == WebAuthnAlgorithms::RS256 || alg == WebAuthnAlgorithms::EDDSA
+           || alg == WebAuthnAlgorithms::MLDSA44 || alg == WebAuthnAlgorithms::MLDSA65
+           || alg == WebAuthnAlgorithms::MLDSA87;
+#else
+    return alg == WebAuthnAlgorithms::ES256 || alg == WebAuthnAlgorithms::RS256 || alg == WebAuthnAlgorithms::EDDSA;
+#endif
 }
 
 ExtensionResult PasskeyUtils::buildExtensionData(QJsonObject& extensionObject) const
