@@ -22,6 +22,9 @@
 #include "Key.h"
 #include "drivers/YubiKey.h"
 
+#include <functional>
+#include <optional>
+
 class ChallengeResponseKey : public Key
 {
 public:
@@ -31,8 +34,10 @@ public:
     QByteArray rawKey() const override;
     void setRawKey(const QByteArray&) override;
     YubiKeySlot slotData() const;
+    void setSlotData(const YubiKeySlot& keySlot);
 
     virtual bool challenge(const QByteArray& challenge);
+    bool unlockWithBackupKeys(const std::function<bool()>& unlock, QString& error);
     QString error() const;
 
     QByteArray serialize() const override;
@@ -42,13 +47,29 @@ public:
 
 protected:
     void setError(const QString& error);
+    void setLastResult(YubiKey::ChallengeResult result);
+
+    // Access the hardware keys, virtual to simulate hardware keys in tests
+    virtual bool isDetected(const YubiKeySlot& slot);
+    virtual QList<YubiKeySlot> findBackupSlots(const YubiKeySlot& slot, bool rescan);
 
 private:
     Q_DISABLE_COPY(ChallengeResponseKey);
 
+    enum class BackupResult
+    {
+        Unlocked, // A backup key unlocked
+        WrongResponse, // Backup keys responded, but none unlocked
+        NoneFound, // No backup key responded
+        Aborted, // An error stopped the attempts
+    };
+
+    BackupResult tryBackupKeys(const std::function<bool()>& unlock);
+
     QString m_error;
     Botan::secure_vector<char> m_key;
     YubiKeySlot m_keySlot;
+    std::optional<YubiKey::ChallengeResult> m_lastResult;
 };
 
 #endif // KPXC_CHALLENGE_RESPONSE_KEY_H

@@ -37,6 +37,12 @@ private slots:
     void testCompositeKeyComponents();
     void testAesKdfSeedSize();
     void testAesKdfSeedSize_data();
+    void testBackupSlots();
+    void testChallengeResponseKeySlotUpdate();
+    void testBackupKeyUnlockSucceeds();
+    void testBackupKeyNoRetryWithoutMissingKey();
+    void testBackupKeyFallback();
+    void testBackupKeyFallback_data();
     void benchmarkTransformKey();
 };
 

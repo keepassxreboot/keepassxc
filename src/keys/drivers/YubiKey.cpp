@@ -24,6 +24,8 @@
 #include <QSet>
 #include <QtConcurrent>
 
+#include <algorithm>
+
 QMutex YubiKey::s_interfaceMutex;
 
 YubiKey::YubiKey()
@@ -134,6 +136,67 @@ bool YubiKey::testChallenge(YubiKeySlot slot, bool* wouldBlock)
     }
 
     return false;
+}
+
+/**
+ * Check if the last scan detected the given slot. This does not access the hardware keys.
+ *
+ * @param slot slot of a hardware key
+ * @return true if the slot was detected as connected and configured
+ */
+bool YubiKey::isDetected(const YubiKeySlot& slot)
+{
+    QMutexLocker lock(&s_interfaceMutex);
+    return foundKeys().contains(slot);
+}
+
+/**
+ * Find the connected slots that could replace the given slot.
+ *
+ * Without a rescan, this only reads the result of the last scan and does not access the hardware keys.
+ * A scan sends a test challenge to each slot, which makes a key that requires a touch wait for one.
+ * With a rescan, this blocks until the scan is complete.
+ *
+ * @param slot slot of a hardware key that is not connected
+ * @param rescan scan the connected hardware keys again instead of using the last scan
+ * @return connected slots that could hold the same challenge-response secret, see backupSlots()
+ */
+QList<YubiKeySlot> YubiKey::findBackupSlots(const YubiKeySlot& slot, bool rescan)
+{
+    if (rescan) {
+        findValidKeys();
+    }
+
+    // Read the scan results under the lock, a concurrent scan may update them
+    QMutexLocker lock(&s_interfaceMutex);
+    return backupSlots(slot, foundKeys().uniqueKeys());
+}
+
+/**
+ * Determine which hardware key slots could replace the given slot.
+ *
+ * Hardware keys with different serial numbers can be programmed with the same
+ * challenge-response secret (e.g., a backup key). The serial number is not part
+ * of the key material, so a different device can be used if the original one is
+ * not connected. Only slots with the same slot number are considered, since a
+ * backup key is programmed the same way as the original. Each candidate costs a
+ * key derivation and possibly a touch.
+ *
+ * @param slot slot of the original hardware key
+ * @param available slots of all connected and configured hardware keys
+ * @return slots of other hardware keys with the same slot number, ordered by serial number
+ */
+QList<YubiKeySlot> YubiKey::backupSlots(const YubiKeySlot& slot, const QList<YubiKeySlot>& available)
+{
+    QList<YubiKeySlot> backups;
+    for (const auto& candidate : available) {
+        if (candidate.second == slot.second && candidate.first != slot.first && !backups.contains(candidate)) {
+            backups.append(candidate);
+        }
+    }
+
+    std::sort(backups.begin(), backups.end());
+    return backups;
 }
 
 /**
