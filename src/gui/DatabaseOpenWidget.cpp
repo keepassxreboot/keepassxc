@@ -19,7 +19,6 @@
 #include "DatabaseOpenWidget.h"
 #include "ui_DatabaseOpenWidget.h"
 
-#include "core/AsyncTask.h"
 #include "gui/FileDialog.h"
 #include "gui/Icons.h"
 #include "gui/MainWindow.h"
@@ -346,7 +345,19 @@ void DatabaseOpenWidget::openDatabase()
     }
 
     QString error;
-    bool ok = openWithHardwareKeyFallback(databaseKey, usingQuickUnlock, error);
+    const auto open = [&] {
+        m_db.reset(new Database());
+        return m_db->open(m_filename, databaseKey, &error);
+    };
+
+    // The hardware key stored for Quick Unlock may be replaced by a backup key with the same secret
+    const auto& crKeys = databaseKey->challengeResponseKeys();
+    bool ok;
+    if (usingQuickUnlock && crKeys.size() == 1) {
+        ok = crKeys.first()->unlockWithBackupKeys(open, error);
+    } else {
+        ok = open();
+    }
 
     if (ok) {
         // Warn user about minor version mismatch to halt loading if necessary
@@ -416,64 +427,6 @@ void DatabaseOpenWidget::openDatabase()
             m_ui->editPassword->setFocus();
         }
     }
-}
-
-/**
- * Open the database with the given key. Hardware keys with different serial numbers can share
- * the same challenge-response secret (e.g., a backup key). The serial number is not key material,
- * it only selects the device to challenge. When using Quick Unlock and the stored hardware key is
- * not connected, the other connected hardware keys with the same slot number are tried instead.
- * The slot that succeeds stays in the database key so that later saves and reloads use the
- * connected device.
- *
- * @param databaseKey key used to unlock the database
- * @param usingQuickUnlock whether the key was restored from Quick Unlock
- * @param error error message if the database could not be opened
- * @return true if the database was opened
- */
-bool DatabaseOpenWidget::openWithHardwareKeyFallback(const QSharedPointer<CompositeKey>& databaseKey,
-                                                     bool usingQuickUnlock,
-                                                     QString& error)
-{
-    const auto& crKeys = databaseKey->challengeResponseKeys();
-    if (!usingQuickUnlock || crKeys.size() != 1) {
-        m_db.reset(new Database());
-        return m_db->open(m_filename, databaseKey, &error);
-    }
-
-    const auto crKey = crKeys.first();
-    const auto storedSlot = crKey->slotData();
-
-    auto available = YubiKey::instance()->foundKeys().uniqueKeys();
-    if (!available.contains(storedSlot)) {
-        // The detection cache may be stale, rescan connected hardware keys
-        AsyncTask::runAndWaitForFuture([] { return YubiKey::instance()->findValidKeys(); });
-        available = YubiKey::instance()->foundKeys().uniqueKeys();
-    }
-
-    const auto candidates = YubiKey::challengeCandidates(storedSlot, available);
-    for (const auto& slot : candidates) {
-        crKey->setSlotData(slot);
-        m_db.reset(new Database());
-        if (m_db->open(m_filename, databaseKey, &error)) {
-            return true;
-        }
-        if (!crKey->error().isEmpty()) {
-            // Stop on device errors (e.g., timeout) to avoid repeated touch requests
-            return false;
-        }
-        if (!crKey->hasResponse()) {
-            // The hardware key was not challenged, so the error is unrelated to it (e.g., unreadable file)
-            return false;
-        }
-    }
-
-    if (candidates.first() != storedSlot) {
-        error = tr("Could not unlock with any connected hardware key. Connect the hardware key with serial number %1 "
-                   "or unlock with your full credentials.")
-                    .arg(storedSlot.first);
-    }
-    return false;
 }
 
 QSharedPointer<CompositeKey> DatabaseOpenWidget::buildDatabaseKey()

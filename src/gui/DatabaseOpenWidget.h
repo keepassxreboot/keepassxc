@@ -84,9 +84,6 @@ private slots:
     void hardwareKeyResponse(bool found);
 
 private:
-    bool
-    openWithHardwareKeyFallback(const QSharedPointer<CompositeKey>& databaseKey, bool usingQuickUnlock, QString& error);
-
     QPointer<DeviceListener> m_deviceListener;
     bool m_pollingHardwareKey = false;
     bool m_manualHardwareKeyRefresh = false;
