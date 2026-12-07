@@ -18,6 +18,8 @@
 #ifndef KEEPASSXC_OPENSSHKEYGEN_H
 #define KEEPASSXC_OPENSSHKEYGEN_H
 
+#include <botan/build.h>
+
 class OpenSSHKey;
 
 namespace OpenSSHKeyGen
@@ -25,6 +27,9 @@ namespace OpenSSHKeyGen
     bool generateRSA(OpenSSHKey& key, int bits);
     bool generateECDSA(OpenSSHKey& key, int bits);
     bool generateEd25519(OpenSSHKey& key);
+#ifdef BOTAN_HAS_ML_DSA
+    bool generateMLDSA44Ed25519(OpenSSHKey& key);
+#endif
 } // namespace OpenSSHKeyGen
 
 #endif

@@ -22,6 +22,7 @@
 #include "util/TemporaryFile.h"
 #include <QProcess>
 #include <QUuid>
+#include <botan/build.h>
 
 class TestSSHAgent : public QObject
 {
@@ -39,6 +40,9 @@ private slots:
     void testKeyGenRSA();
     void testKeyGenECDSA();
     void testKeyGenEd25519();
+#ifdef BOTAN_HAS_ML_DSA
+    void testKeyGenMLDSA44Ed25519();
+#endif
     void cleanupTestCase();
 
 private:
