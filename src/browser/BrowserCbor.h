@@ -65,7 +65,7 @@ class BrowserCbor
 {
 public:
     QByteArray cborEncodeAttestation(const QByteArray& authData) const;
-    QByteArray cborEncodePublicKey(int alg, const QByteArray& first, const QByteArray& second) const;
+    QByteArray cborEncodePublicKey(const int alg, const QByteArray& first, const QByteArray& second) const;
     QByteArray cborEncodeExtensionData(const QJsonObject& extensions) const;
     QJsonObject getJsonFromCborData(const QByteArray& byteArray) const;
     QVariant handleCborArray(const QCborArray& array) const;

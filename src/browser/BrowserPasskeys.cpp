@@ -253,13 +253,19 @@ AttestationKeyPair BrowserPasskeys::buildCredentialPrivateKey(int alg, const Tes
         firstPart = browserMessageBuilder()->getArrayFromBase64(testingVariables.first);
         secondPart = browserMessageBuilder()->getArrayFromBase64(testingVariables.second);
     } else {
-        if (alg == WebAuthnAlgorithms::ES256) {
+        if (alg == WebAuthnAlgorithms::ES256 || alg == WebAuthnAlgorithms::ES384 || alg == WebAuthnAlgorithms::ES512) {
             try {
                 // Use predefined data if found (only for testing private key creation)
                 const auto keyData = !testingVariables.data.isEmpty()
                                          ? Botan::BigInt(testingVariables.data.toStdString())
                                          : Botan::BigInt(0);
-                Botan::ECDSA_PrivateKey privateKey(*randomGen()->getRng(), Botan::EC_Group("secp256r1"), keyData);
+                const auto ecGroup = passkeyUtils()->GetECGroupFromOID(alg).toStdString();
+                if (ecGroup.empty()) {
+                    qWarning("BrowserWebAuthn::buildCredentialPrivateKey: Invalid EC_Group in private key.");
+                    return {};
+                }
+
+                Botan::ECDSA_PrivateKey privateKey(*randomGen()->getRng(), Botan::EC_Group(ecGroup), keyData);
                 const auto& publicPoint = privateKey.public_point();
                 auto x = publicPoint.get_affine_x();
                 auto y = publicPoint.get_affine_y();
@@ -378,11 +384,16 @@ QByteArray BrowserPasskeys::buildSignature(const QByteArray& authenticatorData,
         std::vector<uint8_t> rawSignature;
         if (algName == "ECDSA") {
             Botan::ECDSA_PrivateKey privateKey(algId, privateKeyBytes);
+            const auto ecHash = passkeyUtils()->GetECDSAHash(privateKey.domain()).toStdString();
+            if (ecHash.empty()) {
+                qWarning("BrowserWebAuthn::buildSignature: Hash/padding not supported");
+                return {};
+            }
+
 #ifdef WITH_BOTAN3
-            Botan::PK_Signer signer(
-                privateKey, *randomGen()->getRng(), "EMSA1(SHA-256)", Botan::Signature_Format::DerSequence);
+            Botan::PK_Signer signer(privateKey, *randomGen()->getRng(), ecHash, Botan::Signature_Format::DerSequence);
 #else
-            Botan::PK_Signer signer(privateKey, *randomGen()->getRng(), "EMSA1(SHA-256)", Botan::DER_SEQUENCE);
+            Botan::PK_Signer signer(privateKey, *randomGen()->getRng(), ecHash, Botan::DER_SEQUENCE);
 #endif
 
             signer.update(reinterpret_cast<const uint8_t*>(attToBeSigned.constData()), attToBeSigned.size());

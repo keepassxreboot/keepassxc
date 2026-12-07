@@ -33,7 +33,9 @@ private slots:
     void testBase64WithHexStrings();
     void testDecodeResponseData();
 
-    void testLoadingECPrivateKeyFromPem();
+    void testLoadingES256PrivateKeyFromPem();
+    void testLoadingES384PrivateKeyFromPem();
+    void testLoadingES512PrivateKeyFromPem();
     void testLoadingRSAPrivateKeyFromPem();
     void testCreatingAttestationObjectWithEC();
     void testCreatingAttestationObjectWithRSA();

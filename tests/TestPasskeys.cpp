@@ -126,7 +126,8 @@ namespace
     bool verifySignature(const QByteArray& authenticatorData,
                          const QByteArray& clientData,
                          const QByteArray& signature,
-                         const QString& privateKeyPem)
+                         const QString& privateKeyPem,
+                         const std::string& hash = "EMSA1(SHA-256)")
     {
         const auto clientDataHash = browserMessageBuilder()->getSha256Hash(clientData);
         const auto attToBeSigned = authenticatorData + clientDataHash;
@@ -141,9 +142,9 @@ namespace
             }
 
 #ifdef WITH_BOTAN3
-            Botan::PK_Verifier verifier(*key, "EMSA1(SHA-256)", Botan::Signature_Format::DerSequence);
+            Botan::PK_Verifier verifier(*key, hash, Botan::Signature_Format::DerSequence);
 #else
-            Botan::PK_Verifier verifier(*key, "EMSA1(SHA-256)", Botan::DER_SEQUENCE);
+            Botan::PK_Verifier verifier(*key, hash, Botan::DER_SEQUENCE);
 #endif
             verifier.update(reinterpret_cast<const uint8_t*>(attToBeSigned.constData()), attToBeSigned.size());
             return verifier.check_signature(reinterpret_cast<const uint8_t*>(signature.constData()), signature.size());
@@ -263,7 +264,8 @@ void TestPasskeys::testDecodeResponseData()
     QCOMPARE(publicKey["-3"], QString("btZ70X11SLx17QFDWVAR3_qqk5OqrRS--Whc7hyw9YU"));
 }
 
-void TestPasskeys::testLoadingECPrivateKeyFromPem()
+// https://www.w3.org/TR/webauthn-3/#sctn-test-vectors-packed-es256
+void TestPasskeys::testLoadingES256PrivateKeyFromPem()
 {
 #if BOTAN_VERSION_CODE < BOTAN_VERSION_CODE_FOR(2, 14, 0)
     QSKIP("ECDSA Signature is broken on Botan < 2.14.0");
@@ -276,15 +278,74 @@ void TestPasskeys::testLoadingECPrivateKeyFromPem()
                                        "8Ifl1LgyzQiF3eLuf+kPDukdB4NKAwnbQiSxC9Ml/xgy4VOZtx1CBOeD"
                                        "-----END PRIVATE KEY-----");
 
-    const auto authenticatorData =
-        browserMessageBuilder()->getArrayFromBase64("dKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvAFAAAAAA");
-    const auto clientData = browserMessageBuilder()->getArrayFromBase64(
-        "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOXozNnZUZlFUTDk1TGY3V25aZ3l0ZTdvaEdlRi1YUmlMeGtMLUx1R1Uxem9wUm"
-        "1NSVVBMUxWd3pHcHlJbTFmT0JuMVFuUmEwUUgyN0FEQWFKR0h5c1EiLCJvcmlnaW4iOiJodHRwczovL3dlYmF1dGhuLmlvIiwiY3Jvc3NPcmln"
-        "aW4iOmZhbHNlfQ");
+    const auto authenticatorData = browserMessageBuilder()->getArrayFromHexString(
+        "bfabc37432958b063360d3ad6461c9c4735ae7f8edd46592a5e0f01452b2e4b50d00000000");
+    const auto clientData = browserMessageBuilder()->getArrayFromHexString(
+        "7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a2273524276704770587676463446524841565833"
+        "496d4b4130453958773858306b526a44426c4d6668726255222c226f726967696e223a2268747470733a2f2f6578616d706c652e6f7267"
+        "222c2263726f73734f726967696e223a66616c73652c22657874726144617461223a22636c69656e74446174614a534f4e206d61792062"
+        "6520657874656e6465642077697468206164646974696f6e616c206669656c647320696e20746865206675747572652c20737563682061"
+        "7320746869733a20415a4d77794d78496244382d756775464e7036723851227d");
 
     const auto signature = browserPasskeys()->buildSignature(authenticatorData, clientData, privateKeyPem);
     QVERIFY(verifySignature(authenticatorData, clientData, signature, privateKeyPem));
+}
+
+// https://www.w3.org/TR/webauthn-3/#sctn-test-vectors-packed-es384
+void TestPasskeys::testLoadingES384PrivateKeyFromPem()
+{
+#if BOTAN_VERSION_CODE < BOTAN_VERSION_CODE_FOR(2, 14, 0)
+    QSKIP("ECDSA Signature is broken on Botan < 2.14.0");
+#endif
+    const auto publicKeyCredentialRequestOptions =
+        browserMessageBuilder()->getJsonObject(PublicKeyCredentialRequestOptions.toUtf8());
+    const auto privateKeyPem = QString("-----BEGIN PRIVATE KEY-----"
+                                       "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDCgjr6hNEP9npHR0dcB"
+                                       "ErT+Ctvf7lRhJX/qEAW+CLLq6jT0KNEnR90bUc7ySNn3PzqhZANiAAR6hYBkWVUF"
+                                       "C00zncPqan6tiFhRR7J6niZ8mXwAZYCg5c5pm6lzQD7Al+hQdDNMfMggYDHVcYwQ"
+                                       "oNadRCSWLv6ZCCO3Dl+iWxr1fKQVHFxeC+7Mz9LY8xh4E+XCO4cf8Ig="
+                                       "-----END PRIVATE KEY-----");
+
+    const auto authenticatorData = browserMessageBuilder()->getArrayFromHexString(
+        "bfabc37432958b063360d3ad6461c9c4735ae7f8edd46592a5e0f01452b2e4b50d00000000");
+    const auto clientData = browserMessageBuilder()->getArrayFromHexString(
+        "7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a225f304844306c32396957623759654b4f396552"
+        "77516545333753614649454574646941726f4b307446464d222c226f726967696e223a2268747470733a2f2f6578616d706c652e6f7267"
+        "222c2263726f73734f726967696e223a66616c73657d");
+
+    const auto signature = browserPasskeys()->buildSignature(authenticatorData, clientData, privateKeyPem);
+    QVERIFY(verifySignature(authenticatorData, clientData, signature, privateKeyPem, "EMSA1(SHA-384)"));
+}
+
+// https://www.w3.org/TR/webauthn-3/#sctn-test-vectors-packed-es512
+void TestPasskeys::testLoadingES512PrivateKeyFromPem()
+{
+#if BOTAN_VERSION_CODE < BOTAN_VERSION_CODE_FOR(2, 14, 0)
+    QSKIP("ECDSA Signature is broken on Botan < 2.14.0");
+#endif
+    const auto publicKeyCredentialRequestOptions =
+        browserMessageBuilder()->getJsonObject(PublicKeyCredentialRequestOptions.toUtf8());
+    // TODO: Replace
+    const auto privateKeyPem = QString("-----BEGIN PRIVATE KEY-----"
+                                       "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIAnb0+LBwqs8Vy7rlb"
+                                       "9Dd8vbHgGiZYve/vAlma1/ylx5DuoJohgwb2jXrDAIfpQZRH2+llpFzP1PgzvOwe"
+                                       "Y+uiTuOhgYkDgYYABAHFEiQHAWrzyeGI+doCN389snvqfbtQ3g4K6vWQiPAqGOtR"
+                                       "JdAljJ5GHWZnTYoSlIgqWfrJzekKcm5oGQ6gUXzsjgAqxeQ2Ir6aaBRli+k9I5Cb"
+                                       "vRXiJt9AD6+MUPN6Zl8VVLaGyZvV7aoTnYw9f0Le/UE7z4C3FVMHrehBcP0FlvF8"
+                                       "Gg=="
+                                       "-----END PRIVATE KEY-----");
+
+    const auto authenticatorData = browserMessageBuilder()->getArrayFromHexString(
+        "bfabc37432958b063360d3ad6461c9c4735ae7f8edd46592a5e0f01452b2e4b51900000000");
+    const auto clientData = browserMessageBuilder()->getArrayFromHexString(
+        "7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a22434e4d5a4447334c5055384d746c6d674d7a76"
+        "3136684a4e337a61677a5450564945734e65694b6f7a436279355046703067416f5848657a2d794c67386366306d6f66557669306c3653"
+        "313565416a6471716d31635637394f6d72616b7a6e544253706f666278644c3479484777525234476b6656363054685547337479353671"
+        "4a4d334b6577635a6b7679354e376134574674434f7a7671416f71553745445a6a7a6c7149454569436b222c226f726967696e223a2268"
+        "747470733a2f2f6578616d706c652e6f7267222c2263726f73734f726967696e223a66616c73657d");
+
+    const auto signature = browserPasskeys()->buildSignature(authenticatorData, clientData, privateKeyPem);
+    QVERIFY(verifySignature(authenticatorData, clientData, signature, privateKeyPem, "EMSA1(SHA-512)"));
 }
 
 void TestPasskeys::testLoadingRSAPrivateKeyFromPem()

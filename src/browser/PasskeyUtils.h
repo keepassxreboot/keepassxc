@@ -26,6 +26,8 @@
 #include "BrowserCbor.h"
 #include "core/Entry.h"
 
+#include <botan/ec_group.h>
+
 #define DEFAULT_TIMEOUT 300000
 #define DEFAULT_DISCOURAGED_TIMEOUT 120000
 #define PASSKEYS_SUCCESS 0
@@ -63,6 +65,8 @@ public:
     QStringList getAllowedCredentialsFromAssertionOptions(const QJsonObject& assertionOptions) const;
     QString getCredentialIdFromEntry(const Entry* entry) const;
     QString getUsernameFromEntry(const Entry* entry) const;
+    QString GetECDSAHash(const Botan::EC_Group& group) const;
+    QString GetECGroupFromOID(const int alg) const;
 
 private:
     Q_DISABLE_COPY(PasskeyUtils);
