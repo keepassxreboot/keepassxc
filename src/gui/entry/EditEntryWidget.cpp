@@ -667,7 +667,6 @@ void EditEntryWidget::updateHistoryButtons(const QModelIndex& current, const QMo
 #ifdef KPXC_FEATURE_SSHAGENT
 void EditEntryWidget::setupSSHAgent()
 {
-    m_pendingPrivateKey = "";
     m_sshAgentUi->setupUi(m_sshAgentWidget);
 
     QFont fixedFont = Font::fixedFont();
@@ -717,12 +716,6 @@ void EditEntryWidget::updateSSHAgent()
     m_sshAgentSettings.reset();
     m_sshAgentSettings.fromEntry(m_entry);
     setSSHAgentSettings();
-
-    if (!m_pendingPrivateKey.isEmpty()) {
-        m_sshAgentSettings.setAttachmentName(m_pendingPrivateKey);
-        m_sshAgentSettings.setSelectedType("attachment");
-        m_pendingPrivateKey = "";
-    }
 
     updateSSHAgentAttachments();
 }
@@ -962,9 +955,10 @@ void EditEntryWidget::generatePrivateKey()
                 keyName += "." + QString::number(i);
             }
 
-            if (!m_entry->attachments()->hasKey(keyName)) {
-                m_pendingPrivateKey = keyName;
-                m_entry->attachments()->set(m_pendingPrivateKey, key.privateKey().toUtf8());
+            if (!m_attachments->hasKey(keyName)) {
+                m_sshAgentSettings.setAttachmentName(keyName);
+                m_sshAgentSettings.setSelectedType("attachment");
+                m_attachments->set(keyName, key.privateKey().toUtf8());
                 break;
             }
         }
