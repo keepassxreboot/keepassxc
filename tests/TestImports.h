@@ -27,6 +27,9 @@ class TestImports : public QObject
 private slots:
     void initTestCase();
     void testOPUX();
+    void testOPUXEmptyFieldValues();
+    void testOPUXEmptyAccounts_data();
+    void testOPUXEmptyAccounts();
     void testOPVault();
     void testOpData01_data();
     void testOpData01();
