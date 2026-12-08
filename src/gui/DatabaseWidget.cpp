@@ -1260,7 +1260,7 @@ void DatabaseWidget::switchToMainView(bool previousDialogAccepted)
         }
 
         m_newParent = nullptr;
-    } else {
+    } else if (!isHidden()) {
         // Workaround: ensure entries are focused so search doesn't reset
         m_entryView->setFocus();
     }
