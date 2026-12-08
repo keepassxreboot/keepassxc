@@ -23,6 +23,7 @@
 
 #include <QCoreApplication>
 #include <QMultiHash>
+#include <QSet>
 #include <QStringView>
 #include <QXmlStreamReader>
 
@@ -108,6 +109,7 @@ protected:
 
     QScopedPointer<Group> m_tmpParent;
     QHash<QUuid, Group*> m_groups;
+    QSet<QUuid> m_parsedGroupUuids;
     QHash<QUuid, Entry*> m_entries;
 
     QHash<QString, QByteArray> m_binaryPool;
