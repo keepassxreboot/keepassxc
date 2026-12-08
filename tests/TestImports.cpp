@@ -30,11 +30,15 @@
 #include "format/OpVaultReader.h"
 #include "format/ProtonPassReader.h"
 
+#include <QFile>
 #include <QJsonObject>
 #include <QList>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
 #include <limits>
+
+#include <../minizip/zip.h>
 
 QTEST_GUILESS_MAIN(TestImports)
 
@@ -46,6 +50,21 @@ void TestImports::initTestCase()
 
 namespace
 {
+    bool writeOPUX(const QString& path, const QByteArray& data)
+    {
+        auto zip = zipOpen64(QFile::encodeName(path).constData(), APPEND_STATUS_CREATE);
+        if (!zip) {
+            return false;
+        }
+        bool success =
+            zipOpenNewFileInZip(zip, "export.data", nullptr, nullptr, 0, nullptr, 0, nullptr, 0, 0) == ZIP_OK;
+        if (success) {
+            success = zipWriteInFileInZip(zip, data.constData(), static_cast<unsigned int>(data.size())) == ZIP_OK;
+            success = (zipCloseFileInZip(zip) == ZIP_OK) && success;
+        }
+        return (zipClose(zip, nullptr) == ZIP_OK) && success;
+    }
+
     QByteArray makeOpData01(quint64 plaintextLen, const QByteArray& ciphertext)
     {
         QByteArray frame("opdata01");
@@ -206,6 +225,66 @@ void TestImports::testOPUX()
     entry = db->rootGroup()->findEntryByPath("/Personal/UUID 005 Password");
     QVERIFY(entry);
     QCOMPARE(entry->password(), QStringLiteral("uuid005password"));
+}
+
+void TestImports::testOPUXEmptyFieldValues()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath("empty-fields.1pux");
+    const QByteArray data = R"({
+        "accounts": [{"vaults": [{"attrs": {"name": "Vault"}, "items": [{
+            "overview": {"title": "Entry"},
+            "details": {"sections": [{"title": "Section", "fields": [
+                {"title": "Before", "value": {"string": "before"}},
+                {"title": "Empty", "value": {}},
+                {"title": "Missing"},
+                {"title": "Null", "value": null},
+                {"title": "String", "value": "invalid"},
+                {"title": "Array", "value": []},
+                {"title": "After", "value": {"concealed": "after"}}
+            ]}]}
+        }]}]}]
+    })";
+    QVERIFY(writeOPUX(path, data));
+
+    OPUXReader reader;
+    const auto db = reader.convert(path);
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(db);
+    const auto entry = db->rootGroup()->findEntryByPath("/Vault/Entry");
+    QVERIFY(entry);
+    const auto attributes = entry->attributes();
+    QCOMPARE(attributes->value("Section_Before"), QStringLiteral("before"));
+    QCOMPARE(attributes->value("Section_After"), QStringLiteral("after"));
+    QVERIFY(attributes->isProtected("Section_After"));
+    for (const auto& name : {"Empty", "Missing", "Null", "String", "Array"}) {
+        QVERIFY(!attributes->keys().contains(QString("Section_%1").arg(name)));
+    }
+}
+
+void TestImports::testOPUXEmptyAccounts_data()
+{
+    QTest::addColumn<QByteArray>("data");
+    QTest::newRow("missing") << QByteArray(R"({})");
+    QTest::newRow("empty") << QByteArray(R"({"accounts":[]})");
+    QTest::newRow("null") << QByteArray(R"({"accounts":null})");
+    QTest::newRow("wrong-type") << QByteArray(R"({"accounts":{}})");
+}
+
+void TestImports::testOPUXEmptyAccounts()
+{
+    QFETCH(QByteArray, data);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath("empty-accounts.1pux");
+    QVERIFY(writeOPUX(path, data));
+
+    OPUXReader reader;
+    const auto db = reader.convert(path);
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(db);
+    QVERIFY(db->rootGroup()->children().isEmpty());
 }
 
 void TestImports::testOPVault()

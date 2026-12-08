@@ -127,6 +127,9 @@ namespace
                 name = QString("%1_%2").arg(prefix, name);
 
                 const auto valueMap = fieldMap.value("value").toMap();
+                if (valueMap.isEmpty()) {
+                    continue;
+                }
                 const auto key = valueMap.firstKey();
                 if (key == "totp") {
                     auto totp = valueMap.value(key).toString();
@@ -285,7 +288,8 @@ QSharedPointer<Database> OPUXReader::convert(const QString& path)
     db->rootGroup()->setName(QObject::tr("1Password Import"));
     const auto json = QJsonDocument::fromJson(data);
 
-    const auto account = json.object().value("accounts").toArray().first().toObject();
+    const auto accounts = json.object().value("accounts").toArray();
+    const auto account = accounts.isEmpty() ? QJsonObject() : accounts.first().toObject();
     const auto vaults = account.value("vaults").toArray();
 
     for (const auto& vault : vaults) {
