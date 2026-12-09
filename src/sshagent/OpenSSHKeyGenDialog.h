@@ -36,6 +36,7 @@ public:
 
     void accept() override;
     void setKey(OpenSSHKey* key);
+    bool protectKey() const;
 
 private slots:
     void typeChanged();

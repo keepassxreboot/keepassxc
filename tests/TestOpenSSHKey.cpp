@@ -20,6 +20,7 @@
 #include "crypto/Crypto.h"
 #include "sshagent/BinaryStream.h"
 #include "sshagent/OpenSSHKey.h"
+#include "sshagent/OpenSSHKeyGen.h"
 
 #include <QTest>
 
@@ -565,4 +566,43 @@ void TestOpenSSHKey::testParseED25519SecurityKey()
     QCOMPARE(key.comment(), QString("opensshkey-test-ed25519-sk@keepassxc"));
     QCOMPARE(key.fingerprint(), QString("SHA256:PGtS5WvbnYmNqFIeRbzO6cVP9GLh8eEzENgkHp02XIA"));
     QCOMPARE(keyString, key.privateKey());
+}
+
+void TestOpenSSHKey::testGenerateProtected()
+{
+    const QString passphrase = QString::fromUtf8("pass\xc3\xa4phrase");
+
+    for (const bool ed25519 : {true, false}) {
+        OpenSSHKey key;
+        QVERIFY(ed25519 ? OpenSSHKeyGen::generateEd25519(key) : OpenSSHKeyGen::generateECDSA(key, 256));
+        key.setComment("test@keepassxc");
+
+        // Unprotected keys stay unencrypted
+        OpenSSHKey plain;
+        QVERIFY(plain.parsePKCS1PEM(key.privateKey().toUtf8()));
+        QVERIFY(!plain.encrypted());
+
+        const auto pem = key.privateKey(passphrase);
+        QVERIFY(!pem.isEmpty());
+
+        OpenSSHKey protectedKey;
+        QVERIFY(protectedKey.parsePKCS1PEM(pem.toUtf8()));
+        QVERIFY(protectedKey.encrypted());
+        QCOMPARE(protectedKey.cipherName(), QString("aes256-ctr"));
+        QVERIFY(!protectedKey.openKey());
+        QVERIFY(!protectedKey.openKey("wrong"));
+        QVERIFY2(protectedKey.openKey(passphrase), qPrintable(protectedKey.errorString()));
+        QCOMPARE(protectedKey.fingerprint(), key.fingerprint());
+        QCOMPARE(protectedKey.comment(), key.comment());
+
+        // OpenSSH requires the encrypted section to be a multiple of the AES block size
+        QStringList lines = pem.split("\n", Qt::SkipEmptyParts);
+        QByteArray raw = QByteArray::fromBase64(lines.mid(1, lines.size() - 2).join("").toUtf8()).mid(15);
+        BinaryStream stream(&raw);
+        QByteArray cipher, kdf, kdfOptions, publicKey, privateKey;
+        quint32 keys;
+        QVERIFY(stream.readString(cipher) && stream.readString(kdf) && stream.readString(kdfOptions));
+        QVERIFY(stream.read(keys) && stream.readString(publicKey) && stream.readString(privateKey));
+        QCOMPARE(privateKey.size() % 16, 0);
+    }
 }

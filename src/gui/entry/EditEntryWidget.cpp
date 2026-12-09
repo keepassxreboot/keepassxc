@@ -102,6 +102,17 @@ namespace
             return editor;
         }
     };
+
+    QString generatePasswordFromConfig()
+    {
+        PasswordGenerator generator;
+        generator.loadSettingsFromConfig();
+        if (!generator.isValid()) {
+            qWarning() << "Password generator config settings are invalid, using default settings.";
+            generator.reset();
+        }
+        return generator.generatePassword();
+    }
 } // namespace
 
 EditEntryWidget::EditEntryWidget(QWidget* parent)
@@ -947,6 +958,21 @@ void EditEntryWidget::generatePrivateKey()
     dialog->setKey(&key);
 
     if (dialog->exec()) {
+        // Protect the key with the entry password, generate one if the entry has none
+        QString passphrase;
+        if (dialog->protectKey()) {
+            if (m_mainUi->passwordEdit->text().isEmpty()) {
+                m_mainUi->passwordEdit->setText(generatePasswordFromConfig());
+            }
+            passphrase = m_mainUi->passwordEdit->text();
+        }
+
+        auto privateKey = key.privateKey(passphrase);
+        if (privateKey.isEmpty()) {
+            showMessage(key.errorString(), MessageWidget::Error);
+            return;
+        }
+
         // derive openssh naming from type
         QString keyPrefix = key.type();
         if (keyPrefix.startsWith("ecdsa")) {
@@ -964,7 +990,7 @@ void EditEntryWidget::generatePrivateKey()
 
             if (!m_entry->attachments()->hasKey(keyName)) {
                 m_pendingPrivateKey = keyName;
-                m_entry->attachments()->set(m_pendingPrivateKey, key.privateKey().toUtf8());
+                m_entry->attachments()->set(m_pendingPrivateKey, privateKey.toUtf8());
                 break;
             }
         }
@@ -1029,13 +1055,7 @@ void EditEntryWidget::loadEntry(Entry* entry,
 
     // Set an initial password for new entries if the option is enabled
     if (create && config()->get(Config::AutoGeneratePasswordForNewEntries).toBool()) {
-        PasswordGenerator generator;
-        generator.loadSettingsFromConfig();
-        if (!generator.isValid()) {
-            qWarning() << "Password generator config settings are invalid, using default settings.";
-            generator.reset();
-        }
-        m_mainUi->passwordEdit->setText(generator.generatePassword());
+        m_mainUi->passwordEdit->setText(generatePasswordFromConfig());
     }
 
     setModified(false);
