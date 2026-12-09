@@ -39,6 +39,8 @@ private slots:
 
     void testInternal();
     void testSingleAutoType();
+    void testAutoTypeReentrant();
+    void testAutoTypeInvalidSequence();
     void testGlobalAutoTypeWithNoMatch();
     void testGlobalAutoTypeWithOneMatch();
     void testGlobalAutoTypeTitleMatch();
