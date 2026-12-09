@@ -89,6 +89,16 @@
     <widget class="QLineEdit" name="commentLineEdit"/>
    </item>
    <item row="2" column="0" colspan="4">
+    <widget class="QCheckBox" name="protectCheckBox">
+     <property name="toolTip">
+      <string>Encrypt the private key with the entry password. A new password is generated if the entry has none.</string>
+     </property>
+     <property name="text">
+      <string>Protect private key with the entry password</string>
+     </property>
+    </widget>
+   </item>
+   <item row="3" column="0" colspan="4">
     <widget class="QDialogButtonBox" name="buttonBox">
      <property name="orientation">
       <enum>Qt::Horizontal</enum>

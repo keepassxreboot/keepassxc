@@ -41,7 +41,7 @@ public:
     const QString fingerprint(QCryptographicHash::Algorithm algo = QCryptographicHash::Sha256) const;
     const QString comment() const;
     const QString publicKey() const;
-    const QString privateKey();
+    const QString privateKey(const QString& passphrase = QString());
     const QString errorString() const;
 
     void setType(const QString& type);
@@ -71,6 +71,13 @@ private:
     bool readKeyParts(BinaryStream& in, const QList<KeyPart> parts, BinaryStream& out);
 
     bool extractPEM(const QByteArray& in, QByteArray& out);
+    bool deriveBcryptKey(const QString& passphrase,
+                         const QByteArray& salt,
+                         quint32 rounds,
+                         int keySize,
+                         int ivSize,
+                         QByteArray& keyData,
+                         QByteArray& ivData);
 
     quint32 m_check;
     QString m_type;
