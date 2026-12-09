@@ -242,7 +242,7 @@ bool SSHAgent::sendMessagePageant(const QByteArray& in, QByteArray& out)
 
     if (res) {
         quint32 responseLength = qFromBigEndian<quint32>(*requestLength);
-        if (responseLength <= AGENT_MAX_MSGLEN) {
+        if (responseLength <= AGENT_MAX_MSGLEN - 4) {
             out.resize(responseLength);
             memcpy(out.data(), requestData, responseLength);
         } else {
