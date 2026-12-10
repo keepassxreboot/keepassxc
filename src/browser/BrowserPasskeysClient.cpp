@@ -56,13 +56,10 @@ int BrowserPasskeysClient::getCredentialCreationOptions(const QJsonObject& publi
     // Validate RP ID
     QString rpId;
     const auto rpName = publicKeyOptions["rp"]["name"].toString();
-    const auto rpIdResponse = passkeyUtils()->validateRpId(publicKeyOptions["rp"]["id"], effectiveDomain, &rpId);
+    const auto rpIdResponse = passkeyUtils()->validateRpIdWithRelatedOrigins(
+        publicKeyOptions["rp"]["id"], origin, effectiveDomain, relatedOrigins, &rpId);
     if (rpIdResponse != PASSKEYS_SUCCESS) {
-        // Validate Related Origin Requests if found
-        if (relatedOrigins.isEmpty() || !passkeyUtils()->validateRelatedOrigins(relatedOrigins, origin)) {
-            return rpIdResponse;
-        }
-        rpId = publicKeyOptions["rp"]["id"].toString();
+        return rpIdResponse;
     }
 
     // Check PublicKeyCredentialTypes
@@ -147,13 +144,10 @@ int BrowserPasskeysClient::getAssertionOptions(const QJsonObject& publicKeyOptio
 
     // Validate RP ID
     QString rpId;
-    const auto rpIdResponse = passkeyUtils()->validateRpId(publicKeyOptions["rpId"], effectiveDomain, &rpId);
+    const auto rpIdResponse = passkeyUtils()->validateRpIdWithRelatedOrigins(
+        publicKeyOptions["rpId"], origin, effectiveDomain, relatedOrigins, &rpId);
     if (rpIdResponse != PASSKEYS_SUCCESS) {
-        // Validate Related Origin Requests if found
-        if (relatedOrigins.isEmpty() || !passkeyUtils()->validateRelatedOrigins(relatedOrigins, origin)) {
-            return rpIdResponse;
-        }
-        rpId = publicKeyOptions["rp"]["id"].toString();
+        return rpIdResponse;
     }
 
     // Extensions

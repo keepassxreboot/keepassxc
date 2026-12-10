@@ -50,6 +50,11 @@ public:
     bool checkCredentialAssertionOptions(const QJsonObject& assertionOptions) const;
     int getEffectiveDomain(const QString& origin, QString* result) const;
     int validateRpId(const QJsonValue& rpIdValue, const QString& effectiveDomain, QString* result) const;
+    int validateRpIdWithRelatedOrigins(const QJsonValue& rpIdValue,
+                                       const QString& origin,
+                                       const QString& effectiveDomain,
+                                       const QStringList& relatedOrigins,
+                                       QString* result) const;
     bool validateRelatedOrigins(const QStringList& relatedOrigins, const QString& origin) const;
     QString parseAttestation(const QString& attestation) const;
     QJsonArray parseCredentialTypes(const QJsonArray& credentialTypes) const;

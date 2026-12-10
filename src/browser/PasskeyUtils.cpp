@@ -23,11 +23,24 @@
 #include "gui/UrlTools.h"
 
 #include <QList>
+#include <QSet>
 #include <QUrl>
 
-#define MAX_SEEN_LABELS 10
-
 Q_GLOBAL_STATIC(PasskeyUtils, s_passkeyUtils);
+
+namespace
+{
+    // Upper limit for distinct registrable origin labels in a Related Origins list. The spec requires at least 5.
+    constexpr int MaxRelatedOriginLabels = 10;
+
+    // https://html.spec.whatwg.org/multipage/browsers.html#same-origin
+    bool isSameOrigin(const QUrl& first, const QUrl& second)
+    {
+        // The default port doesn't matter since it's only used when the schemes are equal
+        return first.isValid() && second.isValid() && !first.host().isEmpty() && first.scheme() == second.scheme()
+               && first.host() == second.host() && first.port(443) == second.port(443);
+    }
+} // namespace
 
 PasskeyUtils* PasskeyUtils::instance()
 {
@@ -137,34 +150,62 @@ int PasskeyUtils::validateRpId(const QJsonValue& rpIdValue, const QString& effec
     return PASSKEYS_SUCCESS;
 }
 
+// Validates the RP ID, falling back to Related Origin Requests when it isn't a registrable domain suffix of the
+// caller's effective domain: https://www.w3.org/TR/webauthn-3/#sctn-related-origins
+// The browser extension fetches relatedOrigins from https://<RP ID>/.well-known/webauthn.
+int PasskeyUtils::validateRpIdWithRelatedOrigins(const QJsonValue& rpIdValue,
+                                                 const QString& origin,
+                                                 const QString& effectiveDomain,
+                                                 const QStringList& relatedOrigins,
+                                                 QString* result) const
+{
+    const auto rpIdResponse = validateRpId(rpIdValue, effectiveDomain, result);
+    if (rpIdResponse != ERROR_PASSKEYS_DOMAIN_RPID_MISMATCH || !result || relatedOrigins.isEmpty()) {
+        return rpIdResponse;
+    }
+
+    // The RP ID must be a plain domain, since its hash goes into the authenticator data
+    const auto rpId = rpIdValue.toString();
+    if (!isDomain(rpId) || QUrl::fromUserInput(rpId).host(QUrl::FullyEncoded) != rpId
+        || !validateRelatedOrigins(relatedOrigins, origin)) {
+        return rpIdResponse;
+    }
+
+    *result = rpId;
+    return PASSKEYS_SUCCESS;
+}
+
 // The steps for validation: https://www.w3.org/TR/webauthn-3/#sctn-validating-relation-origin
 bool PasskeyUtils::validateRelatedOrigins(const QStringList& relatedOrigins, const QString& origin) const
 {
+    const QUrl callerOrigin(origin);
     QSet<QString> labelsSeen;
 
     for (const auto& originItem : relatedOrigins) {
+        const QUrl url(originItem);
         QString effectiveDomain;
-        if (passkeyUtils()->getEffectiveDomain(originItem, &effectiveDomain) != PASSKEYS_SUCCESS) {
+        if (!url.isValid() || getEffectiveDomain(originItem, &effectiveDomain) != PASSKEYS_SUCCESS) {
             continue;
         }
 
         const auto label = UrlTools::getBaseDomainFromUrl(originItem, true);
-        if (label.isNull() || label.isEmpty()) {
+        if (label.isEmpty()) {
             continue;
         }
 
-        if (labelsSeen.size() >= MAX_SEEN_LABELS && !labelsSeen.contains(label)) {
+        if (labelsSeen.size() >= MaxRelatedOriginLabels && !labelsSeen.contains(label)) {
             continue;
         }
 
-        if (originItem == origin) {
+        if (isSameOrigin(url, callerOrigin)) {
             return true;
         }
 
-        if (labelsSeen.size() < MAX_SEEN_LABELS) {
+        if (labelsSeen.size() < MaxRelatedOriginLabels) {
             labelsSeen.insert(label);
         }
     }
+
     return false;
 }
 

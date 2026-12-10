@@ -535,12 +535,27 @@ void TestPasskeys::testGetWithRelatedOrigins()
     const auto credentialOptions = QString(PublicKeyCredentialRequestOptions).replace("webauthn.io", "example.io");
     const auto publicKeyCredentialRequestOptions = browserMessageBuilder()->getJsonObject(credentialOptions.toUtf8());
 
-    // Only check that the assertion succeeds with the Related Origins list
     const auto relatedOrigins = QStringList({"https://webauthn.io"});
     QJsonObject assertionOptions;
     const auto assertionResult = browserPasskeysClient()->getAssertionOptions(
         publicKeyCredentialRequestOptions, origin, relatedOrigins, &assertionOptions);
-    QVERIFY(assertionResult == 0);
+    QCOMPARE(assertionResult, PASSKEYS_SUCCESS);
+    QCOMPARE(assertionOptions["rpId"].toString(), QString("example.io"));
+
+    // Fails without the Related Origins list, or when the origin isn't in it
+    QCOMPARE(
+        browserPasskeysClient()->getAssertionOptions(publicKeyCredentialRequestOptions, origin, {}, &assertionOptions),
+        ERROR_PASSKEYS_DOMAIN_RPID_MISMATCH);
+    QCOMPARE(browserPasskeysClient()->getAssertionOptions(
+                 publicKeyCredentialRequestOptions, origin, {"https://example.io"}, &assertionOptions),
+             ERROR_PASSKEYS_DOMAIN_RPID_MISMATCH);
+
+    // The RP ID must still be a plain domain
+    auto invalidRpIdOptions = publicKeyCredentialRequestOptions;
+    invalidRpIdOptions["rpId"] = QString("example.io/path");
+    QCOMPARE(
+        browserPasskeysClient()->getAssertionOptions(invalidRpIdOptions, origin, relatedOrigins, &assertionOptions),
+        ERROR_PASSKEYS_DOMAIN_RPID_MISMATCH);
 }
 
 void TestPasskeys::testExtensions()
@@ -735,7 +750,16 @@ void TestPasskeys::testRelatedOriginsValidation()
     origin = "https://accountscenter.example.com";
     QVERIFY(!passkeyUtils()->validateRelatedOrigins(relatedOrigins, origin));
 
-    // Failed case where MAX_SEEN_LABELS has been met (too many different labels)
+    // Origins are compared as origins, not as strings
+    QVERIFY(passkeyUtils()->validateRelatedOrigins({"https://ACCOUNTSCENTER.facebook.com:443/"},
+                                                   "https://accountscenter.facebook.com"));
+    QVERIFY(!passkeyUtils()->validateRelatedOrigins({"http://accountscenter.facebook.com"},
+                                                    "https://accountscenter.facebook.com"));
+    QVERIFY(!passkeyUtils()->validateRelatedOrigins({"https://accountscenter.facebook.com:8443"},
+                                                    "https://accountscenter.facebook.com"));
+
+    // Failed case where the label limit has been met (too many different labels) before the matching origin
+    origin = "https://accountscenter.facebook.com";
     const QStringList failedRelatedOrigins = {
         "https://messenge1r.com",         "https://www.messenger2.com",          "https://facebook3.com",
         "https://web.facebook4.com",      "https://www.facebook5.com",           "https://m.facebook6.com",
