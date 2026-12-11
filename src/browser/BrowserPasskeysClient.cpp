@@ -153,7 +153,7 @@ int BrowserPasskeysClient::getAssertionOptions(const QJsonObject& publicKeyOptio
         if (relatedOrigins.isEmpty() || !passkeyUtils()->validateRelatedOrigins(relatedOrigins, origin)) {
             return rpIdResponse;
         }
-        rpId = publicKeyOptions["rp"]["id"].toString();
+        rpId = publicKeyOptions["rpId"].toString();
     }
 
     // Extensions
