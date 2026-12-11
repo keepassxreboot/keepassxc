@@ -219,7 +219,7 @@ QVariant EntryModel::data(const QModelIndex& index, int role) const
         case Size: {
             const int unitsSize = 4;
             QString units[unitsSize] = {"B", "KiB", "MiB", "GiB"};
-            float resultInt = entry->size();
+            float resultInt = entry->sizeWithHistory();
 
             for (int i = 0; i < unitsSize; i++) {
                 if (resultInt < 1024 || i == unitsSize - 1) {
@@ -267,7 +267,7 @@ QVariant EntryModel::data(const QModelIndex& index, int role) const
         case Totp:
             return entry->hasTotp();
         case Size:
-            return entry->size();
+            return entry->sizeWithHistory();
         default:
             // For all other columns, simply use data provided by Qt::Display-
             // Role for sorting

@@ -474,6 +474,17 @@ int Entry::size() const
     return size;
 }
 
+int Entry::sizeWithHistory() const
+{
+    int size = this->size();
+
+    for (const auto& historyEntry : m_history) {
+        size += historyEntry->size();
+    }
+
+    return size;
+}
+
 bool Entry::isExpired() const
 {
     return willExpireInDays(0);

@@ -46,6 +46,7 @@ private slots:
     void testMoveUpDown();
     void testPreviousParentGroup();
     void testContainsPlaceholder();
+    void testSize();
 };
 
 #endif // KEEPASSX_TESTENTRY_H
