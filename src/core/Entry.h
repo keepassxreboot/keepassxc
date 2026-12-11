@@ -117,6 +117,7 @@ public:
     const Group* previousParentGroup() const;
     QUuid previousParentGroupUuid() const;
     int size() const;
+    int sizeWithHistory() const;
     QString path() const;
     const QSharedPointer<PasswordHealth> passwordHealth();
     const QSharedPointer<PasswordHealth> passwordHealth() const;
