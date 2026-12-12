@@ -41,7 +41,7 @@ int RemoveGroup::executeWithDatabase(QSharedPointer<Database> database, QSharedP
     QString groupPath = parser->positionalArguments().at(1);
 
     // Recursive option means were looking for a group to remove.
-    QPointer<Group> group = database->rootGroup()->findGroupByPath(groupPath);
+    QPointer<Group> group = Utils::findGroup(database->rootGroup(), groupPath);
     if (!group) {
         err << QObject::tr("Group %1 not found.").arg(groupPath) << Qt::endl;
         return EXIT_FAILURE;

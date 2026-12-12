@@ -55,7 +55,7 @@ int List::executeWithDatabase(QSharedPointer<Database> database, QSharedPointer<
     }
 
     const QString& groupPath = args.at(1);
-    Group* group = database->rootGroup()->findGroupByPath(groupPath);
+    Group* group = Utils::findGroup(database->rootGroup(), groupPath);
     if (!group) {
         err << QObject::tr("Cannot find group %1.").arg(groupPath) << Qt::endl;
         return EXIT_FAILURE;

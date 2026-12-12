@@ -47,7 +47,7 @@ int AttachmentExport::executeWithDatabase(QSharedPointer<Database> database, QSh
     auto args = parser->positionalArguments();
     auto entryPath = args.at(1);
 
-    auto entry = database->rootGroup()->findEntryByPath(entryPath);
+    auto entry = Utils::findEntry(database->rootGroup(), entryPath);
     if (!entry) {
         err << QObject::tr("Could not find entry with path %1.").arg(entryPath) << Qt::endl;
         return EXIT_FAILURE;
