@@ -199,6 +199,7 @@ bool SSHAgent::sendMessageOpenSSH(const QByteArray& in, QByteArray& out)
 #ifdef Q_OS_WIN
 bool SSHAgent::sendMessagePageant(const QByteArray& in, QByteArray& out)
 {
+    constexpr int offset = sizeof(quint32);
     HWND hWnd = FindWindowA("Pageant", "Pageant");
 
     if (!hWnd) {
@@ -206,7 +207,7 @@ bool SSHAgent::sendMessagePageant(const QByteArray& in, QByteArray& out)
         return false;
     }
 
-    if (static_cast<quint32>(in.length()) > AGENT_MAX_MSGLEN - 4) {
+    if (static_cast<quint32>(in.length()) > AGENT_MAX_MSGLEN - offset) {
         m_error = tr("Agent connection failed.");
         return false;
     }
@@ -228,7 +229,7 @@ bool SSHAgent::sendMessagePageant(const QByteArray& in, QByteArray& out)
     }
 
     quint32* requestLength = reinterpret_cast<quint32*>(ptr);
-    void* requestData = reinterpret_cast<void*>(reinterpret_cast<char*>(ptr) + 4);
+    void* requestData = reinterpret_cast<void*>(reinterpret_cast<char*>(ptr) + offset);
 
     *requestLength = qToBigEndian<quint32>(in.length());
     memcpy(requestData, in.data(), in.length());
@@ -242,7 +243,7 @@ bool SSHAgent::sendMessagePageant(const QByteArray& in, QByteArray& out)
 
     if (res) {
         quint32 responseLength = qFromBigEndian<quint32>(*requestLength);
-        if (responseLength <= AGENT_MAX_MSGLEN - 4) {
+        if (responseLength <= AGENT_MAX_MSGLEN - offset) {
             out.resize(responseLength);
             memcpy(out.data(), requestData, responseLength);
         } else {
