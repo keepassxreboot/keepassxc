@@ -79,6 +79,7 @@ private slots:
     void testRemoveQuiet();
     void testSearch();
     void testShow();
+    void testFindByUuid();
     void testInvalidDbFiles();
     void testYubiKeyOption();
     void testNonAscii();

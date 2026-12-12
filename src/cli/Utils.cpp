@@ -21,6 +21,8 @@
 #include "core/Entry.h"
 #include "core/EntryAttributes.h"
 #include "core/Global.h"
+#include "core/Group.h"
+#include "core/Tools.h"
 #include "keys/ChallengeResponseKey.h"
 #include "keys/FileKey.h"
 
@@ -403,6 +405,45 @@ namespace Utils
             return entry->tags();
         }
         return "";
+    }
+
+    namespace
+    {
+        // A UUID as printed by `show -a Uuid` ({...} with dashes), without
+        // braces, or as 32 hex digits. Null if the string is none of these.
+        QUuid parseUuid(const QString& text)
+        {
+            if (Tools::isValidUuid(text)) {
+                return Tools::hexToUuid(text);
+            }
+            QString hex = text;
+            if (hex.startsWith('{') && hex.endsWith('}')) {
+                hex = hex.mid(1, hex.length() - 2);
+            }
+            if (hex.length() != 36 || hex.count('-') != 4) {
+                return {};
+            }
+            hex.remove('-');
+            return Tools::isValidUuid(hex) ? Tools::hexToUuid(hex) : QUuid();
+        }
+    } // namespace
+
+    Entry* findEntry(Group* root, const QString& pathOrUuid)
+    {
+        if (auto* entry = root->findEntryByPath(pathOrUuid)) {
+            return entry;
+        }
+        const auto uuid = parseUuid(pathOrUuid);
+        return uuid.isNull() ? nullptr : root->findEntryByUuid(uuid);
+    }
+
+    Group* findGroup(Group* root, const QString& pathOrUuid)
+    {
+        if (auto* group = root->findGroupByPath(pathOrUuid)) {
+            return group;
+        }
+        const auto uuid = parseUuid(pathOrUuid);
+        return uuid.isNull() ? nullptr : root->findGroupByUuid(uuid);
     }
 
     QStringList findAttributes(const EntryAttributes& attributes, const QString& name)

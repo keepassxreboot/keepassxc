@@ -37,7 +37,7 @@ int Remove::executeWithDatabase(QSharedPointer<Database> database, QSharedPointe
     auto& err = Utils::STDERR;
 
     auto entryPath = parser->positionalArguments().at(1);
-    QPointer<Entry> entry = database->rootGroup()->findEntryByPath(entryPath);
+    QPointer<Entry> entry = Utils::findEntry(database->rootGroup(), entryPath);
     if (!entry) {
         err << QObject::tr("Entry %1 not found.").arg(entryPath) << Qt::endl;
         return EXIT_FAILURE;

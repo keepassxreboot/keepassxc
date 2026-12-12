@@ -28,6 +28,7 @@ class Database;
 class Entry;
 class EntryAttributes;
 class FileKey;
+class Group;
 class PasswordKey;
 
 namespace Utils
@@ -68,6 +69,21 @@ namespace Utils
      * Get the value of a top-level Entry field using its name.
      */
     QString getTopLevelField(const Entry* entry, const QString& fieldName);
+
+    /**
+     * Find an entry by path, or by UUID if no entry has that path.
+     *
+     * The path is tried first, so existing usage is unchanged. If nothing is
+     * found and `pathOrUuid` is a UUID, either as printed by `show -a Uuid`
+     * ({xxxxxxxx-xxxx-...}) or as 32 hex digits, the entry with that UUID is
+     * returned. This makes it possible to address entries that share a path.
+     */
+    Entry* findEntry(Group* root, const QString& pathOrUuid);
+    /**
+     * Find a group by path, or by UUID if no group has that path.
+     * See findEntry().
+     */
+    Group* findGroup(Group* root, const QString& pathOrUuid);
 }; // namespace Utils
 
 #endif // KEEPASSXC_UTILS_H
