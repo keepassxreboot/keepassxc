@@ -61,11 +61,29 @@ TagView::TagView(QWidget* parent)
     setItemDelegate(new TagItemDelegate(this));
 
     connect(this, &QListView::customContextMenuRequested, this, &TagView::contextMenuRequested);
+
+    // Keep the selection when the tag list is refreshed, such as after saving an entry
+    connect(m_model, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
+        m_selectedSearches.clear();
+        for (const auto& index : selectionModel()->selectedIndexes()) {
+            m_selectedSearches << index.data(Qt::UserRole).toString();
+        }
+    });
+    connect(m_model, &QAbstractItemModel::modelReset, this, [this] {
+        for (int row = 0; row < m_model->rowCount(); ++row) {
+            const auto index = m_model->index(row);
+            if (m_selectedSearches.contains(index.data(Qt::UserRole).toString())) {
+                selectionModel()->select(index, QItemSelectionModel::Select);
+            }
+        }
+    });
 }
 
 void TagView::setDatabase(QSharedPointer<Database> db)
 {
     m_db = db;
+    // Do not carry the selection over to another database
+    selectionModel()->clear();
     m_model->setDatabase(db);
     setCurrentIndex(m_model->index(0));
 }
