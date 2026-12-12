@@ -143,9 +143,14 @@
         <Property Id="WixSilentExecCmdLine" Value='"[SystemFolder]taskkill.exe" /IM keepassxc-proxy.exe /F' />
         <CustomAction Id="KillKeePassXCProxy" BinaryKey="WixCA" DllEntry="WixSilentExec" Execute="immediate" Return="ignore" />
 
+        <!-- Action to kill running keepassxc-webproxy processes -->
+        <Property Id="WixSilentExecCmdLine" Value='"[SystemFolder]taskkill.exe" /IM keepassxc-webproxy.exe /F' />
+        <CustomAction Id="KillKeePassXCWebProxy" BinaryKey="WixCA" DllEntry="WixSilentExec" Execute="immediate" Return="ignore" />
+
         <InstallExecuteSequence>
             <Custom Action="KillKeePassXC" Before="InstallValidate" />
             <Custom Action="KillKeePassXCProxy" Before="InstallValidate" />
+            <Custom Action="KillKeePassXCWebProxy" Before="InstallValidate" />
             <!-- Prevent pinned taskbar shortcut from being removed -->
             <RemoveShortcuts Suppress="yes" />
         </InstallExecuteSequence>
