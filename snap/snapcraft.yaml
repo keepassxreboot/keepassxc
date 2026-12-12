@@ -38,6 +38,10 @@ apps:
     command: usr/bin/keepassxc-proxy
     extensions: [kde-neon-6]
 
+  webproxy:
+    command: usr/bin/keepassxc-webproxy
+    extensions: [ kde-neon-6 ]
+
 # Enable direct access to the native messaging host configuration files
 plugs:
   browser-native-messaging:
