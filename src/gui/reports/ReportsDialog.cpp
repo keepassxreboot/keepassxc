@@ -21,6 +21,7 @@
 #include "ReportsPageHealthcheck.h"
 #include "ReportsPageHibp.h"
 #include "ReportsPageStatistics.h"
+#include "ReportsPageTotp.h"
 #ifdef KPXC_FEATURE_BROWSER
 #include "ReportsPageBrowserStatistics.h"
 #include "ReportsPagePasskeys.h"
@@ -29,9 +30,12 @@
 #endif
 #include "ReportsWidgetHealthcheck.h"
 #include "ReportsWidgetHibp.h"
+#include "ReportsWidgetTotp.h"
 
 #include "core/Global.h"
 #include "core/Group.h"
+
+#include <QDesktopServices>
 
 class ReportsDialog::ExtraPage
 {
@@ -61,6 +65,7 @@ ReportsDialog::ReportsDialog(QWidget* parent)
     , m_healthPage(new ReportsPageHealthcheck())
     , m_hibpPage(new ReportsPageHibp())
     , m_statPage(new ReportsPageStatistics())
+    , m_totpPage(new ReportsPageTotp())
 #ifdef KPXC_FEATURE_BROWSER
     , m_browserStatPage(new ReportsPageBrowserStatistics())
     , m_passkeysPage(new ReportsPagePasskeys())
@@ -77,6 +82,7 @@ ReportsDialog::ReportsDialog(QWidget* parent)
     addPage(m_browserStatPage);
 #endif
     addPage(m_hibpPage);
+    addPage(m_totpPage);
 
     m_ui->stackedWidget->setCurrentIndex(0);
 
@@ -88,6 +94,10 @@ ReportsDialog::ReportsDialog(QWidget* parent)
     connect(m_ui->categoryList, SIGNAL(categoryChanged(int)), m_ui->stackedWidget, SLOT(setCurrentIndex(int)));
     connect(m_healthPage->m_healthWidget, SIGNAL(entryActivated(Entry*)), SLOT(entryActivationSignalReceived(Entry*)));
     connect(m_hibpPage->m_hibpWidget, SIGNAL(entryActivated(Entry*)), SLOT(entryActivationSignalReceived(Entry*)));
+    connect(m_totpPage->m_totpWidget, SIGNAL(entryActivated(Entry*)), SLOT(entryActivationSignalReceived(Entry*)));
+    connect(m_totpPage->m_totpWidget, &ReportsWidgetTotp::openDocumentation, this, [](const QUrl& url) {
+        QDesktopServices::openUrl(url);
+    });
 #ifdef KPXC_FEATURE_BROWSER
     connect(m_browserStatPage->m_browserWidget,
             SIGNAL(entryActivated(Entry*)),
@@ -163,6 +173,8 @@ void ReportsDialog::switchToMainView(bool previousDialogAccepted)
             m_healthPage->m_healthWidget->calculateHealth();
         } else if (m_sender == m_hibpPage->m_hibpWidget) {
             m_hibpPage->m_hibpWidget->refreshAfterEdit();
+        } else if (m_sender == m_totpPage->m_totpWidget) {
+            m_totpPage->m_totpWidget->refreshAfterEdit();
         }
 #ifdef KPXC_FEATURE_BROWSER
         if (m_sender == m_browserStatPage->m_browserWidget) {

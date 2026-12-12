@@ -47,6 +47,7 @@ set(core_SOURCES
         core/TimeInfo.cpp
         core/Tools.cpp
         core/Totp.cpp
+        core/TwoFactorAuth.cpp
         core/Translator.cpp
         cli/Utils.cpp
         crypto/Crypto.cpp
@@ -192,6 +193,8 @@ set(gui_SOURCES
         gui/reports/ReportsPageHealthcheck.cpp
         gui/reports/ReportsWidgetHibp.cpp
         gui/reports/ReportsPageHibp.cpp
+        gui/reports/ReportsWidgetTotp.cpp
+        gui/reports/ReportsPageTotp.cpp
         gui/reports/ReportsWidgetStatistics.cpp
         gui/reports/ReportsPageStatistics.cpp
         gui/osutils/DeviceListener.cpp

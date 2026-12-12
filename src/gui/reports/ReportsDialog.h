@@ -29,6 +29,7 @@ class QTabWidget;
 class ReportsPageHealthcheck;
 class ReportsPageHibp;
 class ReportsPageStatistics;
+class ReportsPageTotp;
 #ifdef KPXC_FEATURE_BROWSER
 class ReportsPageBrowserStatistics;
 class ReportsPagePasskeys;
@@ -81,6 +82,7 @@ private:
     const QSharedPointer<ReportsPageHealthcheck> m_healthPage;
     const QSharedPointer<ReportsPageHibp> m_hibpPage;
     const QSharedPointer<ReportsPageStatistics> m_statPage;
+    const QSharedPointer<ReportsPageTotp> m_totpPage;
 #ifdef KPXC_FEATURE_BROWSER
     const QSharedPointer<ReportsPageBrowserStatistics> m_browserStatPage;
     const QSharedPointer<ReportsPagePasskeys> m_passkeysPage;
