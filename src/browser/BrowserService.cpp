@@ -23,20 +23,18 @@
 #include "BrowserEntrySaveDialog.h"
 #include "BrowserHost.h"
 #include "BrowserMessageBuilder.h"
+#include "BrowserPasskeys.h"
+#include "BrowserPasskeysClient.h"
+#include "BrowserPasskeysConfirmationDialog.h"
 #include "BrowserSettings.h"
+#include "PasskeyUtils.h"
 #include "core/EntryAttributes.h"
 #include "core/Tools.h"
 #include "gui/MainWindow.h"
 #include "gui/MessageBox.h"
 #include "gui/UrlTools.h"
 #include "gui/osutils/OSUtils.h"
-#ifdef WITH_XC_BROWSER_PASSKEYS
-#include "BrowserPasskeys.h"
-#include "BrowserPasskeysClient.h"
-#include "BrowserPasskeysConfirmationDialog.h"
-#include "PasskeyUtils.h"
 #include "gui/passkeys/PasskeyImporter.h"
-#endif
 #ifdef Q_OS_MACOS
 #include "gui/osutils/macutils/MacUtils.h"
 #endif
@@ -57,11 +55,9 @@
 const QString BrowserService::KEEPASSXCBROWSER_NAME = QStringLiteral("KeePassXC-Browser Settings");
 const QString BrowserService::KEEPASSXCBROWSER_OLD_NAME = QStringLiteral("keepassxc-browser Settings");
 static const QString KEEPASSXCBROWSER_GROUP_NAME = QStringLiteral("KeePassXC-Browser Passwords");
-static int KEEPASSXCBROWSER_DEFAULT_ICON = 1;
-#ifdef WITH_XC_BROWSER_PASSKEYS
-static int KEEPASSXCBROWSER_PASSKEY_ICON = 13;
 static const QString PASSKEYS_DEFAULT_GROUP_NAME = QStringLiteral("KeePassXC-Browser Passkeys");
-#endif
+static int KEEPASSXCBROWSER_DEFAULT_ICON = 1;
+static int KEEPASSXCBROWSER_PASSKEY_ICON = 13;
 // These are for the settings and password conversion
 static const QString KEEPASSHTTP_NAME = QStringLiteral("KeePassHttp Settings");
 static const QString KEEPASSHTTP_GROUP_NAME = QStringLiteral("KeePassHttp Passwords");
@@ -146,6 +142,17 @@ void BrowserService::lockDatabase()
     if (m_currentDatabaseWidget) {
         m_currentDatabaseWidget->lock();
     }
+}
+
+void BrowserService::connectCloseSignals(const QDialog& dialog)
+{
+    connect(this, SIGNAL(databaseChanged()), &dialog, SLOT(reject()));
+    connect(m_currentDatabaseWidget, SIGNAL(databaseLockRequested()), &dialog, SLOT(reject()));
+    connect(m_currentDatabaseWidget, SIGNAL(reloadBegin()), &dialog, SLOT(reject()));
+    connect(m_currentDatabaseWidget,
+            SIGNAL(databaseReplaced(const QSharedPointer<Database>&, const QSharedPointer<Database>&)),
+            &dialog,
+            SLOT(reject()));
 }
 
 QString BrowserService::getDatabaseHash(bool legacy)
@@ -265,13 +272,15 @@ QJsonArray BrowserService::getDatabaseEntries()
     return entries;
 }
 
-QJsonObject BrowserService::createNewGroup(const QString& groupName, bool isPasskeysGroup)
+QJsonObject BrowserService::createNewGroup(const QString& groupName,
+                                           const QSharedPointer<Database>& selectedDb,
+                                           bool isPasskeysGroup)
 {
-    if (groupName.isEmpty()) {
+    if (groupName.isEmpty() || m_dialogActive) {
         return {};
     }
 
-    auto db = getDatabase();
+    auto db = selectedDb ? selectedDb : getDatabase();
     if (!db) {
         return {};
     }
@@ -291,13 +300,14 @@ QJsonObject BrowserService::createNewGroup(const QString& groupName, bool isPass
         return result;
     }
 
+    m_dialogActive = true;
     auto dialogResult = MessageBox::warning(m_currentDatabaseWidget,
                                             tr("KeePassXC - Create a new group"),
                                             tr("A request for creating a new group \"%1\" has been received.\n"
                                                "Do you want to create this group?\n")
                                                 .arg(groupName),
                                             MessageBox::Yes | MessageBox::No);
-
+    m_dialogActive = false;
     if (dialogResult != MessageBox::Yes) {
         return {};
     }
@@ -324,11 +334,11 @@ QJsonObject BrowserService::createNewGroup(const QString& groupName, bool isPass
             newGroup->setName(groups[i]);
             newGroup->setUuid(QUuid::createUuid());
             newGroup->setParent(previousGroup);
-#ifdef WITH_XC_BROWSER_PASSKEYS
+
             if (isPasskeysGroup && i == groups.length() - 1) {
                 newGroup->setIcon(KEEPASSXCBROWSER_PASSKEY_ICON);
             }
-#endif
+
             name = newGroup->name();
             newGroup->setCustomDataTriState(BrowserService::OPTION_HIDE_ENTRY, Group::Disable);
             uuid = Tools::uuidToHex(newGroup->uuid());
@@ -377,13 +387,23 @@ BrowserService::findEntries(const EntryParameters& entryParameters, const String
         *entriesFound = false;
     }
 
+    const auto getEntryItem = [](Entry* entry) {
+        EntryItem entryItem;
+        entryItem.databaseUuid = entry->database()->uuid();
+        entryItem.entryUuid = entry->uuid();
+        entryItem.title = entry->resolveMultiplePlaceholders(entry->title());
+        entryItem.url = entry->resolveMultiplePlaceholders(entry->url());
+        entryItem.username = entry->resolveMultiplePlaceholders(entry->username());
+        return entryItem;
+    };
+
     const bool alwaysAllowAccess = browserSettings()->alwaysAllowAccess();
     const bool ignoreHttpAuth = browserSettings()->httpAuthPermission();
     const QString siteHost = QUrl(entryParameters.siteUrl).host();
     const QString formHost = QUrl(entryParameters.formUrl).host();
 
     // Check entries for authorization
-    QList<Entry*> entriesToConfirm;
+    QList<EntryItem> entriesToConfirm;
     QList<Entry*> allowedEntries;
     for (auto* entry : searchEntries(entryParameters.siteUrl, entryParameters.formUrl, keyList)) {
         auto entryCustomData = entry->customData();
@@ -404,7 +424,7 @@ BrowserService::findEntries(const EntryParameters& entryParameters, const String
 
         // HTTP Basic Auth always needs a confirmation
         if (!ignoreHttpAuth && entryParameters.httpAuth) {
-            entriesToConfirm.append(entry);
+            entriesToConfirm.append(getEntryItem(entry));
             continue;
         }
 
@@ -416,7 +436,7 @@ BrowserService::findEntries(const EntryParameters& entryParameters, const String
             if (alwaysAllowAccess || (entryParameters.httpAuth && ignoreHttpAuth)) {
                 allowedEntries.append(entry);
             } else {
-                entriesToConfirm.append(entry);
+                entriesToConfirm.append(getEntryItem(entry));
             }
             break;
 
@@ -458,7 +478,7 @@ BrowserService::findEntries(const EntryParameters& entryParameters, const String
     return entries;
 }
 
-QList<Entry*> BrowserService::confirmEntries(QList<Entry*>& entriesToConfirm,
+QList<Entry*> BrowserService::confirmEntries(QList<EntryItem>& entriesToConfirm,
                                              const EntryParameters& entryParameters,
                                              const QString& siteHost,
                                              const QString& formUrl,
@@ -468,14 +488,18 @@ QList<Entry*> BrowserService::confirmEntries(QList<Entry*>& entriesToConfirm,
         return {};
     }
 
+    const auto getEntryFromDatabase = [](EntryItem& entryItem) {
+        auto* db = Database::databaseByUuid(entryItem.databaseUuid);
+        return db ? db->rootGroup()->findEntryByUuid(entryItem.entryUuid, true) : nullptr;
+    };
+
     m_dialogActive = true;
     updateWindowState();
     BrowserAccessControlDialog accessControlDialog(m_currentDatabaseWidget);
 
-    connect(m_currentDatabaseWidget, SIGNAL(databaseLockRequested()), &accessControlDialog, SLOT(reject()));
-
+    connectCloseSignals(accessControlDialog);
     connect(&accessControlDialog, &BrowserAccessControlDialog::disableAccess, [&](QTableWidgetItem* item) {
-        auto entry = entriesToConfirm[item->row()];
+        const auto entry = getEntryFromDatabase(entriesToConfirm[item->row()]);
         denyEntry(entry, siteHost, formUrl, entryParameters.realm);
     });
 
@@ -487,7 +511,8 @@ QList<Entry*> BrowserService::confirmEntries(QList<Entry*>& entriesToConfirm,
 
     // All are denied
     if (ret == QDialog::Rejected && remember) {
-        for (auto& entry : entriesToConfirm) {
+        for (auto& entryItem : entriesToConfirm) {
+            const auto entry = getEntryFromDatabase(entryItem);
             denyEntry(entry, siteHost, formUrl, entryParameters.realm);
         }
     }
@@ -496,19 +521,21 @@ QList<Entry*> BrowserService::confirmEntries(QList<Entry*>& entriesToConfirm,
     if (ret == QDialog::Accepted) {
         auto selectedEntries = accessControlDialog.getEntries(SelectionType::Selected);
         for (auto& item : selectedEntries) {
-            auto entry = entriesToConfirm[item->row()];
-            allowedEntries.append(entry);
+            const auto entry = getEntryFromDatabase(entriesToConfirm[item->row()]);
+            if (entry) {
+                allowedEntries.append(entry);
 
-            if (remember) {
-                allowEntry(entry, siteHost, formUrl, entryParameters.realm);
+                if (remember) {
+                    allowEntry(entry, siteHost, formUrl, entryParameters.realm);
+                }
             }
         }
 
         // Remembered non-selected entries must be denied
         if (remember) {
             auto nonSelectedEntries = accessControlDialog.getEntries(SelectionType::NonSelected);
-            for (auto& item : nonSelectedEntries) {
-                auto entry = entriesToConfirm[item->row()];
+            for (const auto& item : nonSelectedEntries) {
+                const auto entry = getEntryFromDatabase(entriesToConfirm[item->row()]);
                 denyEntry(entry, siteHost, formUrl, entryParameters.realm);
             }
         }
@@ -516,8 +543,8 @@ QList<Entry*> BrowserService::confirmEntries(QList<Entry*>& entriesToConfirm,
 
     // Handle disabled entries (returned Accept/Reject status does not matter)
     auto disabledEntries = accessControlDialog.getEntries(SelectionType::Disabled);
-    for (auto& item : disabledEntries) {
-        auto entry = entriesToConfirm[item->row()];
+    for (const auto& item : disabledEntries) {
+        const auto entry = getEntryFromDatabase(entriesToConfirm[item->row()]);
         denyEntry(entry, siteHost, formUrl, entryParameters.realm);
     }
 
@@ -574,7 +601,7 @@ bool BrowserService::isPasswordGeneratorRequested() const
 QString BrowserService::storeKey(const QString& key)
 {
     auto db = getDatabase();
-    if (!db) {
+    if (!db || m_dialogActive) {
         return {};
     }
 
@@ -583,8 +610,9 @@ QString BrowserService::storeKey(const QString& key)
     QString id;
 
     do {
+        m_dialogActive = true;
         QInputDialog keyDialog(m_currentDatabaseWidget);
-        connect(m_currentDatabaseWidget, SIGNAL(databaseLockRequested()), &keyDialog, SLOT(reject()));
+        connectCloseSignals(keyDialog);
         keyDialog.setWindowTitle(tr("KeePassXC - New key association request"));
         keyDialog.setLabelText(tr("You have received an association request for the following database:\n%1\n\n"
                                   "Give the connection a unique name or ID, for example:\nchrome-laptop.")
@@ -595,9 +623,10 @@ QString BrowserService::storeKey(const QString& key)
         keyDialog.show();
         keyDialog.activateWindow();
         keyDialog.raise();
-        auto ok = keyDialog.exec();
 
+        auto ok = keyDialog.exec();
         id = keyDialog.textValue();
+        m_dialogActive = false;
 
         if (ok != QDialog::Accepted || id.isEmpty() || !isDatabaseOpened()) {
             hideWindow();
@@ -634,7 +663,6 @@ QString BrowserService::getKey(const QString& id)
     return db->metadata()->customData()->value(CustomData::getKeyWithPrefix(CustomData::BrowserKeyPrefix, id));
 }
 
-#ifdef WITH_XC_BROWSER_PASSKEYS
 // Passkey registration
 QJsonObject BrowserService::showPasskeysRegisterPrompt(const QJsonObject& publicKeyOptions,
                                                        const QString& origin,
@@ -669,6 +697,7 @@ QJsonObject BrowserService::showPasskeysRegisterPrompt(const QJsonObject& public
 
     raiseWindow();
     BrowserPasskeysConfirmationDialog confirmDialog(m_currentDatabaseWidget);
+    connectCloseSignals(confirmDialog);
     confirmDialog.registerCredential(username, rpId, existingEntries, timeout);
 
     auto dialogResult = confirmDialog.exec();
@@ -677,6 +706,7 @@ QJsonObject BrowserService::showPasskeysRegisterPrompt(const QJsonObject& public
             browserPasskeys()->buildRegisterPublicKeyCredential(credentialCreationOptions);
         if (publicKeyCredentials.credentialId.isEmpty() || publicKeyCredentials.key.isEmpty()
             || publicKeyCredentials.response.isEmpty()) {
+            hideWindow();
             return getPasskeyError(ERROR_PASSKEYS_UNKNOWN_ERROR);
         }
 
@@ -698,6 +728,7 @@ QJsonObject BrowserService::showPasskeysRegisterPrompt(const QJsonObject& public
                                                                      tr("Register a new passkey to this entry:"),
                                                                      tr("Register"));
                 if (!result) {
+                    hideWindow();
                     return getPasskeyError(ERROR_PASSKEYS_REQUEST_CANCELED);
                 }
             } else {
@@ -712,7 +743,7 @@ QJsonObject BrowserService::showPasskeysRegisterPrompt(const QJsonObject& public
         } else {
             // Handle new/existing group
             const auto createResponse =
-                createNewGroup(groupName.isEmpty() ? PASSKEYS_DEFAULT_GROUP_NAME : groupName, true);
+                createNewGroup(groupName.isEmpty() ? PASSKEYS_DEFAULT_GROUP_NAME : groupName, db, true);
             const auto group = db->rootGroup()->findGroupByUuid(Tools::hexToUuid(createResponse["uuid"].toString()));
 
             addPasskeyToGroup(db,
@@ -762,7 +793,9 @@ QJsonObject BrowserService::showPasskeysAuthenticationPrompt(const QJsonObject& 
 
     raiseWindow();
     BrowserPasskeysConfirmationDialog confirmDialog(m_currentDatabaseWidget);
+    connectCloseSignals(confirmDialog);
     confirmDialog.authenticateCredential(entries, rpId, timeout);
+
     auto dialogResult = confirmDialog.exec();
     if (dialogResult == QDialog::Accepted) {
         hideWindow();
@@ -844,12 +877,13 @@ void BrowserService::addPasskeyToEntry(Entry* entry,
     Q_UNUSED(rpName)
 
     Q_ASSERT(entry);
-    if (!entry) {
+    if (!entry || m_dialogActive) {
         return;
     }
 
     // Ask confirmation if entry already contains a Passkey
     if (entry->hasPasskey()) {
+        m_dialogActive = true;
         if (MessageBox::question(m_currentDatabaseWidget,
                                  tr("KeePassXC - Update passkey"),
                                  tr("Entry already has a passkey.\nDo you want to overwrite the passkey in %1 - %2?")
@@ -857,6 +891,7 @@ void BrowserService::addPasskeyToEntry(Entry* entry,
                                  MessageBox::Overwrite | MessageBox::Cancel,
                                  MessageBox::Cancel)
             != MessageBox::Overwrite) {
+            m_dialogActive = false;
             return;
         }
     }
@@ -873,8 +908,8 @@ void BrowserService::addPasskeyToEntry(Entry* entry,
     entry->addTag(tr("Passkey"));
 
     entry->endUpdate();
+    m_dialogActive = false;
 }
-#endif
 
 void BrowserService::addEntry(const EntryParameters& entryParameters,
                               const QString& group,
@@ -888,9 +923,16 @@ void BrowserService::addEntry(const EntryParameters& entryParameters,
         return;
     }
 
+    // Set title from parameters. If empty, use host of site URL, and append port if found.
+    auto title = entryParameters.title;
+    if (title.isEmpty()) {
+        const auto siteUrl = QUrl(entryParameters.siteUrl);
+        title = siteUrl.host() + (siteUrl.port() != -1 ? QString(":%1").arg(siteUrl.port()) : "");
+    }
+
     auto* entry = new Entry();
     entry->setUuid(QUuid::createUuid());
-    entry->setTitle(entryParameters.title.isEmpty() ? QUrl(entryParameters.siteUrl).host() : entryParameters.title);
+    entry->setTitle(title);
     entry->setUrl(entryParameters.siteUrl);
     entry->setIcon(KEEPASSXCBROWSER_DEFAULT_ICON);
     entry->setUsername(entryParameters.login);
@@ -922,7 +964,7 @@ bool BrowserService::updateEntry(const EntryParameters& entryParameters, const Q
 {
     // TODO: select database based on this key id
     auto db = selectedDatabase();
-    if (!db) {
+    if (!db || m_dialogActive) {
         return false;
     }
 
@@ -955,6 +997,7 @@ bool BrowserService::updateEntry(const EntryParameters& entryParameters, const Q
         MessageBox::Button dialogResult = MessageBox::No;
         if (!browserSettings()->alwaysAllowUpdate()) {
             raiseWindow();
+            m_dialogActive = true;
             dialogResult = MessageBox::question(m_currentDatabaseWidget,
                                                 tr("KeePassXC - Update Entry"),
                                                 tr("Do you want to update the information in %1 - %2?")
@@ -976,11 +1019,16 @@ bool BrowserService::updateEntry(const EntryParameters& entryParameters, const Q
         hideWindow();
     }
 
+    m_dialogActive = false;
     return result;
 }
 
 bool BrowserService::deleteEntry(const QString& uuid)
 {
+    if (m_dialogActive) {
+        return false;
+    }
+
     auto db = selectedDatabase();
     if (!db) {
         return false;
@@ -991,12 +1039,14 @@ bool BrowserService::deleteEntry(const QString& uuid)
         return false;
     }
 
+    m_dialogActive = true;
     auto dialogResult = MessageBox::warning(m_currentDatabaseWidget,
                                             tr("KeePassXC - Delete entry"),
                                             tr("A request for deleting entry \"%1\" has been received.\n"
                                                "Do you want to delete the entry?\n")
                                                 .arg(entry->title()),
                                             MessageBox::Yes | MessageBox::No);
+    m_dialogActive = false;
     if (dialogResult != MessageBox::Yes) {
         return false;
     }
@@ -1053,12 +1103,10 @@ QList<Entry*> BrowserService::searchEntries(const QSharedPointer<Database>& db,
                 continue;
             }
 
-#ifdef WITH_XC_BROWSER_PASSKEYS
             // With Passkeys, check for the Relying Party instead of URL
             if (passkey && entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_RELYING_PARTY) != siteUrl) {
                 continue;
             }
-#endif
 
             // Additional URL check may have already inserted the entry to the list
             if (!entries.contains(entry)) {
@@ -1156,6 +1204,10 @@ QList<Entry*> BrowserService::sortEntries(QList<Entry*>& entries, const QString&
 
 void BrowserService::allowEntry(Entry* entry, const QString& siteHost, const QString& formUrl, const QString& realm)
 {
+    if (!entry) {
+        return;
+    }
+
     BrowserEntryConfig config;
     config.load(entry);
     config.allow(siteHost);
@@ -1173,6 +1225,10 @@ void BrowserService::allowEntry(Entry* entry, const QString& siteHost, const QSt
 
 void BrowserService::denyEntry(Entry* entry, const QString& siteHost, const QString& formUrl, const QString& realm)
 {
+    if (!entry) {
+        return;
+    }
+
     BrowserEntryConfig config;
     config.load(entry);
     config.deny(siteHost);
@@ -1398,11 +1454,10 @@ bool BrowserService::shouldIncludeEntry(Entry* entry,
     return false;
 }
 
-#ifdef WITH_XC_BROWSER_PASSKEYS
 // Returns all Passkey entries for the current Relying Party
-QList<Entry*> BrowserService::getPasskeyEntries(const QString& rpId, const StringPairList& keyList)
+QList<QPointer<Entry>> BrowserService::getPasskeyEntries(const QString& rpId, const StringPairList& keyList)
 {
-    QList<Entry*> entries;
+    QList<QPointer<Entry>> entries;
     for (const auto& entry : searchEntries(rpId, "", keyList, true)) {
         if (entry->hasPasskey() && entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_RELYING_PARTY) == rpId) {
             entries << entry;
@@ -1413,11 +1468,11 @@ QList<Entry*> BrowserService::getPasskeyEntries(const QString& rpId, const Strin
 }
 
 // Returns all Passkey entries for the current Relying Party and identical user handle
-QList<Entry*> BrowserService::getPasskeyEntriesWithUserHandle(const QString& rpId,
-                                                              const QString& userId,
-                                                              const StringPairList& keyList)
+QList<QPointer<Entry>> BrowserService::getPasskeyEntriesWithUserHandle(const QString& rpId,
+                                                                       const QString& userId,
+                                                                       const StringPairList& keyList)
 {
-    QList<Entry*> entries;
+    QList<QPointer<Entry>> entries;
     for (const auto& entry : searchEntries(rpId, "", keyList, true)) {
         if (entry->hasPasskey() && entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_RELYING_PARTY) == rpId
             && entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_USER_HANDLE) == userId) {
@@ -1429,11 +1484,11 @@ QList<Entry*> BrowserService::getPasskeyEntriesWithUserHandle(const QString& rpI
 }
 
 // Get all entries for the site that are allowed by the server
-QList<Entry*> BrowserService::getPasskeyAllowedEntries(const QJsonObject& assertionOptions,
-                                                       const QString& rpId,
-                                                       const StringPairList& keyList)
+QList<QPointer<Entry>> BrowserService::getPasskeyAllowedEntries(const QJsonObject& assertionOptions,
+                                                                const QString& rpId,
+                                                                const StringPairList& keyList)
 {
-    QList<Entry*> entries;
+    QList<QPointer<Entry>> entries;
     const auto allowedCredentials = passkeyUtils()->getAllowedCredentialsFromAssertionOptions(assertionOptions);
     if (!assertionOptions["allowCredentials"].toArray().isEmpty() && allowedCredentials.isEmpty()) {
         return {};
@@ -1460,7 +1515,7 @@ bool BrowserService::isPasskeyCredentialExcluded(const QJsonArray& excludeCreden
 {
     QStringList allIds;
     for (const auto& cred : excludeCredentials) {
-        allIds << cred["id"].toString();
+        allIds << cred.toObject().value("id").toString();
     }
 
     const auto passkeyEntries = getPasskeyEntries(rpId, keyList);
@@ -1473,7 +1528,6 @@ QJsonObject BrowserService::getPasskeyError(int errorCode) const
 {
     return QJsonObject({{"errorCode", errorCode}});
 }
-#endif
 
 bool BrowserService::handleURL(const QString& entryUrl,
                                const QString& siteUrl,
@@ -1483,6 +1537,17 @@ bool BrowserService::handleURL(const QString& entryUrl,
 {
     if (entryUrl.isEmpty()) {
         return false;
+    }
+
+    // Check for illegal characters
+    QRegularExpression re("[<>\\^`{|}]");
+    if (re.match(entryUrl).hasMatch()) {
+        return false;
+    }
+
+    // Make a direct compare if a local file is used
+    if (siteUrl.startsWith("file://")) {
+        return entryUrl == formUrl;
     }
 
     bool isWildcardUrl = false;
@@ -1503,7 +1568,7 @@ bool BrowserService::handleURL(const QString& entryUrl,
     }
 
     QUrl entryQUrl;
-    if (entryUrl.contains("://")) {
+    if (entryUrl.contains(QRegularExpression("^[a-zA-Z][\\w+.-]*://"))) {
         entryQUrl = tempUrl;
     } else {
         entryQUrl = QUrl::fromUserInput(tempUrl);
@@ -1515,16 +1580,12 @@ bool BrowserService::handleURL(const QString& entryUrl,
 
     // Remove WWW subdomain from matching if group setting is enabled
     if (omitWwwSubdomain && entryQUrl.host().startsWith("www.")) {
-        entryQUrl.setHost(entryQUrl.host().remove("www."));
-    }
-
-    // Make a direct compare if a local file is used
-    if (siteUrl.startsWith("file://")) {
-        return entryUrl == formUrl;
+        entryQUrl.setHost(entryQUrl.host().remove(0, 4));
     }
 
     // URL host validation fails
-    if (entryQUrl.host().isEmpty()) {
+    const auto entryUrlHost = entryQUrl.host();
+    if (entryUrlHost.isEmpty()) {
         return false;
     }
 
@@ -1540,24 +1601,19 @@ bool BrowserService::handleURL(const QString& entryUrl,
         return false;
     }
 
-    // Check for illegal characters
-    QRegularExpression re("[<>\\^`{|}]");
-    if (re.match(entryUrl).hasMatch()) {
-        return false;
-    }
-
     // Use wildcard matching instead
     if (isWildcardUrl) {
         return handleURLWithWildcards(entryQUrl, siteUrl);
     }
 
     // Match the base domain
-    if (urlTools()->getBaseDomainFromUrl(siteQUrl.host()) != urlTools()->getBaseDomainFromUrl(entryQUrl.host())) {
+    const auto siteUrlHost = siteQUrl.host();
+    if (UrlTools::getBaseDomainFromUrl(siteUrlHost) != UrlTools::getBaseDomainFromUrl(entryUrlHost)) {
         return false;
     }
 
     // Match the subdomains with the limited wildcard
-    if (siteQUrl.host().endsWith(entryQUrl.host())) {
+    if (siteUrlHost == entryUrlHost || siteUrlHost.endsWith(QString(".%1").arg(entryUrlHost))) {
         return true;
     }
 
@@ -1566,32 +1622,45 @@ bool BrowserService::handleURL(const QString& entryUrl,
 
 bool BrowserService::handleURLWithWildcards(const QUrl& entryQUrl, const QString& siteUrl)
 {
-    auto matchWithRegex = [&](QString firstPart, const QString& secondPart, bool hostnameUsed = false) {
-        if (firstPart == secondPart) {
+    // entryPart is entry host or path, secondPart is site host or path
+    auto matchWithRegex = [](QString entryPart, QString sitePart, const bool hostnameUsed = false) {
+        if (entryPart == sitePart) {
             return true;
         }
 
-        // If there's no wildcard with hostname, just compare directly
-        if (hostnameUsed && !firstPart.contains(UrlTools::URL_WILDCARD) && firstPart != secondPart) {
+        // Handle empty paths as empty value
+        if (!hostnameUsed) {
+            if (entryPart == "/") {
+                entryPart.clear();
+            }
+            if (sitePart == "/") {
+                sitePart.clear();
+            }
+        }
+
+        // Compare hosts/paths directly if no wildcard is used
+        if (!entryPart.contains(UrlTools::URL_WILDCARD) && entryPart != sitePart) {
             return false;
         }
 
+        // 1. Allow any path if the entry URL has none
+        // 2. Allow "/*" path with no path in site URL
+        if (!hostnameUsed
+            && (entryPart.isEmpty()
+                || (entryPart == QString("/%1").arg(UrlTools::URL_WILDCARD) && sitePart.isEmpty()))) {
+            return true;
+        }
+
         // Escape illegal characters
-        auto re = Tools::escapeRegex(firstPart);
+        auto re = Tools::escapeRegex(entryPart);
 
-        if (hostnameUsed) {
-            // Replace all host parts with wildcards
-            re = re.replace(QString("%1.").arg(UrlTools::URL_WILDCARD), "(.*?)\\.");
-        }
+        // Regex must not allow anything before or after the wildcards
+        re.prepend("^").append("$");
 
-        // Append a + to the end of regex to match all paths after the last asterisk
-        if (re.endsWith(UrlTools::URL_WILDCARD)) {
-            re.append("+");
-        }
-
-        // Replace any remaining wildcards for paths
+        // Replace all wildcards with actual regex
         re = re.replace(UrlTools::URL_WILDCARD, "(.*?)");
-        return QRegularExpression(re).match(secondPart).hasMatch();
+
+        return QRegularExpression(re).match(sitePart).hasMatch();
     };
 
     // Match hostname and path
@@ -1670,7 +1739,11 @@ void BrowserService::hideWindow() const
         if (m_prevWindowState == WindowState::Hidden) {
             macUtils()->hideOwnWindow();
         } else {
-            macUtils()->raiseLastActiveWindow();
+            if (m_prevWindowState == WindowState::HiddenInSystemTray) {
+                getMainWindow()->hideWindow();
+            } else {
+                macUtils()->raiseLastActiveWindow();
+            }
         }
 #else
         if (m_prevWindowState == WindowState::Hidden) {
@@ -1693,6 +1766,8 @@ void BrowserService::raiseWindow(const bool force)
 
     if (macUtils()->isHidden()) {
         m_prevWindowState = WindowState::Hidden;
+    } else if (getMainWindow()->isMinimizedToSystemTray()) {
+        m_prevWindowState = WindowState::HiddenInSystemTray;
     }
     macUtils()->raiseOwnWindow();
     Tools::wait(500);
@@ -1716,6 +1791,8 @@ void BrowserService::updateWindowState()
 #ifdef Q_OS_MACOS
     if (macUtils()->isHidden()) {
         m_prevWindowState = WindowState::Hidden;
+    } else if (getMainWindow()->isMinimizedToSystemTray()) {
+        m_prevWindowState = WindowState::HiddenInSystemTray;
     }
 #else
     if (getMainWindow()->isHidden()) {
@@ -1749,6 +1826,7 @@ void BrowserService::databaseUnlocked(DatabaseWidget* dbWidget)
 
 void BrowserService::activeDatabaseChanged(DatabaseWidget* dbWidget)
 {
+    emit databaseChanged();
     if (dbWidget) {
         if (dbWidget->isLocked()) {
             databaseLocked(dbWidget);
@@ -1781,7 +1859,7 @@ void BrowserService::processClientMessage(QLocalSocket* socket, const QJsonObjec
         m_browserClients.insert(clientID, QSharedPointer<BrowserAction>::create());
     }
 
-    auto& action = m_browserClients.value(clientID);
+    const auto& action = m_browserClients.value(clientID);
     auto response = action->processClientMessage(socket, message);
     m_browserHost->sendClientMessage(socket, response);
 }

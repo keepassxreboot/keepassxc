@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2012 Felix Geyer <debfx@fobos.de>
+ *  Copyright (C) 2026 Felix Geyer <debfx@fobos.de>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -23,6 +23,7 @@
 #include <QSharedPointer>
 
 class Database;
+class KeePass1Reader;
 
 class TestKeePass1Reader : public QObject
 {
@@ -31,6 +32,11 @@ class TestKeePass1Reader : public QObject
 private slots:
     void initTestCase();
     void testBasic();
+    void testEntryFields_data();
+    void testEntryFields();
+    void testDeletedMetastreamUuidAliases();
+    void testMetastreamBounds_data();
+    void testMetastreamBounds();
     void testMasterKey();
     void testCustomIcons();
     void testGroupExpanded();
@@ -39,10 +45,16 @@ private slots:
     void testFileKey_data();
     void testCompositeKey();
     void testTwofish();
+#ifdef Q_OS_WIN
     void testCP1252Password();
+#endif
     void cleanupTestCase();
 
 private:
+    static void readTestDatabase(const QByteArray& entries,
+                                 quint32 entryCount,
+                                 KeePass1Reader& reader,
+                                 QSharedPointer<Database>& db);
     static QDateTime genDT(int year, int month, int day, int hour, int min);
     static void reopenDatabase(QSharedPointer<Database> db, const QString& password, const QString& keyfileName);
 

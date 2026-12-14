@@ -1,4 +1,5 @@
 /*
+ *  Copyright (C) 2025 KeePassXC Team <team@keepassxc.org>
  *  Copyright (C) 2012 Felix Geyer <debfx@fobos.de>
  *
  *  This program is free software: you can redistribute it and/or modify
@@ -19,7 +20,8 @@
 
 #include <QFile>
 #include <QFileInfo>
-#include <QTextCodec>
+#include <QRegularExpression>
+#include <QStringConverter>
 
 #include "core/Endian.h"
 #include "core/Group.h"
@@ -57,6 +59,10 @@ KeePass1Reader::readDatabase(QIODevice* device, const QString& password, QIODevi
 {
     m_error = false;
     m_errorStr.clear();
+    m_entryUuids.clear();
+    m_groupIds.clear();
+    m_groupLevels.clear();
+    m_entryGroupIds.clear();
 
     QByteArray keyfileData;
     auto newFileKey = QSharedPointer<FileKey>::create();
@@ -193,7 +199,8 @@ KeePass1Reader::readDatabase(QIODevice* device, const QString& password, QIODevi
     for (Entry* entry : asConst(entries)) {
         if (isMetaStream(entry)) {
             parseMetaStream(entry);
-
+            m_entryUuids.remove(m_entryUuids.key(entry));
+            m_entryGroupIds.remove(entry);
             delete entry;
         } else {
             quint32 groupId = m_entryGroupIds.value(entry);
@@ -300,8 +307,10 @@ KeePass1Reader::testKeys(const QString& password, const QByteArray& keyfileData,
 
     QScopedPointer<SymmetricCipherStream> cipherStream;
     QByteArray passwordData;
-    QTextCodec* codec = QTextCodec::codecForName("Windows-1252");
-    QByteArray passwordDataCorrect = codec->fromUnicode(password);
+
+    const auto currentEncoding = QStringConverter::encodingForName("Windows-1252");
+    QStringEncoder encoder(currentEncoding.value_or(QStringConverter::System));
+    QByteArray passwordDataCorrect = encoder.encode(password);
 
     for (PasswordEncoding encoding : encodings) {
         if (encoding == Windows1252) {
@@ -495,6 +504,7 @@ Group* KeePass1Reader::readGroup(QIODevice* cipherStream)
         case 0x0005: {
             if (fieldSize != 5) {
                 raiseError(tr("Incorrect group access time field size"));
+                return nullptr;
             }
             QDateTime dateTime = dateFromPackedStruct(fieldData);
             if (dateTime.isValid()) {
@@ -505,6 +515,7 @@ Group* KeePass1Reader::readGroup(QIODevice* cipherStream)
         case 0x0006: {
             if (fieldSize != 5) {
                 raiseError(tr("Incorrect group expiry time field size"));
+                return nullptr;
             }
             QDateTime dateTime = dateFromPackedStruct(fieldData);
             if (dateTime.isValid()) {
@@ -565,6 +576,8 @@ Entry* KeePass1Reader::readEntry(QIODevice* cipherStream)
 
     TimeInfo timeInfo;
     QString binaryName;
+    QByteArray uuid;
+    QVariant groupId;
     bool ok;
     bool reachedEnd = false;
 
@@ -596,15 +609,14 @@ Entry* KeePass1Reader::readEntry(QIODevice* cipherStream)
                 raiseError(tr("Invalid entry UUID field size"));
                 return nullptr;
             }
-            m_entryUuids.insert(fieldData, entry.data());
+            uuid = fieldData;
             break;
         case 0x0002: {
             if (fieldSize != 4) {
                 raiseError(tr("Invalid entry group id field size"));
                 return nullptr;
             }
-            auto groupId = Endian::bytesToSizedInt<quint32>(fieldData, KeePass1::BYTEORDER);
-            m_entryGroupIds.insert(entry.data(), groupId);
+            groupId = Endian::bytesToSizedInt<quint32>(fieldData, KeePass1::BYTEORDER);
             break;
         }
         case 0x0003: {
@@ -694,6 +706,13 @@ Entry* KeePass1Reader::readEntry(QIODevice* cipherStream)
         }
     } while (!reachedEnd);
 
+    if (uuid.isEmpty() || groupId.isNull()) {
+        raiseError(tr("Incomplete entry: No UUID or group ID"));
+        return nullptr;
+    }
+    m_entryUuids.insert(uuid, entry.data());
+    m_entryGroupIds.insert(entry.data(), groupId.toUInt());
+
     entry->setTimeInfo(timeInfo);
 
     return entry.take();
@@ -701,8 +720,8 @@ Entry* KeePass1Reader::readEntry(QIODevice* cipherStream)
 
 void KeePass1Reader::parseNotes(const QString& rawNotes, Entry* entry)
 {
-    QRegExp sequenceRegexp("Auto-Type(?:-(\\d+))?: (.+)", Qt::CaseInsensitive, QRegExp::RegExp2);
-    QRegExp windowRegexp("Auto-Type-Window(?:-(\\d+))?: (.+)", Qt::CaseInsensitive, QRegExp::RegExp2);
+    QRegularExpression sequenceRegexp("Auto-Type(?:-(\\d+))?: (.+)", QRegularExpression::CaseInsensitiveOption);
+    QRegularExpression windowRegexp("Auto-Type-Window(?:-(\\d+))?: (.+)", QRegularExpression::CaseInsensitiveOption);
     QHash<int, QString> sequences;
     QMap<int, QStringList> windows;
 
@@ -713,23 +732,25 @@ void KeePass1Reader::parseNotes(const QString& rawNotes, Entry* entry)
     for (QString line : rawNotesLines) {
         line.remove("\r");
 
-        if (sequenceRegexp.exactMatch(line)) {
-            if (sequenceRegexp.cap(1).isEmpty()) {
-                entry->setDefaultAutoTypeSequence(sequenceRegexp.cap(2));
+        auto sequenceMatch = sequenceRegexp.match(line);
+        auto windowMatch = windowRegexp.match(line);
+        if (sequenceMatch.hasMatch()) {
+            if (sequenceMatch.captured(1).isEmpty()) {
+                entry->setDefaultAutoTypeSequence(sequenceMatch.captured(2));
             } else {
-                sequences[sequenceRegexp.cap(1).toInt()] = sequenceRegexp.cap(2);
+                sequences[sequenceMatch.captured(1).toInt()] = sequenceMatch.captured(2);
             }
 
             lastLineAutoType = true;
-        } else if (windowRegexp.exactMatch(line)) {
+        } else if (windowMatch.hasMatch()) {
             int nr;
-            if (windowRegexp.cap(1).isEmpty()) {
+            if (windowMatch.captured(1).isEmpty()) {
                 nr = -1; // special number that matches no other sequence
             } else {
-                nr = windowRegexp.cap(1).toInt();
+                nr = windowMatch.captured(1).toInt();
             }
 
-            windows[nr].append(windowRegexp.cap(2));
+            windows[nr].append(windowMatch.captured(2));
 
             lastLineAutoType = true;
         } else {
@@ -810,11 +831,12 @@ bool KeePass1Reader::parseGroupTreeState(const QByteArray& data)
         return false;
     }
 
-    int pos = 0;
+    qsizetype pos = 0;
     auto num = Endian::bytesToSizedInt<quint32>(data.mid(pos, 4), KeePass1::BYTEORDER);
     pos += 4;
 
-    if (static_cast<quint32>(data.size() - 4) != (num * 5)) {
+    constexpr quint64 recordSize = 5;
+    if (static_cast<quint64>(data.size()) - 4 != static_cast<quint64>(num) * recordSize) {
         return false;
     }
 
@@ -839,7 +861,7 @@ bool KeePass1Reader::parseCustomIcons4(const QByteArray& data)
         return false;
     }
 
-    int pos = 0;
+    qsizetype pos = 0;
 
     auto numIcons = Endian::bytesToSizedInt<quint32>(data.mid(pos, 4), KeePass1::BYTEORDER);
     pos += 4;
@@ -852,14 +874,14 @@ bool KeePass1Reader::parseCustomIcons4(const QByteArray& data)
 
     QList<QUuid> iconUuids;
 
-    for (quint32 i = 0; i < numIcons; i++) {
-        if (data.size() < (pos + 4)) {
+    for (quint32 i = 0; i < numIcons; ++i) {
+        if (static_cast<quint64>(data.size()) < (static_cast<quint64>(pos) + 4)) {
             return false;
         }
         auto iconSize = Endian::bytesToSizedInt<quint32>(data.mid(pos, 4), KeePass1::BYTEORDER);
         pos += 4;
 
-        if (static_cast<quint32>(data.size()) < (pos + iconSize)) {
+        if (static_cast<quint64>(data.size()) < (pos + static_cast<quint64>(iconSize))) {
             return false;
         }
         QByteArray icon = data.mid(pos, iconSize);
@@ -870,11 +892,11 @@ bool KeePass1Reader::parseCustomIcons4(const QByteArray& data)
         m_db->metadata()->addCustomIcon(uuid, icon);
     }
 
-    if (static_cast<quint32>(data.size()) < (pos + numEntries * 20)) {
+    if (static_cast<quint64>(data.size()) < (pos + static_cast<quint64>(numEntries) * 20)) {
         return false;
     }
 
-    for (quint32 i = 0; i < numEntries; i++) {
+    for (quint32 i = 0; i < numEntries; ++i) {
         QByteArray entryUuid = data.mid(pos, 16);
         pos += 16;
 
@@ -886,11 +908,11 @@ bool KeePass1Reader::parseCustomIcons4(const QByteArray& data)
         }
     }
 
-    if (static_cast<quint32>(data.size()) < (pos + numGroups * 8)) {
+    if (static_cast<quint64>(data.size()) < (pos + static_cast<quint64>(numGroups) * 8)) {
         return false;
     }
 
-    for (quint32 i = 0; i < numGroups; i++) {
+    for (quint32 i = 0; i < numGroups; ++i) {
         auto groupId = Endian::bytesToSizedInt<quint32>(data.mid(pos, 4), KeePass1::BYTEORDER);
         pos += 4;
 

@@ -42,6 +42,7 @@ private slots:
     void testMergeDatabase();
     void testRemoteSyncDatabaseSameKey();
     void testRemoteSyncDatabaseRequiresPassword();
+    void testRemoteSyncErrorDetail();
     void testOpenRemoteDatabase();
     void testAutoreloadDatabase();
     void testTabs();
@@ -71,6 +72,7 @@ private slots:
     void testTrayRestoreHide();
     void testShortcutConfig();
     void testMenuActionStates();
+    void testDeleteEntryDuringModalDialog();
 
 private:
     void addCannedEntries();

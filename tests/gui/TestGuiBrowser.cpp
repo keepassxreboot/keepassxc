@@ -1,6 +1,6 @@
 /*
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *  Copyright (C) 2010 Felix Geyer <debfx@fobos.de>
- *  Copyright (C) 2020 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -39,6 +39,14 @@
 #include "gui/entry/EditEntryWidget.h"
 #include "gui/entry/EntryView.h"
 
+#define TEST_MODAL_NO_WAIT(TEST_CODE)                                                                                  \
+    bool dialogFinished = false;                                                                                       \
+    QTimer::singleShot(0, [&]() { TEST_CODE dialogFinished = true; })
+
+#define TEST_MODAL(TEST_CODE)                                                                                          \
+    TEST_MODAL_NO_WAIT(TEST_CODE);                                                                                     \
+    QTRY_VERIFY(dialogFinished)
+
 int main(int argc, char* argv[])
 {
     QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
@@ -49,7 +57,6 @@ int main(int argc, char* argv[])
     app.setQuitOnLastWindowClosed(false);
     app.setAttribute(Qt::AA_Use96Dpi, true);
     app.applyTheme();
-    QTEST_DISABLE_KEYPAD_NAVIGATION
     TestGuiBrowser tc;
     QTEST_SET_MAIN_SOURCE_PATH
     return QTest::qExec(&tc, argc, argv);
@@ -59,7 +66,8 @@ void TestGuiBrowser::initTestCase()
 {
     QVERIFY(Crypto::init());
     // Create temporary config file
-    Config::createConfigFromFile(TemporaryFile::createTempConfigFile(), {});
+    const auto configFile = TemporaryFile::createTempConfigFile();
+    Config::createConfigFromFile(configFile, configFile);
     // Disable autosave so we can test the modified file indicator
     config()->set(Config::AutoSaveAfterEveryChange, false);
     config()->set(Config::AutoSaveOnExit, false);
@@ -73,6 +81,8 @@ void TestGuiBrowser::initTestCase()
     m_mainWindow.reset(new MainWindow());
     m_tabWidget = m_mainWindow->findChild<DatabaseTabWidget*>("tabWidget");
     m_mainWindow->show();
+
+    QLocale::setDefault(QLocale::c());
 }
 
 // Every test starts with opening the temp database
@@ -204,7 +214,6 @@ void TestGuiBrowser::testAdditionalURLs()
         QTest::mouseClick(addURLButton, Qt::LeftButton);
         QApplication::processEvents();
         QTest::keyClicks(urlList->focusWidget(), url);
-        QTest::keyClick(urlList->focusWidget(), Qt::Key_Enter);
     }
 
     // Check the values from attributesEdit
@@ -242,6 +251,56 @@ void TestGuiBrowser::testGetDatabaseGroups()
     QCOMPARE(subGroups.count(), 1);
     auto subGroupObj = subGroups.at(0).toObject();
     QCOMPARE(subGroupObj["name"].toString(), QString("SubGroup"));
+}
+
+void TestGuiBrowser::testAccessConfirmDialogRejection()
+{
+    // Make sure auto-reload happens automatically
+    config()->set(Config::AutoReloadOnChange, true);
+
+    // Select entry
+    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
+    entryView->setFocus();
+    QVERIFY(entryView->hasFocus());
+
+    // Select the first entry in the database
+    QModelIndex entryModelItem = entryView->model()->index(0, 1);
+    Entry* entry = entryView->entryFromIndex(entryModelItem);
+
+    // Show browser access confirm dialog
+    // The entry URL is https://github.com/login
+    QList<EntryItem> entries;
+    EntryItem entryItem;
+    entryItem.databaseUuid = entry->database()->uuid();
+    entryItem.entryUuid = entry->uuid();
+    entryItem.title = entry->resolveMultiplePlaceholders(entry->title());
+    entryItem.url = entry->resolveMultiplePlaceholders(entry->url());
+    entryItem.username = entry->resolveMultiplePlaceholders(entry->username());
+    entries << entryItem;
+
+    EntryParameters entryParameters;
+    entryParameters.siteUrl = QString("https://github.com");
+
+    // Do this after the dialog is triggered
+    QTimer::singleShot(500, [&]() {
+        // Verify modal dialog is active
+        const auto accessDialog = m_dbWidget->findChild<BrowserAccessControlDialog*>();
+        QVERIFY(accessDialog->isVisible());
+
+        // Replace database
+        QVERIFY(m_dbFile->copyFromFile(QString(KEEPASSX_TEST_DATA_DIR).append("/MergeDatabase.kdbx")));
+        QApplication::processEvents();
+        QTRY_VERIFY(m_db != m_dbWidget->database());
+        m_db = m_dbWidget->database();
+    });
+
+    // Show the dialog
+    browserService()->confirmEntries(
+        entries, entryParameters, QString("https://github.com"), QString("https://github.com"), false);
+
+    // Check that the access confirm dialog no longer exists
+    auto browserAccessControlDialog = m_dbWidget->findChild<BrowserAccessControlDialog*>();
+    QCOMPARE(browserAccessControlDialog, nullptr);
 }
 
 void TestGuiBrowser::triggerAction(const QString& name)

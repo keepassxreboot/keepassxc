@@ -21,6 +21,7 @@
 #include "browser/BrowserPasskeysClient.h"
 #include "browser/BrowserService.h"
 #include "browser/PasskeyUtils.h"
+#include "config-keepassx.h"
 #include "core/Database.h"
 #include "core/Entry.h"
 #include "core/Group.h"
@@ -29,6 +30,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTest>
+#include <botan/data_src.h>
+#include <botan/pkcs8.h>
+#include <botan/pubkey.h>
 #include <botan/sodium.h>
 
 using namespace Botan::Sodium;
@@ -114,9 +118,46 @@ const QJsonArray validPubKeyCredParams = {
 
 // clang-format on
 
+namespace
+{
+    // Botan 3.14 randomizes ECDSA signatures by default, so their exact bytes are no longer
+    // reproducible. Verify the signature against the public key embedded in the signing key's PEM
+    // instead, which works for both deterministic and randomized signatures.
+    bool verifySignature(const QByteArray& authenticatorData,
+                         const QByteArray& clientData,
+                         const QByteArray& signature,
+                         const QString& privateKeyPem)
+    {
+        const auto clientDataHash = browserMessageBuilder()->getSha256Hash(clientData);
+        const auto attToBeSigned = authenticatorData + clientDataHash;
+
+        try {
+            const auto privateKeyArray = privateKeyPem.toUtf8();
+            Botan::DataSource_Memory dataSource(reinterpret_cast<const uint8_t*>(privateKeyArray.constData()),
+                                                privateKeyArray.size());
+            const auto key = Botan::PKCS8::load_key(dataSource);
+            if (!key) {
+                return false;
+            }
+
+#ifdef WITH_BOTAN3
+            Botan::PK_Verifier verifier(*key, "EMSA1(SHA-256)", Botan::Signature_Format::DerSequence);
+#else
+            Botan::PK_Verifier verifier(*key, "EMSA1(SHA-256)", Botan::DER_SEQUENCE);
+#endif
+            verifier.update(reinterpret_cast<const uint8_t*>(attToBeSigned.constData()), attToBeSigned.size());
+            return verifier.check_signature(reinterpret_cast<const uint8_t*>(signature.constData()), signature.size());
+        } catch (const std::exception& e) {
+            qWarning("Failed to verify signature: %s", e.what());
+            return false;
+        }
+    }
+} // namespace
+
 void TestPasskeys::initTestCase()
 {
     QVERIFY(Crypto::init());
+    QLocale::setDefault(QLocale::c());
 }
 
 void TestPasskeys::init()
@@ -215,9 +256,7 @@ void TestPasskeys::testLoadingECPrivateKeyFromPem()
         "aW4iOmZhbHNlfQ");
 
     const auto signature = browserPasskeys()->buildSignature(authenticatorData, clientData, privateKeyPem);
-    QCOMPARE(
-        browserMessageBuilder()->getBase64FromArray(signature),
-        QString("MEYCIQCpbDaYJ4b2ofqWBxfRNbH3XCpsyao7Iui5lVuJRU9HIQIhAPl5moNZgJu5zmurkKK_P900Ct6wd3ahVIqCEqTeeRdE"));
+    QVERIFY(verifySignature(authenticatorData, clientData, signature, privateKeyPem));
 }
 
 void TestPasskeys::testLoadingRSAPrivateKeyFromPem()
@@ -283,22 +322,12 @@ void TestPasskeys::testCreatingAttestationObjectWithEC()
     const auto credentialPrivateKey = browserPasskeys()->buildCredentialPrivateKey(alg, testingVariables);
     auto result = browserPasskeys()->buildAttestationObject(
         credentialCreationOptions, "", id, credentialPrivateKey.cborEncodedPublicKey, testingVariables);
-    QCOMPARE(
-        result,
-        QString("\xA3"
-                "cfmtdnonegattStmt\xA0hauthDataX\xA4t\xA6\xEA\x92\x13\xC9\x9C/t\xB2$\x92\xB3 \xCF@&*\x94\xC1\xA9P\xA0"
-                "9\x7F)%\x0B`\x84\x1E\xF0]\x00\x00\x00\x00\xFD\xB1"
-                "A\xB2]\x84"
-                "D>\x8A"
-                "5F\x98\xC2\x05\xA5\x02\x00 \xCA\xBC\xC5'\x99pr\x94\xF0`\xC3\x9D])\xB1\x17\x96\xF9q\x84%\xA8\x13"
-                "3m\xB5?w\xEA\x05,\xEF\xA5\x01\x02\x03& \x01!X \x06\xEC\xAF"
-                "4[b\x91"
-                "am\x19Y\x03\xA6P*\xCA"
-                "1\xC4\x95\xA8i\xE5\xF0\x87\xE5\xD4\xB8"
-                "2\xCD\b\x85\xDD\"X \xE2\xEE\x7F\xE9\x0F\x0E\xE9\x1D\x07\x83J\x03\t\xDB"
-                "B$\xB1\x0B\xD3%\xFF\x18"
-                "2\xE1S\x99\xB7\x1D"
-                "B\x04\xE7\x83"));
+    QCOMPARE(result,
+             QByteArray::fromHex(
+                 "a363666d74646e6f6e656761747453746d74a068617574684461746158a474a6ea9213c99c2f74b22492b320cf40262a94c1a"
+                 "950a0397f29250b60841ef05d00000000fdb141b25d84443e8a354698c205a5020020cabcc52799707294f060c39d5d29b117"
+                 "96f9718425a813336db53f77ea052cefa501020326200121582006ecaf345b6291616d195903a6502aca31c495a869e5f087e"
+                 "5d4b832cd0885dd225820e2ee7fe90f0ee91d07834a0309db4224b10bd325ff1832e15399b71d4204e783"));
 
     // Double check that the result can be decoded
     BrowserCbor browserCbor;
@@ -454,9 +483,10 @@ void TestPasskeys::testGet()
              QString("eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOXozNnZUZlFUTDk1TGY3V25aZ3l0ZTdvaEdlRi1YUmlMeGtML"
                      "Ux1R1Uxem9wUm1NSVVBMUxWd3pHcHlJbTFmT0JuMVFuUmEwUUgyN0FEQWFKR0h5c1EiLCJvcmlnaW4iOiJodHRwczovL3dlYm"
                      "F1dGhuLmlvIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ"));
-    QCOMPARE(
-        response["signature"].toString(),
-        QString("MEUCIQCvg3nXO2fiNK9ockxscgPtoM9_u6ERaW2-F1L99YasOAIgNhYOjPJyKJ-W8roV531kC59ss1USas7jy8TfRnbJLtg"));
+    const auto signature = browserMessageBuilder()->getArrayFromBase64(response["signature"].toString());
+    const auto authData = browserMessageBuilder()->getArrayFromBase64(response["authenticatorData"].toString());
+    const auto clientData = browserMessageBuilder()->getArrayFromBase64(response["clientDataJSON"].toString());
+    QVERIFY(verifySignature(authData, clientData, signature, privateKeyPem));
 
     auto clientDataJson = response["clientDataJSON"].toString();
     auto clientDataByteArray = browserMessageBuilder()->getArrayFromBase64(clientDataJson);
@@ -559,6 +589,9 @@ void TestPasskeys::testIsDomain()
     QVERIFY(!passkeyUtils()->isDomain("example.com."));
     QVERIFY(!passkeyUtils()->isDomain("127.0.0.1"));
     QVERIFY(!passkeyUtils()->isDomain("127.0.0.1."));
+
+    QVERIFY(passkeyUtils()->isDomain("xn--e1afmkfd.xn--p1ai"));
+    QVERIFY(passkeyUtils()->isDomain("xn--x-zfa.fi"));
 }
 
 // List from https://html.spec.whatwg.org/multipage/browsers.html#is-a-registrable-domain-suffix-of-or-is-equal-to

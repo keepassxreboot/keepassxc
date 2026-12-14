@@ -17,11 +17,13 @@
 
 #include "TestBrowser.h"
 
+#include "browser/BrowserHost.h"
 #include "browser/BrowserMessageBuilder.h"
 #include "browser/BrowserSettings.h"
 #include "core/Group.h"
 #include "core/Tools.h"
 #include "crypto/Crypto.h"
+#include "gui/UrlTools.h"
 
 #include <QJsonObject>
 #include <QTest>
@@ -45,6 +47,7 @@ void TestBrowser::initTestCase()
     QVERIFY(Crypto::init());
     m_browserService = browserService();
     browserSettings()->setBestMatchOnly(false);
+    QLocale::setDefault(QLocale::c());
 }
 
 void TestBrowser::init()
@@ -73,24 +76,145 @@ void TestBrowser::testEncryptMessage()
 {
     QJsonObject message;
     message["action"] = "test-action";
+    const int messageSize = 32;
 
+    QString invalidKey = "dGVzdHN0cmluZw==";
     m_browserAction->m_publicKey = SERVERPUBLICKEY;
     m_browserAction->m_secretKey = SERVERSECRETKEY;
     m_browserAction->m_clientPublicKey = PUBLICKEY;
-    auto encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY);
 
+    // Public key length is not valid
+    auto encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, invalidKey, SERVERSECRETKEY);
+    QVERIFY(encrypted.isEmpty());
+
+    // Secret key length is not valid
+    encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, invalidKey);
+    QVERIFY(encrypted.isEmpty());
+
+    // Nonce length is not valid
+    encrypted = browserMessageBuilder()->encryptMessage(message, invalidKey, PUBLICKEY, SERVERSECRETKEY);
+    QVERIFY(encrypted.isEmpty());
+
+    // Max message length is exceeded (set to 20)
+    encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, 20);
+    QVERIFY(encrypted.isEmpty());
+
+    // Empty message
+    encrypted = browserMessageBuilder()->encryptMessage(QJsonObject(), NONCE, PUBLICKEY, SERVERSECRETKEY);
+    QVERIFY(encrypted.isEmpty());
+
+    // Successful encryption, the message itself is 32 bytes
+    encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY);
     QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP"));
+
+    // Test boundaries (-1, exact length, +1)
+    encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize - 1);
+    QVERIFY(encrypted.isEmpty()); // Exceeds
+    encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize);
+    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP"));
+    encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize + 1);
+    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP"));
+
+    // Test the same boundaries with MACBYTES-1
+    encrypted = browserMessageBuilder()->encryptMessage(
+        message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize - 1, MacBytes - 1);
+    QVERIFY(encrypted.isEmpty()); // Exceeds
+    encrypted =
+        browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize, MacBytes - 1);
+    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/o="));
+    encrypted = browserMessageBuilder()->encryptMessage(
+        message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize + 1, MacBytes - 1);
+    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/o="));
+
+    // Test the same boundaries with MACBYTES+1
+    encrypted = browserMessageBuilder()->encryptMessage(
+        message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize - 1, MacBytes + 1);
+    QVERIFY(encrypted.isEmpty()); // Exceeds
+    encrypted =
+        browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize, MacBytes + 1);
+    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rPAA=="));
+    encrypted = browserMessageBuilder()->encryptMessage(
+        message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize + 1, MacBytes + 1);
+    QCOMPARE(encrypted, QString("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rPAA=="));
+
+    // Encrypt JSON with NULL character. Result will be {"action": "test"}.
+    message["action"] = "test\u0000-action";
+    encrypted = browserMessageBuilder()->encryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY);
+    QCOMPARE(encrypted, QString("MRqyE6YAJQcytKFDkFWIF5/swvgeupk4lNgHEm2OO3ujNr0OMzH1XK8="));
 }
 
 void TestBrowser::testDecryptMessage()
 {
     QString message = "+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP";
+    const int messageSize = 32;
+    QString invalidKey = "dGVzdHN0cmluZw==";
     m_browserAction->m_publicKey = SERVERPUBLICKEY;
     m_browserAction->m_secretKey = SERVERSECRETKEY;
     m_browserAction->m_clientPublicKey = PUBLICKEY;
-    auto decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY);
 
+    // Public key length is not valid
+    auto decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, invalidKey, SERVERSECRETKEY);
+    QVERIFY(decrypted.isEmpty());
+
+    // Secret key length is not valid
+    decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, invalidKey);
+    QVERIFY(decrypted.isEmpty());
+
+    // Nonce length is not valid
+    decrypted = browserMessageBuilder()->decryptMessage(message, invalidKey, PUBLICKEY, SERVERSECRETKEY);
+    QVERIFY(decrypted.isEmpty());
+
+    // Max message length is exceeded (set to 20)
+    decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, 20);
+    QVERIFY(decrypted.isEmpty());
+
+    // Empty message
+    decrypted = browserMessageBuilder()->decryptMessage(QString(), NONCE, PUBLICKEY, SERVERSECRETKEY);
+    QVERIFY(decrypted.isEmpty());
+
+    // Successful decryption
+    decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY);
     QCOMPARE(decrypted["action"].toString(), QString("test-action"));
+
+    // Test boundaries (-1, exact length, +1)
+    decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize - 1);
+    QVERIFY(decrypted.isEmpty()); // Exceeds
+    decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize);
+    QCOMPARE(decrypted["action"].toString(), QString("test-action"));
+    decrypted = browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, messageSize + 1);
+    QCOMPARE(decrypted["action"].toString(), QString("test-action"));
+
+    // Test the same boundaries with MACBYTES-1
+    for (int i = messageSize - 1; i <= messageSize + 1; ++i) {
+        decrypted =
+            browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, i, MacBytes - 1);
+        QVERIFY(decrypted.isEmpty());
+    }
+
+    // Test the same boundaries with MACBYTES+1
+    for (int i = messageSize - 1; i <= messageSize + 1; ++i) {
+        decrypted =
+            browserMessageBuilder()->decryptMessage(message, NONCE, PUBLICKEY, SERVERSECRETKEY, i, MacBytes + 1);
+        QCOMPARE(decrypted["action"].toString(), QString("test-action"));
+    }
+
+    // Malformed base64
+    decrypted = browserMessageBuilder()->decryptMessage(
+        QString("+zjtntnk4r3GWSl/Ph7Vqip/swvgeupk4lNgHEmA3B4ujNr0OMz6eQtGwjtsj+/rP"),
+        NONCE,
+        PUBLICKEY,
+        SERVERSECRETKEY);
+    QVERIFY(decrypted.isEmpty());
+
+    // Malformed data (not base64 encoded)
+    const auto malformed = QString("asdadfsar346fw3242ed<fs=");
+    decrypted = browserMessageBuilder()->decryptMessage(malformed, NONCE, PUBLICKEY, SERVERSECRETKEY);
+    QVERIFY(decrypted.isEmpty());
+
+    // Data had originally a value with NULL char. Encrypted value from testEncryptMessage().
+    const auto jsonWithNull = QString("MRqyE6YAJQcytKFDkFWIF5/swvgeupk4lNgHEm2OO3ujNr0OMzH1XK8=");
+    decrypted = browserMessageBuilder()->decryptMessage(jsonWithNull, NONCE, PUBLICKEY, SERVERSECRETKEY);
+    QCOMPARE(decrypted["action"].toString(), QString("test"));
 }
 
 void TestBrowser::testGetBase64FromKey()
@@ -109,6 +233,10 @@ void TestBrowser::testIncrementNonce()
 {
     auto result = browserMessageBuilder()->incrementNonce(NONCE);
     QCOMPARE(result, INCREMENTEDNONCE);
+
+    const QString invalidNonce = "dGVzdHN0cmluZw==";
+    result = browserMessageBuilder()->incrementNonce(invalidNonce);
+    QVERIFY(result.isEmpty());
 }
 
 void TestBrowser::testBuildResponse()
@@ -394,37 +522,49 @@ void TestBrowser::testSearchEntriesWithAdditionalURLs()
     auto additionalResult = m_browserService->searchEntries(db, "https://keepassxc.org", "https://keepassxc.org");
     QCOMPARE(additionalResult.length(), 1);
     QCOMPARE(additionalResult[0]->url(), QString("https://github.com/"));
+
+    additionalResult = m_browserService->searchEntries(db, "https://keepassxc.org/", ""); // With slash at the end
+    QCOMPARE(additionalResult.length(), 1);
+    QCOMPARE(additionalResult[0]->url(), QString("https://github.com/"));
 }
 
+// Tests wildcards through the whole entry search pipeline using searchEntries()
 void TestBrowser::testSearchEntriesWithWildcardURLs()
 {
     auto db = QSharedPointer<Database>::create();
     auto* root = db->rootGroup();
 
-    QStringList urls = {
-        "https://github.com/login_page/*",
-        "https://github.com/*/second",
-        "https://github.com/*",
-        "http://github.com/*",
-        "github.com/*", // Defaults to https
-        "https://*.github.com/*",
-        "https://subdomain.*.github.com/*/second",
-        "https://*.sub.github.com/*",
-        "https://********", // Invalid wildcard URL
-        "https://*.thub.com/", // Partial suffix URL
-        "https://subdomain.yes.github.com/*",
-        "https://example.com:8448/*",
-        "https://example.com/*/*",
-        "https://example.com/$/*",
-        "https://127.128.129.*:8448/",
-        "https://127.128.*/",
-        "https://127.160.*.2/login",
-        "http://[2001:db8:85a3:8d3:1319:8a2e:370:*]/",
-        "https://[2001:db8:85a3:8d3:*]:443/",
-        "fe80::1ff:fe23:4567:890a",
-        "2001-db8-85a3-8d3-1319-8a2e-370-7348.ipv6-literal.net",
-        "\"https://thisisatest.com/login.php\"" // Exact URL
-    };
+    QStringList urls = {"https://github.com/login_page/*",
+                        "https://github.com/*/second",
+                        "https://github.com/*",
+                        "http://github.com/*",
+                        "github.com/*", // Defaults to https
+                        "https://*.github.com/*",
+                        "https://subdomain.*.github.com/*/second",
+                        "https://*.sub.github.com/*",
+                        "https://********", // Invalid wildcard URL
+                        "https://*.thub.com/", // Partial suffix URL
+                        "https://subdomain.yes.github.com/*",
+                        "https://example.com:8448/*",
+                        "https://example.com/*/*",
+                        "https://example.com/$/*",
+                        "https://127.128.129.*:8448/",
+                        "https://127.128.*/",
+                        "https://127.160.*.2/login",
+                        "http://[2001:db8:85a3:8d3:1319:8a2e:370:*]/",
+                        "https://[2001:db8:85a3:8d3:*]:443/",
+                        "fe80::1ff:fe23:4567:890a",
+                        "2001-db8-85a3-8d3-1319-8a2e-370-7348.ipv6-literal.net",
+                        "\"https://thisisatest.com/login.php\"", // Exact URL
+                        "https://*.good.test",
+                        "https://login.*.example.com",
+                        "https://10.1.*.3",
+                        "https://test.domain.com/*",
+                        "https://second.domain.com/foo/*",
+                        "https://third.domain.com/foo*", // Should match path "foo" and "foo/*"
+                        "https://*.newexample.com/login",
+                        "https://*.anotherexample.com",
+                        "https://*.anotherexample.com/"};
 
     createEntries(urls, root, true);
     browserSettings()->setMatchUrlScheme(false);
@@ -461,37 +601,6 @@ void TestBrowser::testSearchEntriesWithWildcardURLs()
     QCOMPARE(firstUrl(result[1]), QString("https://subdomain.*.github.com/*/second"));
     QCOMPARE(firstUrl(result[2]), QString("https://subdomain.yes.github.com/*"));
 
-    result = m_browserService->searchEntries(
-        db, "https://example.com:8448/login/page", "https://example.com:8448/login/page");
-    QCOMPARE(result.length(), 2);
-    QCOMPARE(firstUrl(result[0]), QString("https://example.com:8448/*"));
-    QCOMPARE(firstUrl(result[1]), QString("https://example.com/*/*"));
-
-    result = m_browserService->searchEntries(
-        db, "https://example.com:8449/login/page", "https://example.com:8449/login/page");
-    QCOMPARE(result.length(), 1);
-    QCOMPARE(firstUrl(result[0]), QString("https://example.com/*/*"));
-
-    result =
-        m_browserService->searchEntries(db, "https://example.com/$/login_page", "https://example.com/$/login_page");
-    QCOMPARE(result.length(), 2);
-    QCOMPARE(firstUrl(result[0]), QString("https://example.com/*/*"));
-    QCOMPARE(firstUrl(result[1]), QString("https://example.com/$/*"));
-
-    result = m_browserService->searchEntries(db, "https://127.128.129.130:8448/", "https://127.128.129.130:8448/");
-    QCOMPARE(result.length(), 2);
-
-    result = m_browserService->searchEntries(db, "https://127.128.129.130/", "https://127.128.129.130/");
-    QCOMPARE(result.length(), 1);
-    QCOMPARE(firstUrl(result[0]), QString("https://127.128.*/"));
-
-    result = m_browserService->searchEntries(db, "https://127.1.129.130/", "https://127.1.129.130/");
-    QCOMPARE(result.length(), 0);
-
-    result = m_browserService->searchEntries(db, "https://127.160.8.2/login", "https://127.160.8.2/login");
-    QCOMPARE(result.length(), 1);
-    QCOMPARE(firstUrl(result[0]), QString("https://127.160.*.2/login"));
-
     // Exact URL
     result =
         m_browserService->searchEntries(db, "https://thisisatest.com/login.php", "https://thisisatest.com/login.php");
@@ -502,12 +611,192 @@ void TestBrowser::testSearchEntriesWithWildcardURLs()
     browserSettings()->setMatchUrlScheme(true);
     result = m_browserService->searchEntries(
         db, "https://github.com/login_page/second", "https://github.com/login_page/second");
-
     QCOMPARE(result.length(), 4);
     QCOMPARE(firstUrl(result[0]), QString("https://github.com/login_page/*"));
     QCOMPARE(firstUrl(result[1]), QString("https://github.com/*/second"));
     QCOMPARE(firstUrl(result[2]), QString("https://github.com/*"));
     QCOMPARE(firstUrl(result[3]), QString("github.com/*")); // Defaults to https
+}
+void TestBrowser::testHandleURL_data()
+{
+    QTest::addColumn<QString>("entryUrl");
+    QTest::addColumn<QString>("siteUrl");
+    QTest::addColumn<QString>("formUrl");
+    QTest::addColumn<bool>("omitWwwSubdomain");
+    QTest::addColumn<bool>("allowWildcards");
+    QTest::addColumn<bool>("match");
+
+    auto pattern = "https://example.com";
+    auto siteUrl = "https://example.com/";
+
+    // Reject invalid URLs
+    QTest::newRow("empty entry URL") << "" << siteUrl << siteUrl << false << false << false;
+    QTest::newRow("illegal entry character")
+        << "https://example.com/<login>" << siteUrl << siteUrl << false << false << false;
+
+    // Non-wildcard matching ignores path
+    QTest::addRow("ignore path %s %d", pattern, 0) << pattern << pattern << pattern << true << false << true;
+    QTest::addRow("ignore path %s %d", pattern, 1)
+        << pattern << QString(pattern) + "/" << pattern << true << false << true;
+    QTest::addRow("ignore path %s %d", pattern, 2)
+        << pattern << QString(pattern) + "/foobar" << pattern << true << false << true;
+    QTest::addRow("ignore path %s %d", pattern, 3)
+        << pattern << QString(pattern) + "/*" << pattern << true << false << true;
+
+    // Strip www
+    pattern = "https://www.example.com/";
+    QTest::newRow("strip www") << pattern << siteUrl << siteUrl << true << false << true;
+    QTest::newRow("no strip www") << pattern << siteUrl << siteUrl << false << false << false;
+
+    // Non-wildcard URLs match all subdomains
+    pattern = "https://example.com/";
+    siteUrl = "https://www.example.com/";
+    QTest::newRow("match www subdomain") << pattern << siteUrl << siteUrl << false << false << true;
+    siteUrl = "https://abc.example.com/";
+    QTest::newRow("match other subdomain") << pattern << siteUrl << siteUrl << false << false << true;
+
+    // Host must not match parent or unrelated suffixes / prefixes
+    siteUrl = "https://example.com/";
+    QTest::newRow("reject parent domain")
+        << "https://login.example.com/" << siteUrl << siteUrl << false << false << false;
+    QTest::newRow("reject hostname prefix")
+        << pattern << "https://notexample.com/" << siteUrl << false << false << false;
+    QTest::newRow("reject hostname suffix")
+        << pattern << "https://example.com.evil.org/" << siteUrl << false << false << false;
+
+    // Explicit port must match
+    siteUrl = "https://example.com:8443/";
+    QTest::newRow("same port") << "https://example.com:8443/" << siteUrl << siteUrl << false << false << true;
+    QTest::newRow("different port") << "https://example.com:9443/" << siteUrl << siteUrl << false << false << false;
+
+    // Wildcard URLs have strict subdomain and path matching
+    pattern = "https://example.com/*";
+    siteUrl = "https://abc.example.com/";
+    QTest::newRow("wildcard strict domain") << pattern << siteUrl << siteUrl << false << true << false;
+
+    pattern = "https://*.example.com/*";
+    QTest::newRow("wildcard subdomain") << pattern << siteUrl << siteUrl << false << true << true;
+
+    pattern = "https://*.example.com/";
+    siteUrl = "https://abc.example.com/abc";
+    QTest::newRow("wildcard strict path") << pattern << siteUrl << siteUrl << false << true << false;
+
+    pattern = "\"https://example.com/login\"";
+    siteUrl = "https://example.com/login";
+    QTest::newRow("quoted exact URL") << pattern << siteUrl << siteUrl << false << true << true;
+    QTest::newRow("quoted different path")
+        << pattern << "https://example.com/other" << siteUrl << false << true << false;
+
+    // Unrelated form URLs must be rejected
+    pattern = "https://example.com/";
+    QTest::newRow("related form URL") << pattern << "https://other.example.com/" << pattern << false << false << true;
+    QTest::newRow("unrelated form URL") << pattern << "https://other.example.org/" << pattern << false << false
+                                        << false;
+
+    // Local pages require a match between page and form url
+    siteUrl = "file:///tmp/login.html";
+    QTest::newRow("local page matching form URL") << pattern << siteUrl << pattern << false << false << true;
+    QTest::newRow("local page different form URL") << siteUrl << siteUrl << pattern << false << false << false;
+    QTest::newRow("local page empty form URL") << siteUrl << siteUrl << "" << false << false << false;
+}
+
+void TestBrowser::testHandleURL()
+{
+    QFETCH(QString, entryUrl);
+    QFETCH(QString, siteUrl);
+    QFETCH(QString, formUrl);
+    QFETCH(bool, omitWwwSubdomain);
+    QFETCH(bool, allowWildcards);
+    QFETCH(bool, match);
+
+    QVERIFY(m_browserService->handleURL(entryUrl, siteUrl, formUrl, omitWwwSubdomain, allowWildcards) == match);
+}
+
+void TestBrowser::testHandleURLWithWildcards_data()
+{
+    QTest::addColumn<QString>("entryUrl");
+    QTest::addColumn<QString>("siteUrl");
+    QTest::addColumn<bool>("match");
+
+    auto entryUrl = "https://test.domain.com/*";
+    QTest::addRow("%s %d", entryUrl, 0) << entryUrl << "https://test.domain.com/other_page/third" << true;
+    QTest::addRow("%s %d", entryUrl, 1) << entryUrl << "https://test.domain.com" << true;
+    QTest::addRow("%s %d", entryUrl, 2) << entryUrl << "https://test.domain.com/" << true;
+
+    // https://second.domain.com/foo/ with any path (or without a path) should match https://second.domain.com/foo/*
+    entryUrl = "https://second.domain.com/foo/*";
+    QTest::addRow("%s %d", entryUrl, 0) << entryUrl << "https://second.domain.com/foo/third/" << true;
+    QTest::addRow("%s %d", entryUrl, 1) << entryUrl << "https://second.domain.com/foo" << false;
+    QTest::addRow("%s %d", entryUrl, 2) << entryUrl << "https://second.domain.com/foo/" << true;
+
+    // "Should match path "foo" and "foo/*"
+    entryUrl = "https://third.domain.com/foo*";
+    QTest::addRow("%s %d", entryUrl, 0) << entryUrl << "https://third.domain.com/foo/third" << true;
+    QTest::addRow("%s %d", entryUrl, 1) << entryUrl << "https://third.domain.com/foo" << true;
+    QTest::addRow("%s %d", entryUrl, 2) << entryUrl << "https://third.domain.com/foo/" << true;
+
+    auto siteUrl = "https://example.com:8448/login/page";
+    QTest::newRow("https://example.com:8448/*") << "https://example.com:8448/*" << siteUrl << true;
+
+    entryUrl = "https://example.com/*/*";
+    QTest::addRow("%s %d", entryUrl, 0) << entryUrl << siteUrl << true;
+    QTest::addRow("%s %d", entryUrl, 1) << entryUrl << "https://example.com:8449/login/page" << true; // With port
+    siteUrl = "https://example.com/$/login_page";
+    QTest::addRow("%s %d", entryUrl, 2) << entryUrl << siteUrl << true;
+    QTest::newRow("https://example.com/$/*") << "https://example.com/$/*" << siteUrl << true;
+
+    // IP addresses and ports
+    siteUrl = "https://127.128.129.130:8448/";
+    QTest::newRow("https://127.128.129.*:8448/") << "https://127.128.129.*:8448/" << siteUrl << true;
+    entryUrl = "https://127.128.*/";
+    QTest::addRow("%s %d", entryUrl, 0) << entryUrl << siteUrl << true;
+    QTest::addRow("%s %d", entryUrl, 1) << entryUrl << "https://127.128.129.130/" << true;
+    QTest::addRow("%s %d", entryUrl, 2) << entryUrl << "https://127.1.129.130/" << false;
+    QTest::newRow("https://127.160.*.2/login") << "https://127.160.*.2/login" << "https://127.160.8.2/login" << true;
+
+    // Wildcard domains
+    // https://*.good.test must not match with https://www.good.test.evil.test/
+    entryUrl = " https://*.good.test";
+    QTest::addRow("%s %d", entryUrl, 0) << entryUrl << "https://very.good.test/" << true;
+    QTest::addRow("%s %d", entryUrl, 1) << entryUrl << "https://www.good.test.evil.test/" << false;
+
+    // https://login.*.example.com must not match with https://notlogin.foo.example.com
+    QTest::newRow("https://login.*.example.com")
+        << "https://login.*.example.com" << "https://notlogin.foo.example.com" << false;
+
+    // https://10.1.*.3 must not match with https://110.1.2.3
+    QTest::newRow("https://10.1.*.3") << "https://10.1.*.3" << "https://110.1.2.32" << false;
+
+    // Domain wildcards
+    // https://app.newexample.com/login should return "https://*.newexample.com/login"
+    QTest::newRow("https://*.newexample.com/login")
+        << "https://*.newexample.com/login" << "https://app.newexample.com/login" << true;
+
+    // https://www.anotherexample.com/xyz should return nothing
+    QTest::newRow("https://www.anotherexample.com/xyz")
+        << "https://www.anotherexample.com/xyz" << "https://*.example.com/" << false;
+
+    // https://www.anotherexample.com/ should return both https://*.example.com and https://*.example.com/
+    entryUrl = "https://*.anotherexample.com";
+    siteUrl = "https://www.anotherexample.com/";
+    QTest::addRow("%s %d", entryUrl, 0) << entryUrl << siteUrl << true;
+    QTest::addRow("%s %d", entryUrl, 1) << entryUrl << siteUrl << true;
+
+    // https://www.anotherexample.com should return both https://*.example.com and https://*.example.com/
+    entryUrl = "https://www.anotherexample.com";
+    siteUrl = "https://www.anotherexample.com";
+    QTest::addRow("%s %d", entryUrl, 0) << entryUrl << siteUrl << true;
+    QTest::addRow("%s %d", entryUrl, 1) << entryUrl << siteUrl << true;
+}
+
+void TestBrowser::testHandleURLWithWildcards()
+{
+    QFETCH(QString, entryUrl);
+    QFETCH(QString, siteUrl);
+    QFETCH(bool, match);
+
+    auto entryQUrl = QUrl::fromUserInput(entryUrl.replace("*", UrlTools::URL_WILDCARD));
+    QVERIFY(m_browserService->handleURLWithWildcards(entryQUrl, siteUrl) == match);
 }
 
 void TestBrowser::testInvalidEntries()
@@ -549,17 +838,16 @@ void TestBrowser::testSubdomainsAndPaths()
     auto db = QSharedPointer<Database>::create();
     auto* root = db->rootGroup();
 
-    QStringList urls = {
-        "https://www.github.com/login/page.xml",
-        "https://login.github.com/",
-        "https://github.com",
-        "http://www.github.com",
-        "http://login.github.com/pathtonowhere",
-        ".github.com", // Invalid URL
-        "www.github.com/",
-        "https://github", // Invalid URL
-        "https://hub.com" // Should not return
-    };
+    QStringList urls = {"https://www.github.com/login/page.xml",
+                        "https://login.github.com/",
+                        "https://github.com",
+                        "http://www.github.com",
+                        "http://login.github.com/pathtonowhere",
+                        ".github.com", // Invalid URL
+                        "www.github.com/",
+                        "https://github", // Invalid URL
+                        "https://hub.com", // Should not return
+                        "https://login.example.com"};
 
     createEntries(urls, root);
 
@@ -585,6 +873,11 @@ void TestBrowser::testSubdomainsAndPaths()
     QCOMPARE(result[1]->url(), QString("https://github.com"));
     QCOMPARE(result[2]->url(), QString("http://www.github.com"));
     QCOMPARE(result[3]->url(), QString("www.github.com/"));
+
+    // Check subdomain matching. "notlogin." should not match with "login."
+    QCOMPARE(m_browserService->searchEntries(db, "https://login.example.com", "").length(), 1);
+    QCOMPARE(m_browserService->searchEntries(db, "https://another.login.example.com", "").length(), 1);
+    QCOMPARE(m_browserService->searchEntries(db, "https://notlogin.example.com", "").length(), 0);
 
     // With scheme matching there should be only 1 result
     browserSettings()->setMatchUrlScheme(true);
@@ -906,4 +1199,182 @@ void TestBrowser::testHideEntry()
     root->setCustomDataTriState(BrowserService::OPTION_HIDE_ENTRY, Group::Disable);
     result = m_browserService->searchEntries(db, "https://github.com", "https://github.com/session");
     QCOMPARE(result.length(), 1);
+}
+
+void TestBrowser::testBrowserHostMessaging()
+{
+    BrowserHost browserHost;
+
+    QByteArray normalMessage(R"({"action": "test-action", "nonce": "testnonce"})");
+    auto result = browserHost.parseMessage(normalMessage, 0);
+    QVERIFY(result.value("action") == "test-action" && result.value("nonce") == "testnonce");
+
+    // Not a valid JSON
+    QByteArray notValid("A normal string");
+    result = browserHost.parseMessage(notValid, 0);
+    QVERIFY(result.isEmpty());
+
+    // Not a valid JSON
+    QByteArray notValid2("{A normal string}");
+    result = browserHost.parseMessage(notValid2, 0);
+    QVERIFY(result.isEmpty());
+
+    // Not a valid JSON
+    QByteArray notValid3("{A normal string");
+    result = browserHost.parseMessage(notValid3, 0);
+    QVERIFY(result.isEmpty());
+
+    // If multiple, only first one gets parsed. parseMessage() does not handle coalesced messages.
+    QByteArray multipleMessages(
+        R"({"action": "test-action", "nonce": "testnonce"}{"action": "test-action2", "nonce": "testnonce2"})");
+    result = browserHost.parseMessage(normalMessage, 0);
+    QVERIFY(result.value("action") == "test-action" && result.value("nonce") == "testnonce");
+
+    // Garbage at the start
+    QByteArray garbageAtStart(R"(GARBAGE{"action": "test-action", "nonce": "testnonce"})");
+    result = browserHost.parseMessage(garbageAtStart, 0);
+    QVERIFY(result.value("action") == "test-action" && result.value("nonce") == "testnonce");
+
+    // Garbage at the start with fragmentation
+    QByteArray garbageAtStartWithFragmentation(R"(GARBAGE{"action": "test-action", "nonce": "testno)");
+    result = browserHost.parseMessage(garbageAtStartWithFragmentation, 0);
+    QVERIFY(result.isEmpty());
+
+    // Garbage at the end
+    QByteArray garbageAtEnd(R"({"action": "test-action", "nonce": "testnonce"}GARBAGE)");
+    result = browserHost.parseMessage(garbageAtEnd, 0);
+    QVERIFY(result.value("action") == "test-action" && result.value("nonce") == "testnonce");
+
+    // Garbage at the end as NULL chars
+    QByteArray garbageAtEndNull(R"({"action": "test-action", "nonce": "testnonce"}GARBAGE)");
+    garbageAtEndNull.append('\0');
+    garbageAtEndNull.append('\0');
+    result = browserHost.parseMessage(garbageAtEndNull, 0);
+    QVERIFY(result.value("action") == "test-action" && result.value("nonce") == "testnonce");
+
+    // Garbage at the start and end
+    QByteArray garbageAtBoth(R"(GARBAGE{"action": "test-action", "nonce": "testnonce"}GARBAGE)");
+    result = browserHost.parseMessage(garbageAtBoth, 0);
+    QVERIFY(result.value("action") == "test-action" && result.value("nonce") == "testnonce");
+}
+
+void TestBrowser::testBrowserHostFragmentedMessaging()
+{
+    BrowserHost browserHost;
+
+    // Data has been fragmented between two messages. This is the original for comparison.
+    const auto originalMessage =
+        QJsonObject{{"action", "get-database-groups"},
+                    {"message", "+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP"},
+                    {"nonce", "tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q"},
+                    {"clientID", "clientID"}};
+
+    // Second parse should return the original message
+    const QByteArray fragmentedFirst =
+        R"({"action":"get-database-groups","message":"+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP","nonce":"tZvLrBzkQ9GxXq)";
+    const QByteArray fragmentedSecond = R"(9PvKJj4iAnfPT0VZ3Q","clientID":"clientID"})";
+    auto result = browserHost.parseMessage(fragmentedFirst, 0);
+    result = browserHost.parseMessage(fragmentedSecond, 0);
+    QVERIFY(result == originalMessage);
+
+    // Different kind of fragmentation, comes from different socket
+    const QByteArray fragmentedTest =
+        R"({"action": "get-database-groups","message": "+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP",)";
+    const QByteArray fragmentedTest2 = R"("nonce": "tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q","clientID": "clientID"})";
+    result = browserHost.parseMessage(fragmentedTest, 1);
+    result = browserHost.parseMessage(fragmentedTest2, 1);
+    QVERIFY(result == originalMessage);
+
+    // Different kind of fragmentation, comes from different socket
+    const QByteArray fragmentedTest3 =
+        R"({"action": "get-database-groups","message": "+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP")";
+    const QByteArray fragmentedTest4 = R"(,"nonce": "tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q","clientID": "clientID"})";
+    result = browserHost.parseMessage(fragmentedTest3, 2);
+    result = browserHost.parseMessage(fragmentedTest4, 2);
+    QVERIFY(result == originalMessage);
+
+    // Maximum message size (set to 70) in the last check) exceeded during fragmented message parsing.
+    // It is multiplied by MAX_FRAGMENTED_FRAMES (3)
+    const QByteArray fragmentedTest5 =
+        R"({"action": "get-database-groups","message": "+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP")";
+    const QByteArray fragmentedTest6 = R"(,"nonce": "tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q","clientID": "clientID"})";
+    result = browserHost.parseMessage(fragmentedTest5, 2);
+    result = browserHost.parseMessage(fragmentedTest6, 2, 70);
+    QVERIFY(result.isEmpty());
+
+    // Test two fragmented frames after the first one
+    const QByteArray threeFragmented1 = R"({"action":"get-database-groups","message":)";
+    const QByteArray threeFragmented2 =
+        R"("+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP","nonce":"tZvLrBzkQ9GxXq)";
+    const QByteArray threeFragmented3 = R"(9PvKJj4iAnfPT0VZ3Q","clientID":"clientID"})";
+    result = browserHost.parseMessage(threeFragmented1, 3);
+    result = browserHost.parseMessage(threeFragmented2, 3);
+    result = browserHost.parseMessage(threeFragmented3, 3);
+    QVERIFY(result == originalMessage);
+
+    // Two sockets are receiving fragmented messages in mixed order from different sockets
+    const auto secondOriginalMessage =
+        QJsonObject{{"action", "get-database-hash"},
+                    {"message", "+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP"},
+                    {"nonce", "tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q"},
+                    {"clientID", "clientID2"}};
+    const QByteArray mixedOrderFirst1 =
+        R"({"action": "get-database-groups","message": "+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP")";
+    const QByteArray mixedOrderFirst2 = R"(,"nonce": "tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q","clientID": "clientID"})";
+    const QByteArray mixedOrderSecond1 =
+        R"({"action": "get-database-hash","message": "+zjtntnk4rGWSl/Ph7Vqip/swvgeupk4lNgHEm2OO3ujNr0OMz6eQtGwjtsj+/rP")";
+    const QByteArray mixedOrderSecond2 = R"(,"nonce": "tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q","clientID": "clientID2"})";
+    auto resultFirst = browserHost.parseMessage(mixedOrderFirst1, 4);
+    auto resultSecond = browserHost.parseMessage(mixedOrderSecond1, 5);
+    resultFirst = browserHost.parseMessage(mixedOrderFirst2, 4);
+    resultSecond = browserHost.parseMessage(mixedOrderSecond2, 5);
+    QVERIFY(resultFirst == originalMessage);
+    QVERIFY(resultSecond == secondOriginalMessage);
+}
+
+void TestBrowser::testBrowserHostCoalescedMessaging()
+{
+    BrowserHost browserHost;
+
+    // These two are sent together, or together and fragmented
+    const auto firstOriginalMessage = QJsonObject{{"nonce", "tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q"}};
+    const auto secondOriginalMessage = QJsonObject{{"clientID", "clientID"}};
+
+    // A basic coalesced message
+    const QByteArray coalesced = R"({"nonce":"tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q"}{"clientID":"clientID"})";
+    auto result = browserHost.parseSocketData(coalesced, 0);
+    QVERIFY(result.length() == 2);
+    QCOMPARE(result.at(0), firstOriginalMessage);
+    QCOMPARE(result.at(1), secondOriginalMessage);
+
+    // Coalesced but fragmented in first message
+    const QByteArray fragmented1 = R"({"nonce":"tZvLrBzkQ9GxXq9PvKJj4i)";
+    const QByteArray fragmented2 = R"(AnfPT0VZ3Q"}{"clientID":"clientID"})";
+    result = browserHost.parseSocketData(fragmented1, 0);
+    QVERIFY(result.isEmpty()); // No messages parsed yet
+    result = browserHost.parseSocketData(fragmented2, 0);
+    QVERIFY(result.length() == 2);
+    QCOMPARE(result.at(0), firstOriginalMessage);
+    QCOMPARE(result.at(1), secondOriginalMessage);
+
+    // Coalesced but fragmented in second message. First one should return the "nonce", and cache the start of "client".
+    const QByteArray fragmented3 = R"({"nonce":"tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q"}{"client)";
+    const QByteArray fragmented4 = R"(ID":"clientID"})";
+    result = browserHost.parseSocketData(fragmented3, 0);
+    QCOMPARE(result.first(), firstOriginalMessage);
+    result = browserHost.parseSocketData(fragmented4, 0);
+    QCOMPARE(result.first(), secondOriginalMessage);
+
+    // Three fragmented messages with coalesced data
+    const QByteArray fragmented5 = R"({"nonce":"tZvLrBzkQ9GxXq9PvKJj4iAnfPT0VZ3Q"}{"cli)";
+    const QByteArray fragmented6 = R"(entID":"clie)";
+    const QByteArray fragmented7 = R"(ntID"})";
+    result = browserHost.parseSocketData(fragmented5, 0);
+    QVERIFY(result.length() == 1);
+    QCOMPARE(result.first(), firstOriginalMessage);
+    result = browserHost.parseSocketData(fragmented6, 0);
+    QVERIFY(result.isEmpty()); // Still caching
+    result = browserHost.parseSocketData(fragmented7, 0);
+    QVERIFY(result.length() == 1);
+    QCOMPARE(result.first(), secondOriginalMessage);
 }

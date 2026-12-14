@@ -1,4 +1,5 @@
 /*
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *  Copyright (C) 2019 Aetf <aetf@unlimitedcodeworks.xyz>
  *
  *  This program is free software: you can redistribute it and/or modify
@@ -55,7 +56,6 @@ int main(int argc, char* argv[])
     app.setQuitOnLastWindowClosed(false);
     app.setAttribute(Qt::AA_Use96Dpi, true);
     app.applyTheme();
-    QTEST_DISABLE_KEYPAD_NAVIGATION
     TestGuiFdoSecrets tc;
     QTEST_SET_MAIN_SOURCE_PATH
     return QTest::qExec(&tc, argc, argv);
@@ -131,13 +131,15 @@ char* toString(const QDBusObjectPath& path)
     return QTest::toString("ObjectPath(" + path.path() + ")");
 }
 
+TestGuiFdoSecrets::TestGuiFdoSecrets() = default;
 TestGuiFdoSecrets::~TestGuiFdoSecrets() = default;
 
 void TestGuiFdoSecrets::initTestCase()
 {
     VERIFY(Crypto::init());
     // Create temporary config file
-    Config::createConfigFromFile(TemporaryFile::createTempConfigFile(), {});
+    const auto configFile = TemporaryFile::createTempConfigFile();
+    Config::createConfigFromFile(configFile, configFile);
     config()->set(Config::AutoSaveAfterEveryChange, false);
     config()->set(Config::AutoSaveOnExit, false);
     config()->set(Config::GUI_ShowTrayIcon, true);
@@ -177,6 +179,8 @@ void TestGuiFdoSecrets::initTestCase()
     // set a fake dbus client all the time so we can freely access DBusMgr anywhere
     m_client.reset(new FakeClient(m_plugin->dbus().data()));
     m_plugin->dbus()->overrideClient(m_client);
+
+    QLocale::setDefault(QLocale::c());
 }
 
 // Every test starts with opening the temp database
@@ -582,6 +586,84 @@ void TestGuiFdoSecrets::testServiceUnlockDatabaseConcurrent()
     DBUS_COMPARE(coll->locked(), false);
 }
 
+void TestGuiFdoSecrets::testServiceUnlockConcurrentDelete()
+{
+    lockDatabaseInBackend();
+
+    auto service = enableService();
+    VERIFY(service);
+    auto coll = getDefaultCollection(service);
+    VERIFY(coll);
+
+    DBUS_GET2(unlocked, promptPath, service->Unlock({QDBusObjectPath(coll->path())}));
+    COMPARE(unlocked, {});
+
+    auto prompt = getProxy<PromptProxy>(promptPath);
+    VERIFY(prompt);
+    QSignalSpy spyPromptCompleted(prompt.data(), SIGNAL(Completed(bool, QDBusVariant)));
+    VERIFY(spyPromptCompleted.isValid());
+
+    // show the unlock dialog, but do not interact with it
+    DBUS_VERIFY(prompt->Prompt(""));
+    VERIFY(waitForSignal(spyPromptCompleted, 0));
+
+    // while the unlock prompt is waiting for the user, the collection gets deleted
+    DBUS_GET(deletePromptPath, coll->Delete());
+    auto deletePrompt = getProxy<PromptProxy>(deletePromptPath);
+    VERIFY(deletePrompt);
+    QSignalSpy spyDeletePromptCompleted(deletePrompt.data(), SIGNAL(Completed(bool, QDBusVariant)));
+    VERIFY(spyDeletePromptCompleted.isValid());
+    DBUS_VERIFY(deletePrompt->Prompt(""));
+
+    // the deletion completes
+    VERIFY(waitForSignal(spyDeletePromptCompleted, 1));
+    {
+        auto args = spyDeletePromptCompleted.takeFirst();
+        COMPARE(args.count(), 2);
+        COMPARE(args.at(0).toBool(), false);
+    }
+
+    // the unlock prompt completes as dismissed with nothing unlocked, instead of
+    // waiting forever for a collection that no longer exists
+    VERIFY(waitForSignal(spyPromptCompleted, 1));
+    {
+        auto args = spyPromptCompleted.takeFirst();
+        COMPARE(args.count(), 2);
+        COMPARE(args.at(0).toBool(), true);
+        auto unlockedResult = getSignalVariantArgument<QList<QDBusObjectPath>>(args.at(1));
+        VERIFY(unlockedResult.isEmpty());
+    }
+
+    // dismiss the leftover unlock dialog so it does not interfere with other tests
+    auto dbOpenDlg = m_tabWidget->findChild<DatabaseOpenDialog*>();
+    if (dbOpenDlg && dbOpenDlg->isVisible()) {
+        dbOpenDlg->reject();
+        processEvents();
+    }
+
+    // reopen the database; the service must still be able to show unlock dialogs.
+    // A stale Service::m_unlockingDb entry keyed by the destroyed widget used to
+    // block the unlock-any-database dialog forever.
+    m_tabWidget->addDatabaseTab(m_dbFile->fileName(), false, "a");
+    m_dbWidget = m_tabWidget->currentDatabaseWidget();
+    m_db = m_dbWidget->database();
+    processEvents();
+
+    auto entries = m_db->rootGroup()->entriesRecursive();
+    VERIFY(!entries.isEmpty());
+    auto title = entries.first()->title();
+
+    lockDatabaseInBackend();
+
+    FdoSecrets::settings()->setUnlockBeforeSearch(true);
+    bool unlockDialogWorks = false;
+    QTimer::singleShot(50, [&]() { unlockDialogWorks = driveUnlockDialog(); });
+    DBUS_GET2(unlockedItems, lockedItems, service->SearchItems({{"Title", title}}));
+    VERIFY(unlockDialogWorks);
+    COMPARE(lockedItems, {});
+    COMPARE(unlockedItems.size(), 1);
+}
+
 void TestGuiFdoSecrets::testServiceUnlockItems()
 {
     FdoSecrets::settings()->setConfirmAccessItem(true);
@@ -726,6 +808,68 @@ void TestGuiFdoSecrets::testServiceUnlockItemsIncludeFutureEntries()
         auto anotherItem = getProxy<ItemProxy>(itemPaths.last());
         VERIFY(anotherItem);
         DBUS_COMPARE(anotherItem->locked(), false);
+    }
+}
+
+void TestGuiFdoSecrets::testServiceUnlockItemsConcurrentLock()
+{
+    FdoSecrets::settings()->setConfirmAccessItem(true);
+
+    auto service = enableService();
+    VERIFY(service);
+    auto coll = getDefaultCollection(service);
+    VERIFY(coll);
+    auto item = getFirstItem(coll);
+    VERIFY(item);
+
+    DBUS_COMPARE(item->locked(), true);
+
+    DBUS_GET2(unlocked, promptPath, service->Unlock({QDBusObjectPath(item->path())}));
+    // nothing is unlocked immediately without user's action
+    COMPARE(unlocked, {});
+
+    auto prompt = getProxy<PromptProxy>(promptPath);
+    VERIFY(prompt);
+    QSignalSpy spyPromptCompleted(prompt.data(), SIGNAL(Completed(bool, QDBusVariant)));
+    VERIFY(spyPromptCompleted.isValid());
+
+    // drive the prompt to show the access confirmation dialog, but do not answer it
+    DBUS_VERIFY(prompt->Prompt(""));
+    processEvents();
+
+    QPointer<AccessControlDialog> dlg;
+    for (auto w : QApplication::topLevelWidgets()) {
+        auto acd = qobject_cast<AccessControlDialog*>(w);
+        if (acd && acd->isVisible()) {
+            dlg = acd;
+            break;
+        }
+    }
+    VERIFY(dlg);
+
+    // while the dialog is open, the database locks, destroying the entries
+    // the dialog was asking about
+    lockDatabaseInBackend();
+
+    // the dialog should have withdrawn itself, as the entries it was asking
+    // about no longer exist
+    bool dialogWithdrawn = !dlg || !dlg->isVisible();
+
+    // canceling whatever remains of the dialog must not crash
+    if (dlg) {
+        dlg->reject();
+        processEvents();
+    }
+    VERIFY(dialogWithdrawn);
+
+    // the prompt completes as dismissed with nothing unlocked
+    VERIFY(waitForSignal(spyPromptCompleted, 1));
+    {
+        auto args = spyPromptCompleted.takeFirst();
+        COMPARE(args.count(), 2);
+        COMPARE(args.at(0).toBool(), true);
+        auto unlockedResult = getSignalVariantArgument<QList<QDBusObjectPath>>(args.at(1));
+        VERIFY(unlockedResult.isEmpty());
     }
 }
 
@@ -999,7 +1143,7 @@ void TestGuiFdoSecrets::testCollectionDeleteConcurrent()
 
     // before interacting with the prompt, another request come in
     DBUS_GET(promptPath2, coll->Delete());
-    auto prompt2 = getProxy<PromptProxy>(promptPath);
+    auto prompt2 = getProxy<PromptProxy>(promptPath2);
     VERIFY(prompt2);
     QSignalSpy spyPromptCompleted2(prompt2.data(), SIGNAL(Completed(bool, QDBusVariant)));
     VERIFY(spyPromptCompleted2.isValid());
@@ -1011,6 +1155,7 @@ void TestGuiFdoSecrets::testCollectionDeleteConcurrent()
     // there should be no prompt
     DBUS_VERIFY(prompt2->Prompt(""));
 
+    // the first prompt completes the deletion
     VERIFY(waitForSignal(spyPromptCompleted, 1));
     {
         auto args = spyPromptCompleted.takeFirst();
@@ -1019,11 +1164,13 @@ void TestGuiFdoSecrets::testCollectionDeleteConcurrent()
         COMPARE(args.at(1).value<QDBusVariant>().variant().toString(), QStringLiteral(""));
     }
 
+    // the second prompt fails fast as the deletion is still in progress,
+    // and is reported as dismissed
     VERIFY(waitForSignal(spyPromptCompleted2, 1));
     {
         auto args = spyPromptCompleted2.takeFirst();
         COMPARE(args.count(), 2);
-        COMPARE(args.at(0).toBool(), false);
+        COMPARE(args.at(0).toBool(), true);
         COMPARE(args.at(1).value<QDBusVariant>().variant().toString(), QStringLiteral(""));
     }
 

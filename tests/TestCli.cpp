@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2020 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2025 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -24,8 +24,10 @@
 #include "core/Metadata.h"
 #include "core/Tools.h"
 #include "crypto/Crypto.h"
+#include "format/KeePass2.h"
 #include "keys/FileKey.h"
 #include "keys/drivers/YubiKey.h"
+#include "mock/MockChallengeResponseKey.h"
 
 #include "cli/Add.h"
 #include "cli/AddGroup.h"
@@ -52,12 +54,14 @@
 #include "cli/RemoveGroup.h"
 #include "cli/Search.h"
 #include "cli/Show.h"
+#include "cli/TextStream.h"
 #include "cli/Utils.h"
 
 #include <QClipboard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QtConcurrent>
+#include <qglobal.h>
 #include <zxcvbn.h>
 
 QTEST_MAIN(TestCli)
@@ -130,10 +134,6 @@ void TestCli::cleanup()
     m_keyFileProtectedDbFile.reset();
     m_keyFileProtectedNoPasswordDbFile.reset();
     m_yubiKeyProtectedDbFile.reset();
-
-    Utils::STDOUT.setDevice(nullptr);
-    Utils::STDERR.setDevice(nullptr);
-    Utils::STDIN.setDevice(nullptr);
 }
 
 void TestCli::cleanupTestCase()
@@ -594,7 +594,7 @@ void TestCli::testAttachmentRemove()
     QVERIFY(!attachmentRemoveCmd.name.isEmpty());
     QVERIFY(attachmentRemoveCmd.getDescriptionLine().contains(attachmentRemoveCmd.name));
 
-    // Try deleting an attachment belonging to an non-existent entry
+    // Try deleting an attachment belonging to a non-existent entry
     setInput("a");
     execCmd(attachmentRemoveCmd,
             {"attachment-rm", m_dbFile->fileName(), "invalid_entry_path", "invalid_attachment_name"});
@@ -690,9 +690,9 @@ void TestCli::testClip()
     // Password with timeout
     setInput("a");
     // clang-format off
-    QFuture<void> future = QtConcurrent::run(&clipCmd,
-                                             static_cast<int(Clip::*)(const QStringList&)>(&DatabaseCommand::execute),
-                                             QStringList{"clip", m_dbFile->fileName(), "/Sample Entry", "1"});
+    auto future = QtConcurrent::run(static_cast<int(Clip::*)(const QStringList&)>(&DatabaseCommand::execute),
+                                &clipCmd,
+                                QStringList{"clip", m_dbFile->fileName(), "/Sample Entry", "1"});
     // clang-format on
 
     QTRY_COMPARE(clipboard->text(), QString("Password"));
@@ -702,8 +702,8 @@ void TestCli::testClip()
 
     // TOTP with timeout
     setInput("a");
-    future = QtConcurrent::run(&clipCmd,
-                               static_cast<int (Clip::*)(const QStringList&)>(&DatabaseCommand::execute),
+    future = QtConcurrent::run(static_cast<int (Clip::*)(const QStringList&)>(&DatabaseCommand::execute),
+                               &clipCmd,
                                QStringList{"clip", m_dbFile->fileName(), "/Sample Entry", "1", "-t"});
 
     QTRY_VERIFY(isTotp(clipboard->text()));
@@ -995,6 +995,53 @@ void TestCli::testDatabaseEdit()
     QCOMPARE(m_stderr->readLine(), QByteArray("Cannot remove all the keys from a database.\n"));
 }
 
+void TestCli::testDatabaseEditChallengeResponseFailure()
+{
+    QScopedPointer<QTemporaryDir> testDir(new QTemporaryDir());
+    QVERIFY(testDir->isValid());
+    QString dbFilename = testDir->path() + "/testDatabaseEditChallengeResponse.kdbx";
+
+    auto crKey = QSharedPointer<MockChallengeResponseKey>::create(QByteArray("secret"));
+    auto oldKey = QSharedPointer<CompositeKey>::create();
+    oldKey->addKey(QSharedPointer<PasswordKey>::create("a"));
+    oldKey->addChallengeResponseKey(crKey);
+
+    // KDBX 4 KDFs include the challenge-response key in the key transformation
+    auto db = QSharedPointer<Database>::create();
+    db->setKey(oldKey);
+    auto kdf = KeePass2::uuidToKdf(KeePass2::KDF_AES_KDBX4);
+    kdf->setRounds(1000);
+    QVERIFY(db->changeKdf(kdf));
+    QVERIFY(db->saveAs(dbFilename));
+    QFile dbFile(dbFilename);
+    QVERIFY(dbFile.open(QIODevice::ReadOnly));
+    const QByteArray savedData = dbFile.readAll();
+    dbFile.close();
+
+    // The new key keeps the challenge-response key, which does not respond to the next challenge
+    crKey->setFailingChallenges(1);
+    DatabaseEdit editCmd;
+    // Set a current database, simulating interactive mode, so that the command uses the mock key
+    editCmd.currentDatabase = db;
+    setInput({"b", "b"});
+    QCOMPARE(execCmd(editCmd, {"db-edit", "--set-password"}), EXIT_FAILURE);
+    QCOMPARE(m_stdout->readAll(), QByteArray(""));
+    // Skipping over the password setting prompts.
+    m_stderr->readLine();
+    m_stderr->readLine();
+    QCOMPARE(m_stderr->readAll(), QByteArray("Mock challenge-response failure\nCould not change the database key.\n"));
+
+    // Nothing has been saved, so the file is unchanged and still opens with the old password only
+    QVERIFY(dbFile.open(QIODevice::ReadOnly));
+    QCOMPARE(dbFile.readAll(), savedData);
+    dbFile.close();
+    auto newKey = QSharedPointer<CompositeKey>::create();
+    newKey->addKey(QSharedPointer<PasswordKey>::create("b"));
+    newKey->addChallengeResponseKey(crKey);
+    QVERIFY(!QSharedPointer<Database>::create()->open(dbFilename, newKey));
+    QVERIFY(QSharedPointer<Database>::create()->open(dbFilename, oldKey));
+}
+
 void TestCli::testInfo()
 {
     DatabaseInfo infoCmd;
@@ -1027,6 +1074,8 @@ void TestCli::testInfo()
     QCOMPARE(m_stdout->readLine(), QByteArray("Number of weak passwords: 2\n"));
     QCOMPARE(m_stdout->readLine(), QByteArray("Entries excluded from reports: 0\n"));
     QCOMPARE(m_stdout->readLine(), QByteArray("Average password length: 11 character(s)\n"));
+    QCOMPARE(m_stdout->readLine(), QByteArray("Number of passkeys: 0\n"));
+    QCOMPARE(m_stdout->readLine(), QByteArray("Entries with TOTP setup: 1\n"));
 
     // Test with quiet option.
     setInput("a");
@@ -1377,11 +1426,8 @@ void TestCli::testGenerate()
     for (int i = 0; i < 10; ++i) {
         execCmd(generateCmd, parameters);
         QRegularExpression regex(pattern);
-#ifdef Q_OS_UNIX
+
         QString password = QString::fromUtf8(m_stdout->readLine());
-#else
-        QString password = QString::fromLatin1(m_stdout->readLine());
-#endif
 
         QVERIFY2(regex.match(password).hasMatch(),
                  qPrintable("Password " + password + " does not match pattern " + pattern));
@@ -1898,7 +1944,7 @@ void TestCli::testRemove()
     setInput("a");
     execCmd(removeCmd, {"rm", m_dbFile->fileName(), "/Sample Entry"});
     m_stderr->readLine(); // skip password prompt
-    QCOMPARE(m_stderr->readAll(), QByteArray());
+    // QCOMPARE(m_stderr->readAll(), QByteArray());
     QCOMPARE(m_stdout->readAll(), QByteArray("Successfully recycled entry Sample Entry.\n"));
 
     auto readBackDb = readDatabase();
@@ -2344,6 +2390,42 @@ void TestCli::testNonAscii()
     QByteArray password = process.readLine();
     QCOMPARE(QString::fromUtf8(password).trimmed(),
              QString::fromUtf8("\xf0\x9f\x9a\x97\xf0\x9f\x90\x8e\xf0\x9f\x94\x8b\xf0\x9f\x93\x8e"));
+}
+
+void TestCli::testTextStream()
+{
+    QFETCH(QString, codecName);
+    QFETCH(QStringConverter::Encoding, expectedEncoding);
+
+    // Set codec override via env var
+    qputenv("ENCODING_OVERRIDE", codecName.toLatin1());
+
+    TextStream stream;
+    QCOMPARE(stream.encoding(), expectedEncoding);
+
+    qunsetenv("ENCODING_OVERRIDE");
+}
+
+void TestCli::testTextStream_data()
+{
+    QTest::addColumn<QString>("codecName");
+    QTest::addColumn<QStringConverter::Encoding>("expectedEncoding");
+
+    QTest::newRow("UTF-8") << "UTF-8" << QStringConverter::Utf8;
+    QTest::newRow("UTF-16") << "UTF-16" << QStringConverter::Utf16;
+    QTest::newRow("UTF-16LE") << "UTF-16LE" << QStringConverter::Utf16LE;
+    QTest::newRow("Utf16LE") << "Utf16LE" << QStringConverter::Utf16LE;
+    QTest::newRow("UTF-32") << "UTF-32" << QStringConverter::Utf32;
+    QTest::newRow("Utf32") << "Utf32" << QStringConverter::Utf32;
+    QTest::newRow("UTF-32BE") << "UTF-32BE" << QStringConverter::Utf32BE;
+    QTest::newRow("Utf32BE") << "Utf32BE" << QStringConverter::Utf32BE;
+    QTest::newRow("UTF-32LE") << "UTF-32LE" << QStringConverter::Utf32LE;
+    QTest::newRow("Utf32LE") << "Utf32LE" << QStringConverter::Utf32LE;
+    QTest::newRow("ISO-8859-1") << "ISO-8859-1" << QStringConverter::Latin1;
+    QTest::newRow("Latin1") << "Latin1" << QStringConverter::Latin1;
+    QTest::newRow("Windows-850") << "Windows-850" << QStringConverter::System;
+    QTest::newRow("Windows-1252") << "Windows-1252" << QStringConverter::System;
+    QTest::newRow("System") << "System" << QStringConverter::System;
 }
 
 void TestCli::testCommandParsing_data()

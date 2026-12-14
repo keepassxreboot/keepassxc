@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020 KeePassXC Team <team@keepassxc.org>
+ * Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  * Copyright (C) 2019 Andrew Richards
  *
  * Derived from Phantomstyle and relicensed under the GPLv2 or v3.
@@ -33,11 +33,11 @@
 #include <QPainterPath>
 #include <QPoint>
 #include <QString>
+#include <QStringView>
 #include <QTableView>
 #include <QToolBar>
 #include <QToolButton>
 #include <QWizard>
-#include <QtCore>
 
 #ifdef Q_OS_MACOS
 #include <QMainWindow>
@@ -270,22 +270,16 @@ namespace Phantom
 #ifdef Q_OS_MACOS
             QColor tabBarBase(const QPalette& pal)
             {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 12, 10) && QT_VERSION < QT_VERSION_CHECK(5, 13, 0)                               \
-    || QT_VERSION >= QT_VERSION_CHECK(5, 15, 1)
                 if (QOperatingSystemVersion::current() >= QOperatingSystemVersion::MacOSBigSur) {
                     return hack_isLightPalette(pal) ? QRgb(0xD4D4D4) : QRgb(0x2A2A2A);
                 }
-#endif
                 return hack_isLightPalette(pal) ? QRgb(0xDD1D1D1) : QRgb(0x252525);
             }
             QColor tabBarBaseInactive(const QPalette& pal)
             {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 12, 10) && QT_VERSION < QT_VERSION_CHECK(5, 13, 0)                               \
-    || QT_VERSION >= QT_VERSION_CHECK(5, 15, 1)
                 if (QOperatingSystemVersion::current() >= QOperatingSystemVersion::MacOSBigSur) {
                     return hack_isLightPalette(pal) ? QRgb(0xF5F5F5) : QRgb(0x2D2D2D);
                 }
-#endif
                 return hack_isLightPalette(pal) ? QRgb(0xF4F4F4) : QRgb(0x282828);
             }
 #endif
@@ -514,22 +508,18 @@ namespace Phantom
             // generated changes. If that happens, change to use the definition of
             // `fastfragile_hash_qpalette` below, which is less likely to collide with an
             // arbitrarily numbered key but also does more work.
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-            x.u = x.u ^ (static_cast<quint64>(p.currentColorGroup()) << (64 - 3));
-            return x.u;
-#else
+
             // Use this definition here if the contents/layout of QPalette::cacheKey()
             // (as in, the C++ code in qpalette.cpp) are changed. We'll also put a Qt6
             // guard for it, so that it will default to a more safe definition on the
             // next guaranteed big breaking change for Qt. A warning will hopefully get
             // someone to double-check it at some point in the future.
-#warning "Verify contents and layout of QPalette::cacheKey() have not changed"
+            // #warning "Verify contents and layout of QPalette::cacheKey() have not changed"
             QtPrivate::QHashCombine c;
             uint h = qHash(p.currentColorGroup());
-            h = c(h, (uint)(x.u & 0xFFFFFFFFu));
-            h = c(h, (uint)((x.u >> 32) & 0xFFFFFFFFu));
+            h = c(h, static_cast<uint>(x.u & 0xFFFFFFFFu));
+            h = c(h, static_cast<uint>((x.u >> 32) & 0xFFFFFFFFu));
             return h;
-#endif
         }
 
         // This hash function is for when we want an actual accurate hash of a
@@ -734,7 +724,7 @@ namespace Phantom
 
         qreal dpiScaled(qreal value)
         {
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
             // On mac the DPI is always 72 so we should not scale it
             return value;
 #else
@@ -873,7 +863,7 @@ namespace Phantom
         {
             QRect ra = bar->rect;
             QRect rb = ra;
-            bool isHorizontal = bar->orientation != Qt::Vertical;
+            bool isHorizontal = bar->state & QStyle::State_Horizontal;
             bool isInverted = bar->invertedAppearance;
             bool isIndeterminate = bar->minimum == 0 && bar->maximum == 0;
             bool isForward = !isHorizontal || bar->direction != Qt::RightToLeft;
@@ -2571,7 +2561,7 @@ void BaseStyle::drawControl(ControlElement element,
         QRect r = bar->rect.adjusted(2, 2, -2, -2);
         if (r.isEmpty() || !r.isValid())
             break;
-        QSize textSize = option->fontMetrics.size(Qt::TextBypassShaping, bar->text);
+        QSize textSize = option->fontMetrics.size(0, bar->text);
         QRect textRect = QStyle::alignedRect(option->direction, Qt::AlignCenter, textSize, option->rect);
         textRect &= r;
         if (textRect.isEmpty())
@@ -2745,10 +2735,10 @@ void BaseStyle::drawControl(ControlElement element,
         }
 
         // Draw main text and mnemonic text
-        QStringRef s(&menuItem->text);
+        QStringView s(menuItem->text);
         if (!s.isEmpty()) {
-            QRect textRect =
-                Ph::menuItemTextRect(metrics, option->direction, itemRect, hasSubMenu, hasIcon, menuItem->tabWidth);
+            QRect textRect = Ph::menuItemTextRect(
+                metrics, option->direction, itemRect, hasSubMenu, hasIcon, menuItem->reservedShortcutWidth);
             int t = s.indexOf(QLatin1Char('\t'));
             int text_flags =
                 Qt::AlignLeft | Qt::AlignTop | Qt::TextShowMnemonic | Qt::TextDontClip | Qt::TextSingleLine;
@@ -2819,14 +2809,14 @@ void BaseStyle::drawControl(ControlElement element,
 
             // Draw mnemonic text
             if (t >= 0) {
-                QRect mnemonicR =
-                    Ph::menuItemMnemonicRect(metrics, option->direction, itemRect, hasSubMenu, menuItem->tabWidth);
-                const QStringRef textToDrawRef = s.mid(t + 1);
+                QRect mnemonicR = Ph::menuItemMnemonicRect(
+                    metrics, option->direction, itemRect, hasSubMenu, menuItem->reservedShortcutWidth);
+                const auto textToDrawRef = QStringView{s}.mid(t + 1);
                 const QString unsafeTextToDraw = QString::fromRawData(textToDrawRef.constData(), textToDrawRef.size());
                 painter->drawText(mnemonicR, text_flags, unsafeTextToDraw);
                 s = s.left(t);
             }
-            const QStringRef textToDrawRef = s.left(t);
+            const auto textToDrawRef = QStringView{s}.left(t);
             const QString unsafeTextToDraw = QString::fromRawData(textToDrawRef.constData(), textToDrawRef.size());
             painter->drawText(textRect, text_flags, unsafeTextToDraw);
 
@@ -4144,7 +4134,7 @@ QSize BaseStyle::sizeFromContents(ContentsType type,
         bool nullIcon = hdr->icon.isNull();
         int margin = proxy()->pixelMetric(QStyle::PM_HeaderMargin, hdr, widget);
         int iconSize = nullIcon ? 0 : option->fontMetrics.height();
-        QSize txt = hdr->fontMetrics.size(Qt::TextSingleLine | Qt::TextBypassShaping, hdr->text);
+        QSize txt = hdr->fontMetrics.size(Qt::TextSingleLine, hdr->text);
         QSize sz;
         sz.setHeight(margin + qMax(iconSize, txt.height()) + margin);
         sz.setWidth((nullIcon ? 0 : margin) + iconSize + (hdr->text.isNull() ? 0 : margin) + txt.width() + margin);
@@ -4589,7 +4579,7 @@ int BaseStyle::styleHint(StyleHint hint,
         return 1;
     case SH_Menu_SupportsSections:
         return 0;
-#ifndef Q_OS_MAC
+#ifndef Q_OS_MACOS
     case SH_MenuBar_AltKeyNavigation:
         return 1;
 #endif
@@ -4620,7 +4610,7 @@ int BaseStyle::styleHint(StyleHint hint,
     case SH_ItemView_ScrollMode:
         return QAbstractItemView::ScrollPerPixel;
     case SH_ScrollBar_ContextMenu:
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
         return 0;
 #else
         return 1;
@@ -4686,7 +4676,7 @@ int BaseStyle::styleHint(StyleHint hint,
         return 1;
     case SH_Menu_SubMenuResetWhenReenteringParent:
         return 0;
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
     case SH_Menu_FlashTriggeredItem:
         return 1;
     case SH_Menu_FadeOutOnHide:

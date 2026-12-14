@@ -45,13 +45,20 @@ private slots:
     void testSearchEntriesByReference();
     void testSearchEntriesWithPort();
     void testSearchEntriesWithAdditionalURLs();
+    void testHandleURL_data();
+    void testHandleURL();
     void testSearchEntriesWithWildcardURLs();
+    void testHandleURLWithWildcards_data();
+    void testHandleURLWithWildcards();
     void testInvalidEntries();
     void testSubdomainsAndPaths();
     void testBestMatchingCredentials();
     void testBestMatchingWithAdditionalURLs();
     void testRestrictBrowserKey();
     void testHideEntry();
+    void testBrowserHostMessaging();
+    void testBrowserHostFragmentedMessaging();
+    void testBrowserHostCoalescedMessaging();
 
 private:
     QList<Entry*> createEntries(QStringList& urls, Group* root, bool additionalUrl = false) const;

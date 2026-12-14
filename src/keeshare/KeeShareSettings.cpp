@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2018 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -25,7 +25,6 @@
 #include "gui/DatabaseIcons.h"
 
 #include <QDataStream>
-#include <QTextCodec>
 #include <QXmlStreamWriter>
 
 #include <botan/data_src.h>
@@ -41,7 +40,6 @@ namespace KeeShareSettings
             QString buffer;
             QXmlStreamWriter writer(&buffer);
 
-            writer.setCodec(QTextCodec::codecForName("UTF-8"));
             writer.writeStartDocument();
             writer.writeStartElement("KeeShare");
             specific(writer);
@@ -53,7 +51,7 @@ namespace KeeShareSettings
         void xmlDeserialize(const QString& raw, std::function<void(QXmlStreamReader& reader)> specific)
         {
             QXmlStreamReader reader(raw);
-            if (!reader.readNextStartElement() || reader.qualifiedName() != "KeeShare") {
+            if (!reader.readNextStartElement() || reader.qualifiedName().toString() != "KeeShare") {
                 return;
             }
             specific(reader);
@@ -106,9 +104,9 @@ namespace KeeShareSettings
     {
         Certificate certificate;
         while (!reader.error() && reader.readNextStartElement()) {
-            if (reader.name() == "Signer") {
+            if (reader.name().toString() == "Signer") {
                 certificate.signer = reader.readElementText();
-            } else if (reader.name() == "Key") {
+            } else if (reader.name().toString() == "Key") {
                 auto rawKey = QByteArray::fromBase64(reader.readElementText().toLatin1());
                 if (!rawKey.isEmpty()) {
                     try {
@@ -200,12 +198,12 @@ namespace KeeShareSettings
         Active active;
         xmlDeserialize(raw, [&](QXmlStreamReader& reader) {
             while (!reader.error() && reader.readNextStartElement()) {
-                if (reader.name() == "Active") {
+                if (reader.name().toString() == "Active") {
                     while (reader.readNextStartElement()) {
-                        if (reader.name() == "Import") {
+                        if (reader.name().toString() == "Import") {
                             active.in = true;
                             reader.skipCurrentElement();
-                        } else if (reader.name() == "Export") {
+                        } else if (reader.name().toString() == "Export") {
                             active.out = true;
                             reader.skipCurrentElement();
                         } else {
@@ -248,9 +246,9 @@ namespace KeeShareSettings
         Own own;
         xmlDeserialize(raw, [&](QXmlStreamReader& reader) {
             while (!reader.error() && reader.readNextStartElement()) {
-                if (reader.name() == "PrivateKey") {
+                if (reader.name().toString() == "PrivateKey") {
                     own.key = Key::deserialize(reader);
-                } else if (reader.name() == "PublicKey") {
+                } else if (reader.name().toString() == "PublicKey") {
                     own.certificate = Certificate::deserialize(reader);
                 } else {
                     qDebug("Unknown KeeShareSettings element %s", qPrintable(reader.name().toString()));
@@ -273,17 +271,17 @@ namespace KeeShareSettings
 
     bool Reference::isValid() const
     {
-        return type != Inactive && !path.isEmpty();
+        return type != Inactive && !path.isEmpty() && !uuid.isNull();
     }
 
     bool Reference::isExporting() const
     {
-        return (type & ExportTo) != 0 && !path.isEmpty();
+        return (type & ExportTo) != 0 && isValid();
     }
 
     bool Reference::isImporting() const
     {
-        return (type & ImportFrom) != 0 && !path.isEmpty();
+        return (type & ImportFrom) != 0 && isValid();
     }
 
     bool Reference::operator<(const Reference& other) const
@@ -332,29 +330,31 @@ namespace KeeShareSettings
         }
 
         Reference reference;
-        // If KeepGroups is not present, default to false for backward compatibility
+        // If KeepGroups is not present, default to false for backward compatibility.
         reference.keepGroups = false;
+        // Null an existing UUID to invalidate malformed references missing a <Group> element.
+        reference.uuid = QUuid();
         xmlDeserialize(raw, [&](QXmlStreamReader& reader) {
             while (!reader.error() && reader.readNextStartElement()) {
-                if (reader.name() == "Type") {
+                if (reader.name().toString() == "Type") {
                     while (reader.readNextStartElement()) {
-                        if (reader.name() == "Import") {
+                        if (reader.name().toString() == "Import") {
                             reference.type |= ImportFrom;
                             reader.skipCurrentElement();
-                        } else if (reader.name() == "Export") {
+                        } else if (reader.name().toString() == "Export") {
                             reference.type |= ExportTo;
                             reader.skipCurrentElement();
                         } else {
                             break;
                         }
                     }
-                } else if (reader.name() == "Group") {
+                } else if (reader.name().toString() == "Group") {
                     reference.uuid = QUuid::fromRfc4122(QByteArray::fromBase64(reader.readElementText().toLatin1()));
-                } else if (reader.name() == "Path") {
+                } else if (reader.name().toString() == "Path") {
                     reference.path = QString::fromUtf8(QByteArray::fromBase64(reader.readElementText().toLatin1()));
-                } else if (reader.name() == "Password") {
+                } else if (reader.name().toString() == "Password") {
                     reference.password = QString::fromUtf8(QByteArray::fromBase64(reader.readElementText().toLatin1()));
-                } else if (reader.name() == "KeepGroups") {
+                } else if (reader.name().toString() == "KeepGroups") {
                     reference.keepGroups = reader.readElementText().compare("True") == 0;
                 } else {
                     qDebug("Unknown Reference element %s", qPrintable(reader.name().toString()));

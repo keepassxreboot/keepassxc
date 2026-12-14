@@ -55,6 +55,7 @@ private slots:
     void testCommandParsing();
     void testCreate();
     void testDatabaseEdit();
+    void testDatabaseEditChallengeResponseFailure();
     void testDiceware();
     void testEdit();
     void testEstimate_data();
@@ -81,6 +82,8 @@ private slots:
     void testInvalidDbFiles();
     void testYubiKeyOption();
     void testNonAscii();
+    void testTextStream();
+    void testTextStream_data();
 
 private:
     QScopedPointer<QFile> m_devNull;

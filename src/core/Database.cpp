@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2018 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *  Copyright (C) 2010 Felix Geyer <debfx@fobos.de>
  *
  *  This program is free software: you can redistribute it and/or modify
@@ -63,9 +63,13 @@ Database::Database()
     connect(this, &Database::databaseOpened, this, [this]() {
         updateCommonUsernames();
         updateTagList();
+        updateCustomAttributeKeys();
     });
     connect(this, &Database::modified, this, [this] { updateTagList(); });
-    connect(this, &Database::databaseSaved, this, [this] { updateCommonUsernames(); });
+    connect(this, &Database::databaseSaved, this, [this] {
+        updateCommonUsernames();
+        updateCustomAttributeKeys();
+    });
     connect(m_fileWatcher, &FileWatcher::fileChanged, this, [this] { emit databaseFileChanged(false); });
 
     // static uuid map
@@ -338,7 +342,7 @@ bool Database::saveAs(const QString& filePath, SaveAction action, const QString&
 
 #ifdef Q_OS_WIN
         if (isHidden) {
-            SetFileAttributes(realFilePath.toStdString().c_str(), FILE_ATTRIBUTE_HIDDEN);
+            SetFileAttributes(realFilePath.toStdWString().c_str(), FILE_ATTRIBUTE_HIDDEN);
         }
 #endif
         m_ignoreFileChangesUntilSaved = false;
@@ -522,7 +526,9 @@ bool Database::import(const QString& xmlExportPath, QString* error)
 {
     KdbxXmlReader reader(KeePass2::FILE_VERSION_4);
     QFile file(xmlExportPath);
-    file.open(QIODevice::ReadOnly);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
 
     reader.readDatabase(&file, this);
 
@@ -573,6 +579,7 @@ void Database::releaseData()
     m_deletedObjects.clear();
     m_commonUsernames.clear();
     m_tagList.clear();
+    m_customAttributeKeys.clear();
 
     m_fileBlockHash.clear();
     m_ignoreFileChangesUntilSaved = false;
@@ -789,6 +796,11 @@ const QStringList& Database::commonUsernames() const
     return m_commonUsernames;
 }
 
+const QStringList& Database::customAttributeKeys() const
+{
+    return m_customAttributeKeys;
+}
+
 const QStringList& Database::tagList() const
 {
     return m_tagList;
@@ -798,6 +810,32 @@ void Database::updateCommonUsernames(int topN)
 {
     m_commonUsernames.clear();
     m_commonUsernames.append(rootGroup()->usernamesRecursive(topN));
+}
+
+void Database::updateCustomAttributeKeys()
+{
+    m_customAttributeKeys.clear();
+    if (!m_rootGroup) {
+        return;
+    }
+
+    // Search groups recursively looking for custom attribute keys
+    // Use a set to prevent adding duplicates
+    QSet<QString> customKeysSet;
+    for (auto entry : m_rootGroup->entriesRecursive()) {
+        if (!entry->isRecycled()) {
+            for (auto key : entry->attributes()->customKeys()) {
+                customKeysSet.insert(key);
+            }
+        }
+    }
+
+    m_customAttributeKeys = customKeysSet.values();
+
+    QCollator collator;
+    collator.setNumericMode(true);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(m_customAttributeKeys.begin(), m_customAttributeKeys.end(), collator);
 }
 
 void Database::updateTagList()
@@ -1088,7 +1126,8 @@ QSharedPointer<Kdf> Database::kdf() const
 void Database::setKdf(QSharedPointer<Kdf> kdf)
 {
     m_data.kdf = std::move(kdf);
-    setFormatVersion(KeePass2Writer::kdbxVersionRequired(this, true, m_data.kdf.isNull()));
+    // Preserve the KDBX version from the file header when loading (see #13974).
+    setFormatVersion(KeePass2Writer::kdbxVersionRequired(this, false, m_data.kdf.isNull()));
 }
 
 bool Database::changeKdf(const QSharedPointer<Kdf>& kdf)
@@ -1103,6 +1142,8 @@ bool Database::changeKdf(const QSharedPointer<Kdf>& kdf)
     }
 
     setKdf(kdf);
+    // Recalculate format version for intentional KDF change (e.g. KDBX 3 downgrade).
+    setFormatVersion(KeePass2Writer::kdbxVersionRequired(this, true));
     m_data.transformedDatabaseKey->setRawKey(transformedDatabaseKey);
     markAsModified();
 

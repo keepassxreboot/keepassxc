@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2019 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -16,6 +16,7 @@
  */
 
 #include "ShareExport.h"
+#include "core/EntryPlaceholders.h"
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "crypto/Random.h"
@@ -25,9 +26,9 @@
 #include "keeshare/KeeShare.h"
 #include "keys/PasswordKey.h"
 
+#include <../minizip/zip.h>
 #include <QBuffer>
 #include <botan/pubkey.h>
-#include <minizip/zip.h>
 
 // Compatibility with minizip-ng
 #ifdef MZ_VERSION_BUILD
@@ -42,8 +43,8 @@ namespace
     {
         for (const auto& attribute : EntryAttributes::DefaultAttributes) {
             const auto standardValue = targetEntry->attributes()->value(attribute);
-            const auto type = targetEntry->placeholderType(standardValue);
-            if (type != Entry::PlaceholderType::Reference) {
+            const auto type = EntryPlaceholders::placeholderType(standardValue);
+            if (type != EntryPlaceholders::PlaceholderType::Reference) {
                 // No reference to resolve
                 continue;
             }
@@ -116,7 +117,12 @@ namespace
 
         auto key = QSharedPointer<CompositeKey>::create();
         key->addKey(QSharedPointer<PasswordKey>::create(reference.password));
-        targetDb->setKey(key);
+        if (!targetDb->setKey(key)) {
+            // Don't export the entries at all if they can't be protected with the password of the share
+            delete targetRoot;
+            delete targetDb;
+            return nullptr;
+        }
 
         auto obsoleteRoot = targetDb->setRootGroup(targetRoot);
         delete obsoleteRoot;
@@ -188,6 +194,9 @@ ShareObserver::Result ShareExport::intoContainer(const QString& resolvedPath,
                                                  const Group* group)
 {
     QScopedPointer<Database> targetDb(extractIntoDatabase(reference, group));
+    if (!targetDb) {
+        return {reference.path, ShareObserver::Result::Error, ShareExport::tr("Unable to calculate database key")};
+    }
     if (resolvedPath.endsWith(".kdbx.share")) {
         // Write database to memory and sign it
         QByteArray dbData, signatureData;
