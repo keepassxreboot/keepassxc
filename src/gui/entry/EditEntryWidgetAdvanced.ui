@@ -146,7 +146,7 @@
         <item>
          <widget class="QPushButton" name="copyTextButton">
           <property name="accessibleName">
-           <string>Copy text into clipboard</string>
+           <string>Copy text to clipboard</string>
           </property>
           <property name="text">
            <string>Copy</string>

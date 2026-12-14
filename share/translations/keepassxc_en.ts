@@ -3219,7 +3219,7 @@ Would you like to correct it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Copy text into clipboard</source>
+        <source>Copy text to clipboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
