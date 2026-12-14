@@ -100,6 +100,28 @@ void ScreenLockListenerDBus::login1SessionObjectReceived(QDBusMessage response)
                       "Lock", // signal name
                       this, // receiver
                       SLOT(unityLocked()));
+
+    // Some screen lockers set LockedHint without sending the Lock signal
+    systemBus.connect("org.freedesktop.login1", // service
+                      path.path(), // path
+                      "org.freedesktop.DBus.Properties", // interface
+                      "PropertiesChanged", // signal name
+                      {"org.freedesktop.login1.Session"}, // argument match
+                      {}, // any signature; "" would match only signals with no arguments
+                      this, // receiver
+                      SLOT(login1SessionPropertiesChanged(QString, QVariantMap, QStringList)));
+}
+
+void ScreenLockListenerDBus::login1SessionPropertiesChanged(const QString& interface,
+                                                            const QVariantMap& changedProperties,
+                                                            const QStringList& invalidatedProperties)
+{
+    Q_UNUSED(interface);
+    Q_UNUSED(invalidatedProperties);
+
+    if (changedProperties.value("LockedHint").toBool()) {
+        emit screenLocked();
+    }
 }
 
 void ScreenLockListenerDBus::gnomeSessionStatusChanged(uint status)
