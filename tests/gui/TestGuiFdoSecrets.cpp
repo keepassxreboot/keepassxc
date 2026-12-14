@@ -359,6 +359,31 @@ void TestGuiFdoSecrets::testServiceSearch()
     }
 }
 
+void TestGuiFdoSecrets::testCollectionSearchWithoutExposedGroup()
+{
+    auto service = enableService();
+    VERIFY(service);
+    auto coll = getDefaultCollection(service);
+    VERIFY(coll);
+    auto existing = m_plugin->dbus()->pathToObject<Collection>(QDBusObjectPath(coll->path()));
+    VERIFY(existing);
+
+    QScopedPointer<Collection> unpopulated(Collection::Create(existing->service(), m_dbWidget));
+    VERIFY(!m_dbWidget->isLocked());
+    VERIFY(!unpopulated->exposedRootGroup());
+
+    const QList<StringStringMap> searches = {
+        {{"Title", "Sample Entry"}},
+        {{ItemAttributes::UuidKey, "00"}},
+        {{ItemAttributes::PathKey, "/Sample Entry"}},
+    };
+    for (const auto& attributes : searches) {
+        QList<Item*> items{nullptr};
+        VERIFY(!unpopulated->searchItems(m_client, attributes, items).err());
+        VERIFY(items.isEmpty());
+    }
+}
+
 void TestGuiFdoSecrets::testServiceSearchBlockingUnlock()
 {
     auto service = enableService();

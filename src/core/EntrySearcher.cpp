@@ -31,13 +31,12 @@ EntrySearcher::EntrySearcher(bool caseSensitive, bool skipProtected)
 /**
  * Search group, and its children, directly by provided search terms
  * @param searchTerms  search terms
- * @param baseGroup group to start search from, cannot be null
+ * @param baseGroup group to start search from, or null for no results
  * @param forceSearch ignore group search settings
  * @return list of entries that match the search terms
  */
 QList<Entry*> EntrySearcher::search(const QList<SearchTerm>& searchTerms, const Group* baseGroup, bool forceSearch)
 {
-    Q_ASSERT(baseGroup);
     m_searchTerms = searchTerms;
     return repeat(baseGroup, forceSearch);
 }
@@ -47,13 +46,12 @@ QList<Entry*> EntrySearcher::search(const QList<SearchTerm>& searchTerms, const 
  * string for search terms.
  *
  * @param searchString search terms
- * @param baseGroup group to start search from, cannot be null
+ * @param baseGroup group to start search from, or null for no results
  * @param forceSearch ignore group search settings
  * @return list of entries that match the search terms
  */
 QList<Entry*> EntrySearcher::search(const QString& searchString, const Group* baseGroup, bool forceSearch)
 {
-    Q_ASSERT(baseGroup);
     parseSearchTerms(searchString);
     return repeat(baseGroup, forceSearch);
 }
@@ -61,13 +59,15 @@ QList<Entry*> EntrySearcher::search(const QString& searchString, const Group* ba
 /**
  * Repeat the last search starting from the given group
  *
- * @param baseGroup group to start search from, cannot be null
+ * @param baseGroup group to start search from, or null for no results
  * @param forceSearch ignore group search settings
  * @return list of entries that match the search terms
  */
 QList<Entry*> EntrySearcher::repeat(const Group* baseGroup, bool forceSearch)
 {
-    Q_ASSERT(baseGroup);
+    if (!baseGroup) {
+        return {};
+    }
 
     QList<Entry*> results;
     for (const auto group : baseGroup->groupsRecursive(true)) {

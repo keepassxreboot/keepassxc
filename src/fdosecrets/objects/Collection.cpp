@@ -219,10 +219,8 @@ namespace FdoSecrets
             return ret;
         }
 
-        if (backendLocked()) {
-            // searchItems should work, whether `this` is locked or not.
-            // however, we can't search items the same way as in gnome-keying,
-            // because there's no database at all when locked.
+        if (!m_exposedGroup || backendLocked()) {
+            // The database may be locked or its exposed group not yet available during unlock.
             return {};
         }
 
