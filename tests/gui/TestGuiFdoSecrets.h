@@ -68,6 +68,7 @@ private slots:
     void testServiceEnableNoExposedDatabase();
     void testServiceSearch();
     void testCollectionSearchWithoutExposedGroup();
+    void testCollectionCreateItemWithoutExposedGroup();
     void testServiceSearchBlockingUnlock();
     void testServiceSearchBlockingUnlockMultiple();
     void testServiceSearchForce();

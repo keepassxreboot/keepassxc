@@ -638,6 +638,10 @@ namespace FdoSecrets
 
     Group* Collection::findCreateGroupByPath(const QString& groupPath)
     {
+        if (!m_exposedGroup) {
+            return nullptr;
+        }
+
         auto group = m_exposedGroup->findGroupByPath(groupPath);
         if (group) {
             return group;
@@ -651,6 +655,9 @@ namespace FdoSecrets
 
         // create parent group
         auto parentGroup = findCreateGroupByPath(groups.join('/'));
+        if (!parentGroup) {
+            return nullptr;
+        }
 
         // create this group
         group = new Group();
@@ -675,6 +682,9 @@ namespace FdoSecrets
 
         auto itemName = components.takeLast();
         Group* group = findCreateGroupByPath(components.join('/'));
+        if (!group) {
+            return nullptr;
+        }
 
         // create new Entry in backend
         auto* entry = new Entry();

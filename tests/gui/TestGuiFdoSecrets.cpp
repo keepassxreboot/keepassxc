@@ -384,6 +384,36 @@ void TestGuiFdoSecrets::testCollectionSearchWithoutExposedGroup()
     }
 }
 
+void TestGuiFdoSecrets::testCollectionCreateItemWithoutExposedGroup()
+{
+    auto parent = new Group();
+    parent->setName("parent");
+    parent->setParent(m_db->rootGroup());
+    auto child = new Group();
+    child->setName("child");
+    child->setParent(parent);
+
+    auto service = enableService();
+    VERIFY(service);
+    auto coll = getDefaultCollection(service);
+    VERIFY(coll);
+    auto existing = m_plugin->dbus()->pathToObject<Collection>(QDBusObjectPath(coll->path()));
+    VERIFY(existing);
+
+    QScopedPointer<Collection> unpopulated(Collection::Create(existing->service(), m_dbWidget));
+    VERIFY(!m_dbWidget->isLocked());
+    VERIFY(!unpopulated->exposedRootGroup());
+
+    const auto groups = m_db->rootGroup()->groupsRecursive(true);
+    const auto entries = m_db->rootGroup()->entriesRecursive();
+    VERIFY(!unpopulated->doNewItem(m_client, QStringLiteral("/item")));
+    VERIFY(!unpopulated->doNewItem(m_client, QStringLiteral("/parent/child/item")));
+    COMPARE(m_db->rootGroup()->groupsRecursive(true), groups);
+    COMPARE(m_db->rootGroup()->entriesRecursive(), entries);
+    VERIFY(existing->doNewItem(m_client, QStringLiteral("/parent/child/item")));
+    VERIFY(m_db->rootGroup()->findEntryByPath("/parent/child/item"));
+}
+
 void TestGuiFdoSecrets::testServiceSearchBlockingUnlock()
 {
     auto service = enableService();
