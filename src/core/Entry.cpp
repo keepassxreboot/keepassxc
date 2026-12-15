@@ -591,8 +591,10 @@ bool Entry::hasPasskey() const
 
 void Entry::removePasskey()
 {
+    beginUpdate();
     m_attributes->removePasskeyAttributes();
     removeTag(tr("Passkey"));
+    endUpdate();
 }
 
 QString Entry::totp(bool* isValid) const
