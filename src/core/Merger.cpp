@@ -160,6 +160,11 @@ void Merger::resetForcedMergeMode()
     m_mode = Group::Default;
 }
 
+void Merger::setUseSerializedDeletionTimes(bool enabled)
+{
+    m_useSerializedDeletionTimes = enabled;
+}
+
 void Merger::setSkipDatabaseCustomData(bool state)
 {
     m_skipCustomData = state;
@@ -453,10 +458,6 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
     if (comparison < 0) {
         Group* currentGroup = targetEntry->group();
         Entry* clonedEntry = sourceEntry->clone(Entry::CloneIncludeHistory);
-        qDebug("Merge %s/%s with alien on top under %s",
-               qPrintable(targetEntry->title()),
-               qPrintable(sourceEntry->title()),
-               qPrintable(currentGroup->name()));
         changes << Change(Change::Type::Modified,
                           *targetEntry,
                           tr("%1 (Add local modifications to new entry)").arg(differences.join(", ")));
@@ -464,10 +465,6 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
         eraseEntry(targetEntry);
         moveEntry(clonedEntry, currentGroup);
     } else {
-        qDebug("Merge %s/%s with local on top/under %s",
-               qPrintable(targetEntry->title()),
-               qPrintable(sourceEntry->title()),
-               qPrintable(targetEntry->group()->name()));
         const bool changed = mergeHistory(sourceEntry, targetEntry, mergeMethod, maxItems);
         if (changed) {
             changes << Change(Change::Type::Modified,
@@ -510,11 +507,7 @@ bool Merger::mergeHistory(const Entry* sourceEntry,
         const QDateTime modificationTime = Clock::serialized(historyItem->timeInfo().lastModificationTime());
         if (merged.contains(modificationTime)
             && !merged[modificationTime]->equals(historyItem, CompareItemIgnoreMilliseconds)) {
-            qWarning("Inconsistent history entry of %s[%s] at %s contains conflicting changes - conflict resolution "
-                     "may lose data!",
-                     qPrintable(sourceEntry->title()),
-                     qPrintable(sourceEntry->uuidToHex()),
-                     qPrintable(modificationTime.toString("yyyy-MM-dd HH-mm-ss-zzz")));
+            qWarning("Inconsistent entry history. Conflict resolution may lose data.");
         }
         merged[modificationTime] = historyItem->clone(Entry::CloneNoFlags);
     }
@@ -523,10 +516,7 @@ bool Merger::mergeHistory(const Entry* sourceEntry,
         const QDateTime modificationTime = Clock::serialized(historyItem->timeInfo().lastModificationTime());
         if (merged.contains(modificationTime)
             && !merged[modificationTime]->equals(historyItem, CompareItemIgnoreMilliseconds)) {
-            qWarning("History entry of %s[%s] at %s contains conflicting changes - conflict resolution may lose data!",
-                     qPrintable(sourceEntry->title()),
-                     qPrintable(sourceEntry->uuidToHex()),
-                     qPrintable(modificationTime.toString("yyyy-MM-dd HH-mm-ss-zzz")));
+            qWarning("Conflicting history entries. Conflict resolution may lose data.");
         }
         if (preferRemote && merged.contains(modificationTime)) {
             // forcefully apply the remote history item
@@ -542,9 +532,7 @@ bool Merger::mergeHistory(const Entry* sourceEntry,
     if (targetModificationTime == sourceModificationTime
         && !targetEntry->equals(sourceEntry,
                                 CompareItemIgnoreMilliseconds | CompareItemIgnoreHistory | CompareItemIgnoreLocation)) {
-        qWarning("Entry of %s[%s] contains conflicting changes - conflict resolution may lose data!",
-                 qPrintable(sourceEntry->title()),
-                 qPrintable(sourceEntry->uuidToHex()));
+        qWarning("Conflicting entry versions. Conflict resolution may lose data.");
     }
 
     if (targetModificationTime < sourceModificationTime) {
@@ -613,6 +601,9 @@ Merger::ChangeList Merger::mergeDeletions(const MergeContext& context)
         return changes;
     }
 
+    // When reapplying a saved merge to its open database, use the same time
+    // resolution as the two KDBX files that determined the result.
+    const auto precision = m_useSerializedDeletionTimes ? CompareItemIgnoreMilliseconds : CompareItemDefault;
     const auto targetDeletions = context.m_targetDb->deletedObjects();
     const auto sourceDeletions = context.m_sourceDb->deletedObjects();
 
@@ -645,7 +636,7 @@ Merger::ChangeList Merger::mergeDeletions(const MergeContext& context)
     while (!entries.isEmpty()) {
         auto* entry = entries.takeFirst();
         const auto& object = mergedDeletions[entry->uuid()];
-        if (entry->timeInfo().lastModificationTime() > object.deletionTime) {
+        if (compare(entry->timeInfo().lastModificationTime(), object.deletionTime, precision) > 0) {
             // keep deleted entry since it was changed after deletion date
             continue;
         }
@@ -668,7 +659,7 @@ Merger::ChangeList Merger::mergeDeletions(const MergeContext& context)
             continue;
         }
         const auto& object = mergedDeletions[group->uuid()];
-        if (group->timeInfo().lastModificationTime() > object.deletionTime) {
+        if (compare(group->timeInfo().lastModificationTime(), object.deletionTime, precision) > 0) {
             // keep deleted group since it was changed after deletion date
             continue;
         }
@@ -745,7 +736,7 @@ Merger::ChangeList Merger::mergeMetadata(const MergeContext& context)
         // Transfer new/existing keys
         for (const auto& key : sourceCustomDataKeys) {
             // Don't merge auto-generated keys
-            if (sourceMetadata->customData()->isAutoGenerated(key)) {
+            if (key == CustomData::RemoteProgramSettings || sourceMetadata->customData()->isAutoGenerated(key)) {
                 continue;
             }
 

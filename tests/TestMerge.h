@@ -52,6 +52,7 @@ private slots:
     void testMergeDuplicateCustomIcons();
     void testMetadata();
     void testCustomData();
+    void testRemoteSettingsStayLocal();
     void testDeletedEntry();
     void testDeletedGroup();
     void testDeletedRevertedEntry();

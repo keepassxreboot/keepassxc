@@ -1113,6 +1113,31 @@ void TestMerge::testMetadata()
     //           will be used - exception is the target has no recycle bin activated
 }
 
+void TestMerge::testRemoteSettingsStayLocal()
+{
+    Database source;
+    Database target;
+    auto* incoming = source.metadata()->customData();
+    auto* existing = target.metadata()->customData();
+    const auto key = CustomData::RemoteProgramSettings;
+    existing->set(key, "local");
+    m_clock->advanceSecond(1);
+    incoming->set(key, "remote");
+    incoming->set("other", "value");
+    Merger(&source, &target).merge();
+    QCOMPARE(existing->value(key), QString("local"));
+    QCOMPARE(existing->value("other"), QString("value"));
+    m_clock->advanceSecond(1);
+    incoming->remove(key);
+    Merger(&source, &target).merge();
+    QCOMPARE(existing->value(key), QString("local"));
+    m_clock->advanceSecond(1);
+    existing->set("other", "changed");
+    Merger(&target, &source).merge();
+    QVERIFY(!incoming->contains(key));
+    QCOMPARE(incoming->value("other"), QString("changed"));
+}
+
 void TestMerge::testCustomData()
 {
     QScopedPointer<Database> dbDestination(new Database());

@@ -32,6 +32,7 @@ public:
     void setForcedMergeMode(Group::MergeMode mode);
     void resetForcedMergeMode();
     void setSkipDatabaseCustomData(bool state);
+    void setUseSerializedDeletionTimes(bool enabled);
 
     class Change
     {
@@ -108,6 +109,7 @@ private:
     MergeContext m_context;
     Group::MergeMode m_mode;
     bool m_skipCustomData = false;
+    bool m_useSerializedDeletionTimes = false;
     bool m_dryRun = false;
 };
 
