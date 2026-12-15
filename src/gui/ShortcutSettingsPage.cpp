@@ -35,6 +35,26 @@
 #include <QTableView>
 #include <QVBoxLayout>
 
+namespace
+{
+    bool isReservedDatabaseTabShortcut(const QKeySequence& sequence)
+    {
+#ifdef Q_OS_LINUX
+        constexpr auto modifier = Qt::ALT;
+#else
+        constexpr auto modifier = Qt::CTRL;
+#endif
+
+        for (auto key = Qt::Key_1; key <= Qt::Key_9; key = static_cast<Qt::Key>(key + 1)) {
+            if (sequence == QKeySequence(modifier | key)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+} // namespace
+
 class KeySequenceDialog final : public QDialog
 {
 public:
@@ -191,6 +211,13 @@ private:
             change = ActionCollection::instance()->defaultShortcut(action);
         } else {
             // Rejected
+            return;
+        }
+
+        if (isReservedDatabaseTabShortcut(change)) {
+            MessageBox::warning(this,
+                                QObject::tr("Reserved Shortcut"),
+                                QObject::tr("This shortcut is reserved for selecting database tabs."));
             return;
         }
 

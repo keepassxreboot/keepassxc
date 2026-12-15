@@ -22,6 +22,8 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
@@ -31,8 +33,10 @@
 #include <QRadioButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QTableView>
 #include <QTableWidget>
 #include <QTest>
+#include <QTimer>
 #include <QToolBar>
 
 #include "config-keepassx-tests.h"
@@ -2213,6 +2217,43 @@ void TestGui::testShortcutConfig()
     QTest::keyClick(m_mainWindow.data(), Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier);
     QVERIFY(!v);
     disconnect(a, nullptr, nullptr, nullptr);
+
+    ShortcutSettingsPage page;
+    QScopedPointer<QWidget> settingsWidget(page.createWidget());
+    page.loadSettings(settingsWidget.data());
+    auto* table = settingsWidget->findChild<QTableView*>();
+    QVERIFY(table);
+
+    QModelIndex actionIndex;
+    for (int row = 0; row < table->model()->rowCount(); ++row) {
+        const auto index = table->model()->index(row, 0);
+        if (index.data(Qt::UserRole).value<QAction*>() == a) {
+            actionIndex = index;
+            break;
+        }
+    }
+    QVERIFY(actionIndex.isValid());
+
+    auto tabModifier = Qt::ControlModifier;
+#ifdef Q_OS_LINUX
+    tabModifier = Qt::AltModifier;
+#endif
+    for (auto key = Qt::Key_1; key <= Qt::Key_9; key = static_cast<Qt::Key>(key + 1)) {
+        QTimer::singleShot(0, [&] {
+            auto* dialog = QApplication::activeModalWidget();
+            QVERIFY(dialog);
+            auto* shortcutEdit = dialog->findChild<QLineEdit*>();
+            QVERIFY(shortcutEdit);
+            QTest::keyClick(shortcutEdit, key, tabModifier);
+
+            MessageBox::setNextAnswer(MessageBox::Ok);
+            auto* buttonBox = dialog->findChild<QDialogButtonBox*>();
+            QVERIFY(buttonBox);
+            buttonBox->button(QDialogButtonBox::Save)->click();
+        });
+        QTest::mouseDClick(table->viewport(), Qt::LeftButton, Qt::NoModifier, table->visualRect(actionIndex).center());
+        QCOMPARE(a->shortcut(), newSeq);
+    }
 }
 
 void TestGui::testAutoType()
