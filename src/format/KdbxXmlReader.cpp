@@ -448,7 +448,8 @@ void KdbxXmlReader::parseCustomDataItem(CustomData* customData)
     }
 
     if (keySet && valueSet) {
-        customData->set(key, item);
+        // This accessor uses the item verbatim, and won't update its lastModified
+        customData->setItem(key, item);
         return;
     }
 
