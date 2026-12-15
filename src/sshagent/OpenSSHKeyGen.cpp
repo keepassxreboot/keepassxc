@@ -25,6 +25,9 @@
 #include <botan/ec_group.h>
 #include <botan/ecdsa.h>
 #include <botan/ed25519.h>
+#ifdef BOTAN_HAS_ML_DSA
+#include <botan/ml_dsa.h>
+#endif
 #include <botan/rsa.h>
 #include <botan/version.h>
 #if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 11, 0)
@@ -149,4 +152,49 @@ namespace OpenSSHKeyGen
             return false;
         }
     }
+
+#ifdef BOTAN_HAS_ML_DSA
+    bool generateMLDSA44Ed25519(OpenSSHKey& key)
+    {
+        auto rng = randomGen()->getRng();
+
+        try {
+            Botan::ML_DSA_PrivateKey mldsaKey(*rng, Botan::ML_DSA_Mode(Botan::DilithiumMode::ML_DSA_4x4));
+            Botan::Ed25519_PrivateKey ed25519Key(*rng);
+
+            // Composite public key: ML-DSA-44 public key (1312 bytes) || Ed25519 public key (32 bytes)
+            QByteArray compositePublicKey;
+            compositePublicKey.append(reinterpret_cast<const char*>(mldsaKey.raw_public_key_bits().data()),
+                                      mldsaKey.raw_public_key_bits().size());
+            compositePublicKey.append(reinterpret_cast<const char*>(ed25519Key.get_public_key().data()),
+                                      ed25519Key.get_public_key().size());
+
+            QByteArray publicData;
+            BinaryStream publicStream(&publicData);
+            publicStream.writeString(compositePublicKey);
+
+            // Composite private key: ML-DSA-44 private key || Ed25519 seed (32 bytes)
+            // Ed25519 raw private key is seed (32 bytes) || public key (32 bytes); OpenSSH only needs the seed
+            auto ed25519Priv = ed25519Key.raw_private_key_bits();
+            QByteArray compositePrivateKey;
+            compositePrivateKey.append(reinterpret_cast<const char*>(mldsaKey.raw_private_key_bits().data()),
+                                       mldsaKey.raw_private_key_bits().size());
+            compositePrivateKey.append(reinterpret_cast<const char*>(ed25519Priv.data()), 32);
+
+            QByteArray privateData;
+            BinaryStream privateStream(&privateData);
+            privateStream.writeString(compositePublicKey);
+            privateStream.writeString(compositePrivateKey);
+
+            key.setType("ssh-mldsa44-ed25519");
+            key.setCheck(randomGen()->randomUInt(std::numeric_limits<quint32>::max() - 1) + 1);
+            key.setPublicData(publicData);
+            key.setPrivateData(privateData);
+            key.setComment("id_mldsa44_ed25519");
+            return true;
+        } catch (const std::exception&) {
+            return false;
+        }
+    }
+#endif
 } // namespace OpenSSHKeyGen
