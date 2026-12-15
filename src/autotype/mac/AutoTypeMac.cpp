@@ -17,13 +17,72 @@
  */
 
 #include "AutoTypeMac.h"
+#include "MacVirtualKeyboard.h"
 #include "core/Tools.h"
-#include "gui/osutils/OSUtils.h"
 #include "gui/MessageBox.h"
+#include "gui/osutils/OSUtils.h"
 
 #include <ApplicationServices/ApplicationServices.h>
+#include <IOKit/hidsystem/IOLLEvent.h>
 
 #define INVALID_KEYCODE 0xFFFF
+
+namespace
+{
+    // US ANSI physical keyboard mapping for virtual-machine input.
+    bool sendVirtualChar(QChar character)
+    {
+        CGKeyCode keyCode;
+        bool shift;
+        if (!MacVirtualKeyboard::mapCharacter(character, keyCode, shift)) {
+            return false;
+        }
+
+        // Cocoa clients (including QEMU) track modifiers through flags-changed events.
+        const auto shiftFlags = static_cast<CGEventFlags>(kCGEventFlagMaskShift | NX_DEVICELSHIFTKEYMASK);
+        const auto flags = shift ? shiftFlags : static_cast<CGEventFlags>(0);
+
+        // Allocate the entire sequence before posting it, so allocation failure cannot
+        // leave a modifier or character key pressed.
+        CGEventRef events[4] = {};
+        int count = 0;
+        if (shift) {
+            events[count++] = ::CGEventCreateKeyboardEvent(nullptr, kVK_Shift, true);
+        }
+        const int keyIndex = count;
+        events[count++] = ::CGEventCreateKeyboardEvent(nullptr, keyCode, true);
+        events[count++] = ::CGEventCreateKeyboardEvent(nullptr, keyCode, false);
+        if (shift) {
+            events[count++] = ::CGEventCreateKeyboardEvent(nullptr, kVK_Shift, false);
+        }
+
+        for (int i = 0; i < count; ++i) {
+            if (!events[i]) {
+                for (int j = 0; j < count; ++j) {
+                    if (events[j]) {
+                        ::CFRelease(events[j]);
+                    }
+                }
+                return false;
+            }
+        }
+
+        ::CGEventSetFlags(events[keyIndex], flags);
+        ::CGEventSetFlags(events[keyIndex + 1], flags);
+        if (shift) {
+            ::CGEventSetType(events[0], kCGEventFlagsChanged);
+            ::CGEventSetFlags(events[0], shiftFlags);
+            ::CGEventSetType(events[count - 1], kCGEventFlagsChanged);
+            ::CGEventSetFlags(events[count - 1], 0);
+        }
+
+        for (int i = 0; i < count; ++i) {
+            ::CGEventPost(kCGSessionEventTap, events[i]);
+            ::CFRelease(events[i]);
+        }
+        return true;
+    }
+} // namespace
 
 AutoTypePlatformMac::AutoTypePlatformMac()
 {
@@ -50,7 +109,8 @@ QStringList AutoTypePlatformMac::windowTitles()
 {
     QStringList list;
 
-    CFArrayRef windowList = ::CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    CFArrayRef windowList = ::CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
     if (windowList != nullptr) {
         CFIndex count = ::CFArrayGetCount(windowList);
 
@@ -96,7 +156,8 @@ QString AutoTypePlatformMac::activeWindowTitle()
 {
     QString title;
 
-    CFArrayRef windowList = ::CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    CFArrayRef windowList = ::CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
     if (windowList != nullptr) {
         CFIndex count = ::CFArrayGetCount(windowList);
 
@@ -197,8 +258,7 @@ int AutoTypePlatformMac::windowLayer(CFDictionaryRef window)
     int layer;
 
     CFNumberRef layerRef = static_cast<CFNumberRef>(::CFDictionaryGetValue(window, kCGWindowLayer));
-    if (layerRef != nullptr
-            && ::CFNumberGetValue(layerRef, kCFNumberIntType, &layer)) {
+    if (layerRef != nullptr && ::CFNumberGetValue(layerRef, kCFNumberIntType, &layer)) {
         return layer;
     }
 
@@ -214,8 +274,7 @@ QString AutoTypePlatformMac::windowStringProperty(CFDictionaryRef window, CFStri
     QString value;
 
     CFStringRef valueRef = static_cast<CFStringRef>(::CFDictionaryGetValue(window, propertyRef));
-    if (valueRef != nullptr
-            && ::CFStringGetCString(valueRef, buffer, 1024, kCFStringEncodingUTF8)) {
+    if (valueRef != nullptr && ::CFStringGetCString(valueRef, buffer, 1024, kCFStringEncodingUTF8)) {
         value = QString::fromUtf8(buffer);
     }
 
@@ -240,7 +299,6 @@ AutoTypeAction::Result AutoTypeExecutorMac::execBegin(const AutoTypeBegin* actio
 AutoTypeAction::Result AutoTypeExecutorMac::execType(const AutoTypeKey* action)
 {
 
-
     if (action->key != Qt::Key_unknown) {
         m_platform->sendKey(action->key, true, action->modifiers);
         m_platform->sendKey(action->key, false, action->modifiers);
@@ -252,9 +310,10 @@ AutoTypeAction::Result AutoTypeExecutorMac::execType(const AutoTypeKey* action)
             m_platform->sendKey(static_cast<Qt::Key>(ch), true, action->modifiers);
             m_platform->sendKey(static_cast<Qt::Key>(ch), false, action->modifiers);
         } else if (mode == Mode::VIRTUAL) {
-            int ch = action->character.toLatin1();
-            m_platform->sendKey(static_cast<Qt::Key>(ch), true, action->modifiers);
-            m_platform->sendKey(static_cast<Qt::Key>(ch), false, action->modifiers);
+            if (!sendVirtualChar(action->character)) {
+                return AutoTypeAction::Result::Failed(
+                    QObject::tr("Virtual Auto-Type could not send a character using the US ANSI keyboard layout."));
+            }
         } else {
             m_platform->sendChar(action->character, true);
             m_platform->sendChar(action->character, false);
