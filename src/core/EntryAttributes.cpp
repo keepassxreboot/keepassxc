@@ -21,8 +21,11 @@
 #include "core/Global.h"
 #include "core/Tools.h"
 
+#include <QCollator>
 #include <QRegularExpression>
 #include <QUuid>
+
+#include <algorithm>
 
 const QString EntryAttributes::TitleKey = "Title";
 const QString EntryAttributes::UserNameKey = "UserName";
@@ -105,6 +108,10 @@ QList<QString> EntryAttributes::customKeys() const
             customKeys.append(key);
         }
     }
+
+    QCollator collator;
+    collator.setNumericMode(true);
+    std::sort(customKeys.begin(), customKeys.end(), collator);
     return customKeys;
 }
 

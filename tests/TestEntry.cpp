@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <QScopeGuard>
 #include <QTest>
 
 #include "TestEntry.h"
@@ -105,6 +106,27 @@ void TestEntry::testCopyDataFrom()
     QCOMPARE(entry2->autoTypeAssociations()->size(), 2);
     QCOMPARE(entry2->autoTypeAssociations()->get(0).window, QString("1"));
     QCOMPARE(entry2->autoTypeAssociations()->get(1).window, QString("3"));
+}
+
+void TestEntry::testCustomAttributeOrder()
+{
+    const auto restoreLocale = qScopeGuard([priorLocale = QLocale()] { QLocale::setDefault(priorLocale); });
+    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+
+    QScopedPointer<Entry> sourceEntry(new Entry());
+    sourceEntry->attributes()->set("Delta", "1");
+    sourceEntry->attributes()->set("Test11", "2");
+    sourceEntry->attributes()->set("Alpha", "3");
+    sourceEntry->attributes()->set("Test2", "4");
+    sourceEntry->attributes()->set("Charlie", "5");
+    sourceEntry->attributes()->set("Bravo", "6");
+    sourceEntry->attributes()->set("Test1", "7");
+
+    QScopedPointer<Entry> targetEntry(new Entry());
+    targetEntry->attributes()->copyCustomKeysFrom(sourceEntry->attributes());
+
+    QCOMPARE(targetEntry->attributes()->customKeys(),
+             QStringList({"Alpha", "Bravo", "Charlie", "Delta", "Test1", "Test2", "Test11"}));
 }
 
 void TestEntry::testClone()
