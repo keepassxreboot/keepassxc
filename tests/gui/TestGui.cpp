@@ -1997,6 +1997,40 @@ void TestGui::testDatabaseLocking()
     QCOMPARE(actionDatabaseMerge->isEnabled(), true);
 }
 
+void TestGui::testUnlockBackgroundTabKeepsFocus()
+{
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    triggerAction("actionLockAllDatabases");
+    QVERIFY(m_dbWidget->isLocked());
+
+    TemporaryFile secondDbFile;
+    QVERIFY(secondDbFile.copyFromFile(QDir(KEEPASSX_TEST_DATA_DIR).absoluteFilePath("NewDatabase.kdbx")));
+    fileDialog()->setNextFileName(secondDbFile.fileName());
+    triggerAction("actionDatabaseOpen");
+    QApplication::processEvents();
+
+    QCOMPARE(m_tabWidget->count(), 2);
+    auto* secondDbWidget = m_tabWidget->currentDatabaseWidget();
+    QVERIFY(secondDbWidget != m_dbWidget);
+    QVERIFY(secondDbWidget->isLocked());
+
+    auto* editPassword = secondDbWidget->findChild<QWidget*>("databaseOpenWidget")
+                             ->findChild<PasswordWidget*>("editPassword")
+                             ->findChild<QLineEdit*>("passwordEdit");
+    QVERIFY(editPassword);
+    editPassword->setFocus();
+    QTRY_VERIFY(editPassword->hasFocus());
+
+    m_dbWidget->performUnlockDatabase("a");
+    QTRY_VERIFY(!m_dbWidget->isLocked());
+
+    QCOMPARE(m_tabWidget->currentDatabaseWidget(), secondDbWidget);
+    QVERIFY(editPassword->hasFocus());
+
+    triggerAction("actionDatabaseClose");
+    QTRY_COMPARE(m_tabWidget->count(), 1);
+}
+
 void TestGui::testDragAndDropKdbxFiles()
 {
     const int openedDatabasesCount = m_tabWidget->count();
