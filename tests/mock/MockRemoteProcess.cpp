@@ -27,10 +27,16 @@ MockRemoteProcess::MockRemoteProcess(QObject* parent, QString dbPath, int exitCo
 {
 }
 
-void MockRemoteProcess::start(const QString&)
+void MockRemoteProcess::start(const QString& command)
 {
     if (m_exitCode == 0) {
-        QFile::copy(m_dbPath, m_tempFileLocation);
+        if (command == "upload") {
+            if (!QFile::copy(m_tempFileLocation, m_dbPath)) {
+                m_exitCode = 1;
+            }
+        } else {
+            QFile::copy(m_dbPath, m_tempFileLocation);
+        }
     }
 }
 

@@ -63,6 +63,8 @@
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
 #include "gui/remote/RemoteHandler.h"
+#include "gui/remote/RemoteSettings.h"
+#include <QTemporaryDir>
 #include "gui/tag/TagsEdit.h"
 #include "gui/wizard/NewDatabaseWizard.h"
 #include "keys/FileKey.h"
@@ -502,6 +504,30 @@ void TestGui::testRemoteSyncErrorDetail()
     prepareAndTriggerRemoteSync();
     QTRY_COMPARE(dbSyncSpy.count(), 1);
     QVERIFY(dbSyncSpy.at(0).at(1).toString().contains("NAS share not connected"));
+}
+
+void TestGui::testRemoteUploadOnly()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath("backup.kdbx");
+    RemoteHandler::setRemoteProcessFunc([path](QObject* parent) {
+        return QScopedPointer<RemoteProcess>(new MockRemoteProcess(parent, path));
+    });
+    RemoteParams params{};
+    params.name = "Backup";
+    params.uploadCommand = "upload";
+    params.uploadTimeoutMsec = 10000;
+    m_db->rootGroup()->setName("Unsaved");
+    QSignalSpy completed(m_dbWidget.data(), &DatabaseWidget::databaseSyncCompleted);
+    m_dbWidget->syncWithRemote(&params);
+    QTRY_COMPARE(completed.count(), 1);
+    QFile original(m_dbFilePath);
+    QFile uploaded(path);
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QVERIFY(uploaded.open(QIODevice::ReadOnly));
+    QCOMPARE(uploaded.readAll(), original.readAll());
+    QVERIFY(m_db->isModified());
 }
 
 void TestGui::testOpenRemoteDatabase()

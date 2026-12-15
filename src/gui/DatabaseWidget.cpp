@@ -59,6 +59,7 @@
 #include "keeshare/KeeShare.h"
 #include "remote/RemoteHandler.h"
 #include "remote/RemoteSettings.h"
+#include <QTemporaryDir>
 
 #ifdef KPXC_FEATURE_NETWORK
 #include "gui/IconDownloaderDialog.h"
@@ -1185,6 +1186,14 @@ void DatabaseWidget::syncWithRemote(const RemoteParams* params)
             finishSync(params, result);
             return;
         }
+    } else if (!params->uploadCommand.isEmpty()) {
+        // Upload the last saved database, never an unsaved edit or the live file itself.
+        QTemporaryDir directory;
+        result.filePath = directory.filePath("upload.kdbx");
+        result.success = directory.isValid() && QFile::copy(m_db->filePath(), result.filePath);
+        result.errorMessage = tr("Could not copy the saved database for upload.");
+        uploadAndFinishSync(params, result);
+        return;
     }
 
     uploadAndFinishSync(params, result);
