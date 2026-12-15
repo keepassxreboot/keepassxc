@@ -423,19 +423,36 @@ image::database_maintenance.png[]
 == Remote database support
 KeePassXC provides support for syncing database files that reside in a remote location. If you can download/upload the database file via a commandline tool (e.g. rsync, ssh, scp etc.) KeePassXC offers easy to use functionality to sync the remote database.
 
-=== Sync with remote database
-Open the remote sync settings via _Database > Database Settings… > Remote_ to create commands to sync a local database or a temporary local copy of a remote database.
+=== Sync with a remote database
+Open _Database > Database Settings… > Remote Sync_. Give each profile a name, enter its commands and click *Save* in _Command Settings_. Confirm the database settings and save the database. Profiles are stored inside the encrypted database. Run any profile manually from _Database > Remote Sync…_.
 
-Define a name for your sync command and specify a download *(A)* as well as an upload command *(B)*. The command and/or input need a `{TEMP_DATABASE}` placeholder specified where the remote database is temporarily stored. Do not forget to save the command settings with the save button *\(C)*. Remote settings are added as menu entries below the _Remote Sync…_ menu for quick access.
+* *Download and upload* merges changes in both directions. Each database keeps its own encryption settings and remote commands.
+* *Download only* imports changes without writing back to that source.
+* *Upload only* sends a copy of the last saved database. This replaces the destination without reading or merging it. Manual uploads always run. Automatic uploads skip unchanged copies.
 
-WARNING: If your download or upload command require a password prompt, the command will most likely not succeed. In case of an SSH connection (e.g. sftp), it is recommended to use <<KeePassXC – SSH Agent integration,SSH agent>> so that no password prompt is needed.
+Use `{TEMP_DATABASE}` in the command arguments or input wherever the transfer program needs the temporary file path. Quote arguments containing spaces. KeePassXC runs the program directly with separate arguments. The program must finish within the configured timeout and work without interactive prompts. For SSH connections, consider using the <<KeePassXC – SSH Agent integration,SSH agent>>.
 
 .Remote sync settings
 image::sync_remote_settings.png[]
 
-Select the remote sync command from the _Database > Remote Sync…_ menu to start the syncing process and a progress bar will show up in the lower right corner.
+==== Automatic synchronization
+Automatic synchronization is off by default. Check each profile you want to use, select at least one trigger, then confirm the settings. Review the programs, arguments and input before approving them. Clear a profile's checkbox to revoke permission.
 
-WARNING: In case the remote database is changed by another user/process after the downloading command finishes and before uploading again, those changes will be overwritten. Syncing is not an atomic operation.
+WARNING: Commands run with your user account's permissions. Only approve programs and scripts you trust. Keep the programs and any scripts they invoke in a location you control. Automatic commands start in your home directory. Prefer absolute paths. All selected profiles share one database. Entries imported through a download-only profile can be sent to other upload destinations. An upload-only copy includes local settings and commands.
+
+Approval and trigger settings apply to this computer and this database path. Moving the database, changing commands, inputs, timeouts or the resolved program path requires a new approval. Replacing the contents of a script at the same path does not change its path.
+
+* Synchronize after a successful save, after unlocking, when returning to the application, or when Qt detects a network reconnection. Network detection depends on the platform and the available Qt network backend.
+* Periodic synchronization starts after the selected interval, which defaults to 60 seconds. Each interval starts when the previous round finishes. Set it to 0 for continuous synchronization. Short intervals can use significant bandwidth and CPU time.
+* Only unlocked databases participate. Saving a backup does not trigger synchronization. An open draft stays in the editor. If a remote change affects the same entry, choose which version to keep when saving the edit. Operations that cannot safely update an open editor wait until editing finishes.
+* Hover over the status bar's sync indicator for the last success and any errors by profile. A temporary failure retries after five seconds, doubling the delay up to five minutes. Other reachable profiles can still synchronize. If the remote database needs a different key or the database requires a hardware challenge, use manual sync. Review paused profiles in Remote Sync settings.
+
+==== Optional SHA-256 check
+On the *Check* tab, configure a command that prints only the remote encrypted file's SHA-256 checksum as 64 hexadecimal characters. Omit the filename and other output. Use *Test* to check the output format. A check can avoid downloading an unchanged file. After a bidirectional upload, KeePassXC compares the check result with the exact bytes prepared for that destination.
+
+Without a check command, KeePassXC downloads the encrypted file once, computes its checksum and reuses the download if a merge is necessary. It checks the expected upload result on the next sync. Unchanged files do not need to be decrypted again. Upload-only profiles never run a check.
+
+WARNING: Synchronization is not atomic. A writer can replace a remote file between download and upload. A matching checksum after upload cannot recover a change that was overwritten during that interval. Keep independent backups and use versioning or conditional writes in your transfer tool where available.
 
 // end::advanced[]
 // end::content[]

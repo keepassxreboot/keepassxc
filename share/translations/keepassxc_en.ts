@@ -2528,10 +2528,6 @@ removed from the database.</source>
 <context>
     <name>DatabaseSettingsWidgetRemote</name>
     <message>
-        <source>Sync Commands</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2596,18 +2592,6 @@ removed from the database.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Download command cannot be empty.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Download failed with error: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Download finished, but file %1 could not be found.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Download successful.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2645,6 +2629,112 @@ The command has to exit. In case of `sftp` as last command `exit` has to be sent
     </message>
     <message>
         <source> seconds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sync Commands (check to allow automatic sync on this computer)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check input field</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional input for the check command</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check command field</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Command returning the remote file&apos;s SHA-256 checksum</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This optional command lets KeePassXC detect changes and verify uploads without downloading the entire database. Return only the SHA-256 checksum of the remote file as 64 hexadecimal characters, without a filename or other text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic Synchronization</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synchronize after saving</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synchronize after unlocking</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synchronize on application focus</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Synchronize on network reconnect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Periodic background synchronization</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Interval: </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Continuous synchronization</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set the interval to 0 to sync continuously. All selected profiles share one database. Entries from download-only profiles can be sent to other upload destinations.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check that each selected profile has a valid download or upload command and all programs are installed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Program: %1
+Command: %2
+Input: %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allow Automatic Synchronization?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allow KeePassXC to run these commands automatically for %1 on this computer? Only approve programs and inputs you trust. Uploads can include entries from all profiles.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save the database locally and review the commands before enabling automatic sync.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Configure a download or upload command.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not create temporary directory.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download failed. %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Expected a SHA-256 checksum with 64 hexadecimal characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Valid SHA-256 checksum.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2872,27 +2962,7 @@ Disable safe saves and try again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remote Sync did not contain any download or upload commands.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Remote sync &apos;%1&apos; completed successfully!</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Downloading...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Uploading...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Syncing...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error while saving database %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3157,6 +3227,14 @@ Would you like to correct it?</source>
     </message>
     <message>
         <source>Failed to decrypt SSH key, ensure password is correct.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Entry Changed Remotely</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A remote sync updated this entry while you were editing it. Save to keep your edits, discard to use the remote version, or cancel to continue editing.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -9584,36 +9662,188 @@ This option is deprecated, use --set-key-file instead.</source>
 <context>
     <name>RemoteHandler</name>
     <message>
-        <source>Command `%1` did not finish in time. Process was killed.</source>
+        <source>Could not create temporary directory.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Failed to upload merged database. Command `%1` did not finish in time. Process was killed.</source>
+        <source>The download did not produce a database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RemoteProcess</name>
+    <message>
+        <source>Command timed out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Invalid download parameters provided.</source>
+        <source>Could not start the command.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Command `%1` failed to download database.</source>
+        <source>Command input or output failed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Invalid database pointer or upload parameters provided.</source>
+        <source>Command output exceeded the limit.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Command `%1` exited with status code: %2</source>
+        <source>Invalid command or timeout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Failed to upload merged database. Command `%1` exited with status code: %2</source>
+        <source>Command crashed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>
-%1</source>
+        <source>Command exited with status code %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RemoteSyncController</name>
+    <message>
+        <source>Synchronization already in progress.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The local file changed outside KeePassXC. Reload it before synchronizing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The database changed. Finish editing and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save the database before synchronizing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Configure a download or upload command.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Review and approve the commands again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check must return only the 64 hexadecimal digits of the SHA-256 checksum.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The remote file differs from the upload. A fresh sync is required.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not read the downloaded database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The file changed during download.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not read the saved database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unlock and synchronize manually with the full database key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not open the saved local database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot decrypt this database. Check the key and sync manually.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conflicting entry versions have the same timestamp. Resolve them manually.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not encrypt the remote database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not write the merged local database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remote database unlock canceled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not commit the local database. No uploads were started.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not copy the saved database for upload.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Checking remote files…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Downloading…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Merging…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Uploading…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Verifying upload…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Remote sync: %n failed</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remote sync pending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Last sync: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remote sync</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 — Last sync: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Next attempt: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Automatic sync paused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Upload not verified. %1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
