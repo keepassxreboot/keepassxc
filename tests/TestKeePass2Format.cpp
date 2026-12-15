@@ -378,6 +378,10 @@ void TestKeePass2Format::testXmlBroken_data()
     QTest::newRow("BrokenDeletedObjects            (not strict)") << "BrokenDeletedObjects"            << false << false;
     QTest::newRow("BrokenDifferentEntryHistoryUuid     (strict)") << "BrokenDifferentEntryHistoryUuid" << true  << true;
     QTest::newRow("BrokenDifferentEntryHistoryUuid (not strict)") << "BrokenDifferentEntryHistoryUuid" << false << false;
+    QTest::newRow("BrokenDuplicateGroupUuid            (strict)") << "BrokenDuplicateGroupUuid"        << true  << true;
+    QTest::newRow("BrokenDuplicateGroupUuid        (not strict)") << "BrokenDuplicateGroupUuid"        << false << false;
+    QTest::newRow("BrokenDuplicateParentGroupUuid      (strict)") << "BrokenDuplicateParentGroupUuid"  << true  << true;
+    QTest::newRow("BrokenDuplicateParentGroupUuid  (not strict)") << "BrokenDuplicateParentGroupUuid"  << false << false;
 }
 // clang-format on
 
@@ -487,6 +491,37 @@ void TestKeePass2Format::testXmlRepairUuidHistoryItem()
     QVERIFY(!entry->uuid().isNull());
     QVERIFY(!historyItem->uuid().isNull());
     QCOMPARE(historyItem->uuid(), entry->uuid());
+}
+
+void TestKeePass2Format::testXmlRepairDuplicateGroupUuid()
+{
+    QString xmlFile = QString("%1/%2.xml").arg(KEEPASSX_TEST_DATA_DIR, "BrokenDuplicateGroupUuid");
+    QVERIFY(QFile::exists(xmlFile));
+    bool hasError;
+    QString errorString;
+    auto db = readXml(xmlFile, false, hasError, errorString);
+    if (hasError) {
+        qWarning("Database read error: %s", qPrintable(errorString));
+    }
+    QVERIFY(!hasError);
+
+    // The group structure must be kept as written, without a parent cycle
+    Group* root = db->rootGroup();
+    QCOMPARE(root->children().size(), 1);
+    Group* group1 = root->children().at(0);
+    QCOMPARE(group1->name(), QString("Group1"));
+    QCOMPARE(group1->children().size(), 1);
+    Group* group2 = group1->children().at(0);
+    QCOMPARE(group2->name(), QString("Group2"));
+    QCOMPARE(group2->children().size(), 1);
+    Group* group3 = group2->children().at(0);
+    QCOMPARE(group3->name(), QString("Group3"));
+    QCOMPARE(group3->children().size(), 0);
+
+    // One of the two groups that shared a UUID gets a new one
+    QVERIFY(!group1->uuid().isNull());
+    QVERIFY(!group3->uuid().isNull());
+    QVERIFY(group1->uuid() != group3->uuid());
 }
 
 void TestKeePass2Format::testReadBackTargetDb()

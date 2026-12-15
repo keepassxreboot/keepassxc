@@ -49,6 +49,7 @@ private slots:
     void testXmlEmptyUuids();
     void testXmlInvalidXmlChars();
     void testXmlRepairUuidHistoryItem();
+    void testXmlRepairDuplicateGroupUuid();
 
     /**
      * KDBX binary format tests.
