@@ -75,6 +75,9 @@ public:
     loadEntry(Entry* entry, bool create, bool history, const QString& parentName, QSharedPointer<Database> database);
 
     Entry* currentEntry() const;
+    bool canRebindEntry() const;
+    void detachEntry();
+    void rebindEntry(Entry* entry);
     void clear();
 
     enum class Page
@@ -179,6 +182,8 @@ private:
     QWidget* widgetForPage(Page page) const;
 
     QPointer<Entry> m_entry;
+    bool m_remoteUpdate = false;
+    bool m_committing = false;
     QSharedPointer<Database> m_db;
 
     bool m_create;

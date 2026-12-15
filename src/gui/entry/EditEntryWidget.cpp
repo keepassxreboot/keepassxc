@@ -23,6 +23,7 @@
 #include "ui_EditEntryWidgetHistory.h"
 #include "ui_EditEntryWidgetMain.h"
 #include "ui_EditEntryWidgetSSHAgent.h"
+#include <QScopedValueRollback>
 
 #include <functional>
 
@@ -987,6 +988,35 @@ void EditEntryWidget::toggleHideNotes(bool visible)
     m_mainUi->revealNotesButton->setIcon(icons()->onOffIcon("password-show", visible));
 }
 
+bool EditEntryWidget::canRebindEntry() const
+{
+    return !m_committing && !m_history && !m_create && m_entry && m_historyModel->deletedEntries().isEmpty();
+}
+
+void EditEntryWidget::detachEntry()
+{
+    m_entryModifiedTimer.stop();
+    m_entry->disconnect(this);
+    m_historyModel->clear();
+    m_advancedUi->attachmentsWidget->linkAttachments(m_attachments.data());
+}
+
+void EditEntryWidget::rebindEntry(Entry* entry)
+{
+    Q_ASSERT(entry);
+    m_entry = entry;
+    connect(entry, &Entry::modified, this, [this] { m_entryModifiedTimer.start(); });
+    if (isModified()) {
+        // The form still holds the user's draft. Replace only the model references.
+        m_remoteUpdate = true;
+        m_historyModel->setEntries(entry->historyItems(), entry);
+        setPageHidden(m_historyWidget, entry->historyItems().isEmpty());
+    } else {
+        setForms(entry);
+        setModified(false);
+    }
+}
+
 Entry* EditEntryWidget::currentEntry() const
 {
     return m_entry;
@@ -998,6 +1028,7 @@ void EditEntryWidget::loadEntry(Entry* entry,
                                 const QString& parentName,
                                 QSharedPointer<Database> database)
 {
+    m_remoteUpdate = false;
     m_entry = entry;
     m_db = std::move(database);
     m_create = create;
@@ -1225,6 +1256,25 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
  */
 bool EditEntryWidget::commitEntry()
 {
+    QScopedValueRollback committing(m_committing, true);
+    if (m_remoteUpdate) {
+        const auto answer =
+            MessageBox::question(this,
+                                 tr("Entry Changed Remotely"),
+                                 tr("A remote sync updated this entry while you were editing it. Save to keep your "
+                                    "edits, discard to use the remote version, or cancel to continue editing."),
+                                 MessageBox::Save | MessageBox::Discard | MessageBox::Cancel,
+                                 MessageBox::Cancel);
+        if (answer == MessageBox::Cancel || !m_entry) {
+            return false;
+        }
+        if (answer == MessageBox::Discard) {
+            setForms(m_entry);
+            setModified(false);
+            m_remoteUpdate = false;
+            return true;
+        }
+    }
     if (m_history) {
         clear();
         hideMessage();
@@ -1292,6 +1342,7 @@ bool EditEntryWidget::commitEntry()
     toKeeAgentSettings(m_sshAgentSettings);
 #endif
 
+    const auto previousTime = m_entry->timeInfo().lastModificationTime();
     // Begin entry update
     if (!m_create) {
         m_entry->beginUpdate();
@@ -1305,9 +1356,16 @@ bool EditEntryWidget::commitEntry()
 
     updateEntryData(m_entry);
 
-    if (!m_create) {
-        m_entry->endUpdate();
+    if (!m_create && m_entry->endUpdate() && m_remoteUpdate) {
+        // The user explicitly chose the draft. Keep it newer in KDBX's
+        // second-resolution history, including when the other clock is ahead.
+        auto info = m_entry->timeInfo();
+        if (Clock::serialized(info.lastModificationTime()) <= Clock::serialized(previousTime)) {
+            info.setLastModificationTime(previousTime.addSecs(1));
+            m_entry->setTimeInfo(info);
+        }
     }
+    m_remoteUpdate = false;
     // End entry update
 
     m_historyModel->setEntries(m_entry->historyItems(), m_entry);
@@ -1471,6 +1529,7 @@ void EditEntryWidget::clear()
     }
 
     m_entry = nullptr;
+    m_remoteUpdate = false;
     m_db.reset();
 
     m_mainUi->titleEdit->setText("");
