@@ -10735,6 +10735,10 @@ Example: JBSWY3DPEHPK3PXP</source>
         <source>Could not find hardware key with serial number %1. Please connect it to continue.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Could not unlock with any connected hardware key. Connect the hardware key with serial number %1 or unlock with your full credentials.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>YubiKeyEditWidget</name>

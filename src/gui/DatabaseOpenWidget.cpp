@@ -337,6 +337,7 @@ void DatabaseOpenWidget::openDatabase()
     m_ui->messageWidget->hide();
     QCoreApplication::processEvents();
 
+    const bool usingQuickUnlock = !m_db.isNull() && canPerformQuickUnlock();
     const auto databaseKey = buildDatabaseKey();
     if (!databaseKey) {
         setUserInteractionLock(false);
@@ -344,8 +345,19 @@ void DatabaseOpenWidget::openDatabase()
     }
 
     QString error;
-    m_db.reset(new Database());
-    bool ok = m_db->open(m_filename, databaseKey, &error);
+    const auto open = [&] {
+        m_db.reset(new Database());
+        return m_db->open(m_filename, databaseKey, &error);
+    };
+
+    // The hardware key stored for Quick Unlock may be replaced by a backup key with the same secret
+    const auto& crKeys = databaseKey->challengeResponseKeys();
+    bool ok;
+    if (usingQuickUnlock && crKeys.size() == 1) {
+        ok = crKeys.first()->unlockWithBackupKeys(open, error);
+    } else {
+        ok = open();
+    }
 
     if (ok) {
         // Warn user about minor version mismatch to halt loading if necessary
