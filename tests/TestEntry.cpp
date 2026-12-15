@@ -982,3 +982,39 @@ void TestEntry::testContainsPlaceholder()
         QVERIFY(EntryPlaceholders::containsPlaceholder(placeholder));
     }
 }
+
+void TestEntry::testSize()
+{
+    QScopedPointer<Entry> entry(new Entry());
+    entry->setUuid(QUuid::createUuid());
+    entry->setTitle("Initial Title");
+    entry->setUsername("Name");
+    entry->setPassword("Password");
+    entry->setUrl("testurl");
+    entry->setNotes("my note");
+    entry->addTag("testTag");
+    entry->attributes()->set("attr1", "abc");
+    entry->customData()->set("CustomKey", "CustomValue");
+    entry->attachments()->set("attach", QByteArray(800 * 1024, 'a'));
+
+    AutoTypeAssociations::Association assoc;
+    assoc.window = "1";
+    assoc.sequence = "2";
+    entry->autoTypeAssociations()->add(assoc);
+
+    const int initialSize = entry->size();
+    QCOMPARE(initialSize, 819353);
+    QCOMPARE(entry->sizeWithHistory(), initialSize);
+
+    entry->beginUpdate();
+    entry->setTitle("New Title");
+    entry->attachments()->set("attach2", QByteArray(24 * 1024, 'b'));
+    entry->endUpdate();
+
+    QCOMPARE(entry->historyItems().size(), 1);
+
+    const int currentSize = entry->size();
+    QCOMPARE(currentSize, 843932);
+    QCOMPARE(entry->sizeWithHistory(), currentSize + initialSize);
+    QCOMPARE(entry->sizeWithHistory(), 1663285);
+}
