@@ -126,7 +126,8 @@ namespace
     bool verifySignature(const QByteArray& authenticatorData,
                          const QByteArray& clientData,
                          const QByteArray& signature,
-                         const QString& privateKeyPem)
+                         const QString& privateKeyPem,
+                         const std::string& hash = "EMSA1(SHA-256)")
     {
         const auto clientDataHash = browserMessageBuilder()->getSha256Hash(clientData);
         const auto attToBeSigned = authenticatorData + clientDataHash;
@@ -141,9 +142,9 @@ namespace
             }
 
 #ifdef WITH_BOTAN3
-            Botan::PK_Verifier verifier(*key, "EMSA1(SHA-256)", Botan::Signature_Format::DerSequence);
+            Botan::PK_Verifier verifier(*key, hash, Botan::Signature_Format::DerSequence);
 #else
-            Botan::PK_Verifier verifier(*key, "EMSA1(SHA-256)", Botan::DER_SEQUENCE);
+            Botan::PK_Verifier verifier(*key, hash, Botan::DER_SEQUENCE);
 #endif
             verifier.update(reinterpret_cast<const uint8_t*>(attToBeSigned.constData()), attToBeSigned.size());
             return verifier.check_signature(reinterpret_cast<const uint8_t*>(signature.constData()), signature.size());
@@ -152,6 +153,34 @@ namespace
             return false;
         }
     }
+
+#if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 14, 0)
+    bool verifyMLDSASignature(const QByteArray& authenticatorData,
+                              const QByteArray& clientData,
+                              const QByteArray& signature,
+                              const QString& privateKeyPem)
+    {
+        const auto clientDataHash = browserMessageBuilder()->getSha256Hash(clientData);
+        const auto attToBeSigned = authenticatorData + clientDataHash;
+
+        try {
+            const auto privateKeyArray = privateKeyPem.toUtf8();
+            Botan::DataSource_Memory dataSource(reinterpret_cast<const uint8_t*>(privateKeyArray.constData()),
+                                                privateKeyArray.size());
+            const auto key = Botan::PKCS8::load_key(dataSource);
+            if (!key) {
+                return false;
+            }
+
+            Botan::PK_Verifier verifier(*key, Botan::PK_Signature_Options());
+            verifier.update(reinterpret_cast<const uint8_t*>(attToBeSigned.constData()), attToBeSigned.size());
+            return verifier.check_signature(reinterpret_cast<const uint8_t*>(signature.constData()), signature.size());
+        } catch (const std::exception& e) {
+            qWarning("Failed to verify signature: %s", e.what());
+            return false;
+        }
+    }
+#endif
 } // namespace
 
 void TestPasskeys::initTestCase()
@@ -235,7 +264,8 @@ void TestPasskeys::testDecodeResponseData()
     QCOMPARE(publicKey["-3"], QString("btZ70X11SLx17QFDWVAR3_qqk5OqrRS--Whc7hyw9YU"));
 }
 
-void TestPasskeys::testLoadingECPrivateKeyFromPem()
+// https://www.w3.org/TR/webauthn-3/#sctn-test-vectors-packed-es256
+void TestPasskeys::testLoadingES256PrivateKeyFromPem()
 {
 #if BOTAN_VERSION_CODE < BOTAN_VERSION_CODE_FOR(2, 14, 0)
     QSKIP("ECDSA Signature is broken on Botan < 2.14.0");
@@ -248,15 +278,74 @@ void TestPasskeys::testLoadingECPrivateKeyFromPem()
                                        "8Ifl1LgyzQiF3eLuf+kPDukdB4NKAwnbQiSxC9Ml/xgy4VOZtx1CBOeD"
                                        "-----END PRIVATE KEY-----");
 
-    const auto authenticatorData =
-        browserMessageBuilder()->getArrayFromBase64("dKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvAFAAAAAA");
-    const auto clientData = browserMessageBuilder()->getArrayFromBase64(
-        "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOXozNnZUZlFUTDk1TGY3V25aZ3l0ZTdvaEdlRi1YUmlMeGtMLUx1R1Uxem9wUm"
-        "1NSVVBMUxWd3pHcHlJbTFmT0JuMVFuUmEwUUgyN0FEQWFKR0h5c1EiLCJvcmlnaW4iOiJodHRwczovL3dlYmF1dGhuLmlvIiwiY3Jvc3NPcmln"
-        "aW4iOmZhbHNlfQ");
+    const auto authenticatorData = browserMessageBuilder()->getArrayFromHexString(
+        "bfabc37432958b063360d3ad6461c9c4735ae7f8edd46592a5e0f01452b2e4b50d00000000");
+    const auto clientData = browserMessageBuilder()->getArrayFromHexString(
+        "7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a2273524276704770587676463446524841565833"
+        "496d4b4130453958773858306b526a44426c4d6668726255222c226f726967696e223a2268747470733a2f2f6578616d706c652e6f7267"
+        "222c2263726f73734f726967696e223a66616c73652c22657874726144617461223a22636c69656e74446174614a534f4e206d61792062"
+        "6520657874656e6465642077697468206164646974696f6e616c206669656c647320696e20746865206675747572652c20737563682061"
+        "7320746869733a20415a4d77794d78496244382d756775464e7036723851227d");
 
     const auto signature = browserPasskeys()->buildSignature(authenticatorData, clientData, privateKeyPem);
     QVERIFY(verifySignature(authenticatorData, clientData, signature, privateKeyPem));
+}
+
+// https://www.w3.org/TR/webauthn-3/#sctn-test-vectors-packed-es384
+void TestPasskeys::testLoadingES384PrivateKeyFromPem()
+{
+#if BOTAN_VERSION_CODE < BOTAN_VERSION_CODE_FOR(2, 14, 0)
+    QSKIP("ECDSA Signature is broken on Botan < 2.14.0");
+#endif
+    const auto publicKeyCredentialRequestOptions =
+        browserMessageBuilder()->getJsonObject(PublicKeyCredentialRequestOptions.toUtf8());
+    const auto privateKeyPem = QString("-----BEGIN PRIVATE KEY-----"
+                                       "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDCgjr6hNEP9npHR0dcB"
+                                       "ErT+Ctvf7lRhJX/qEAW+CLLq6jT0KNEnR90bUc7ySNn3PzqhZANiAAR6hYBkWVUF"
+                                       "C00zncPqan6tiFhRR7J6niZ8mXwAZYCg5c5pm6lzQD7Al+hQdDNMfMggYDHVcYwQ"
+                                       "oNadRCSWLv6ZCCO3Dl+iWxr1fKQVHFxeC+7Mz9LY8xh4E+XCO4cf8Ig="
+                                       "-----END PRIVATE KEY-----");
+
+    const auto authenticatorData = browserMessageBuilder()->getArrayFromHexString(
+        "bfabc37432958b063360d3ad6461c9c4735ae7f8edd46592a5e0f01452b2e4b50d00000000");
+    const auto clientData = browserMessageBuilder()->getArrayFromHexString(
+        "7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a225f304844306c32396957623759654b4f396552"
+        "77516545333753614649454574646941726f4b307446464d222c226f726967696e223a2268747470733a2f2f6578616d706c652e6f7267"
+        "222c2263726f73734f726967696e223a66616c73657d");
+
+    const auto signature = browserPasskeys()->buildSignature(authenticatorData, clientData, privateKeyPem);
+    QVERIFY(verifySignature(authenticatorData, clientData, signature, privateKeyPem, "EMSA1(SHA-384)"));
+}
+
+// https://www.w3.org/TR/webauthn-3/#sctn-test-vectors-packed-es512
+void TestPasskeys::testLoadingES512PrivateKeyFromPem()
+{
+#if BOTAN_VERSION_CODE < BOTAN_VERSION_CODE_FOR(2, 14, 0)
+    QSKIP("ECDSA Signature is broken on Botan < 2.14.0");
+#endif
+    const auto publicKeyCredentialRequestOptions =
+        browserMessageBuilder()->getJsonObject(PublicKeyCredentialRequestOptions.toUtf8());
+    // TODO: Replace
+    const auto privateKeyPem = QString("-----BEGIN PRIVATE KEY-----"
+                                       "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIAnb0+LBwqs8Vy7rlb"
+                                       "9Dd8vbHgGiZYve/vAlma1/ylx5DuoJohgwb2jXrDAIfpQZRH2+llpFzP1PgzvOwe"
+                                       "Y+uiTuOhgYkDgYYABAHFEiQHAWrzyeGI+doCN389snvqfbtQ3g4K6vWQiPAqGOtR"
+                                       "JdAljJ5GHWZnTYoSlIgqWfrJzekKcm5oGQ6gUXzsjgAqxeQ2Ir6aaBRli+k9I5Cb"
+                                       "vRXiJt9AD6+MUPN6Zl8VVLaGyZvV7aoTnYw9f0Le/UE7z4C3FVMHrehBcP0FlvF8"
+                                       "Gg=="
+                                       "-----END PRIVATE KEY-----");
+
+    const auto authenticatorData = browserMessageBuilder()->getArrayFromHexString(
+        "bfabc37432958b063360d3ad6461c9c4735ae7f8edd46592a5e0f01452b2e4b51900000000");
+    const auto clientData = browserMessageBuilder()->getArrayFromHexString(
+        "7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a22434e4d5a4447334c5055384d746c6d674d7a76"
+        "3136684a4e337a61677a5450564945734e65694b6f7a436279355046703067416f5848657a2d794c67386366306d6f66557669306c3653"
+        "313565416a6471716d31635637394f6d72616b7a6e544253706f666278644c3479484777525234476b6656363054685547337479353671"
+        "4a4d334b6577635a6b7679354e376134574674434f7a7671416f71553745445a6a7a6c7149454569436b222c226f726967696e223a2268"
+        "747470733a2f2f6578616d706c652e6f7267222c2263726f73734f726967696e223a66616c73657d");
+
+    const auto signature = browserPasskeys()->buildSignature(authenticatorData, clientData, privateKeyPem);
+    QVERIFY(verifySignature(authenticatorData, clientData, signature, privateKeyPem, "EMSA1(SHA-512)"));
 }
 
 void TestPasskeys::testLoadingRSAPrivateKeyFromPem()
@@ -413,6 +502,156 @@ void TestPasskeys::testCreatingAttestationObjectWithRSA()
     QCOMPARE(publicKey["-1"], predefinedModulus);
     QCOMPARE(publicKey["-2"], predefinedExponent);
 }
+
+#if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 14, 0)
+// Key from: https://github.com/randombit/botan/pull/5307/files
+void TestPasskeys::testLoadingMLDSAPrivateKeyFromPem()
+{
+    const auto publicKeyCredentialRequestOptions =
+        browserMessageBuilder()->getJsonObject(PublicKeyCredentialRequestOptions.toUtf8());
+
+    // ML-DSA-44
+    const auto privateKeyPem = QString("-----BEGIN PRIVATE KEY-----"
+                                       "MIIKPgIBADALBglghkgBZQMEAxEEggoqMIIKJgQgAAECAwQFBgcICQoLDA0ODxAR"
+                                       "EhMUFRYXGBkaGxwdHh8EggoA17K0clSq4NtF55MNSpjSyX2PE5fReJ2voXAksxbp"
+                                       "vsk5zg9/d/jbVkTc2jZr/kc0vZX0Nf+aYTqlSqQcLGlMBDKaB7H6u0j1KjCfEaGJ"
+                                       "j4SOIyL/5iPsgQ2zvuM2hYVKiCadoyDVEgv8/omhjjD3EU2DqkBKZGtsmXOJhg0S"
+                                       "Ui7gAG4jhIGRhmGbJg0RhmTUpigiGESCQCiYFGFIpmFMQkihkgjCOClRJEgIoSXC"
+                                       "CDEIxHEgFAkUg2wYp4CEEG7JwHAitWQIsGEMBwSYEkRRiGlZAEYikyBBBi5CtkwB"
+                                       "FkkUKExBqFGARgpRFlFaCCACIkTcmEnRMlHhMGXTwIWSqFESoWQAOSIJRmIcxwzZ"
+                                       "CG3QBiZSQIWARDCRBixQyAkkxYQalm1KmCyZBm2kRDIgp2RaMm4RtXAgkmEkE44E"
+                                       "hSwKSHLIoFHTCCqZIIBYJCAkB05ZFIgQpGRgwG3gso0bGQkgNCLAJEEJQ3EKISBh"
+                                       "ogFSIlIbgICaNAATk03TMikiFwqYkmkaFFEgJyGcwCBiooFIGGkahU2DRGlbIEED"
+                                       "EkLLGEYBqQ0MAjGDsCFaIkrIkgXZkGkEMGpLBkrSsgEcQECBQjJSMnJUpkBaGBAM"
+                                       "MhKSwoBSEmJcgigLtGwDQo1TEAwUAQ7hNlKIhCSRAgpjRiYgBikRwijQIEgCs2yi"
+                                       "NglahkjLtGGLRmLEQIIaiQkQAk0kskUgEiUkyQWIKIzJwE1ZSCIKJ27BNGRMkGBb"
+                                       "RFCChklDiARDsoxgMICiiC2EpG2MpinQxoRCBkaJiFEAqY0BSY3kOA2kBo3TlHFC"
+                                       "smwahGEboyhCtCgIoHEaxTHgoEwBN2UkKGIUKJAJEGHZQCIbM2AJApLQJIEgBAhJ"
+                                       "GESjIi1ciEQUmAikRmEBlWQLOQoMlFDKQGrSsiDAOAGCMI4TuQiRgIQUiCnAGJES"
+                                       "NQ2gJCLiBAbZwoUEKBIcyYkYAnLSQCnCCBLYBiqZlHGbuGgjhCkaIokURRHcgkRQ"
+                                       "lkUMRITAsgSapgVDhixEMm6IRCEgqEyaMHDjuC1jJogDJUkDQ4xIqAnKFHJTNE4S"
+                                       "QwgbpwRZMCLZlIDiNCKBQhKcMCqUNCZhBEUkJigTRglKMm0RKAkYuCViKBETQQ1B"
+                                       "shGQhEyLEhKixojJwDAiBgbSGI6EhjCQRFISiDHZIHETxShDBg4DMGDMpoRYJlJM"
+                                       "iAEe9yViyF/6Q6z6SSF/Kxcte7wUYg5tmApxqrvfDEXpogbssUI/7hXezBdgEwAU"
+                                       "nZIjzW5sbh+o5B/Hxkk4q2iQX9Pc2lDYcILn0NcdG8myuEyFUjyo/mytKUrfg74V"
+                                       "sQj/ch0MyHvD3Tp1kBhLDoRWY6kfyeHDxTph2GdCCwTwkjVXU7xloGNo/UEpX9CZ"
+                                       "JBMsb5H2eWTBQmdKclw0ORTEzs9YwHS8r0VYyXv3kR4Hqm0JOPLuK7PBqMWV1jXo"
+                                       "Q0L96gHcJLIRrS/Cgc935ZEQx6vFS/DIbUgLm+J2Rx3J1gPO6Yz9qz6fz7cDeTVg"
+                                       "VJ6kRQ+nsz+5FpxEtNJfucRX9JeRzT2gPqyWCVgTwQUTLM2k5j5JIozSPYofN4Vv"
+                                       "FC2TuQ2wn4KviSWMY6q4BHqAwDbJNX6iBG+NxjVPDFKV80K7QX08/rCx/TNiLCnh"
+                                       "TLvZLhNjxl69RQS3USMpuWcOMuGyxnpU5/GlX4ufnqBOjKOnBeYqPF5jc3Svt662"
+                                       "3ephLN4o8BogLXqk40ci0n3T+biYlNAZ/V1NcRnv43I7uhBMuLsJgeB03jr+IA2q"
+                                       "rq2CbMRfJE2/Qxr6s07733gkdNL9VxGPZGIUk07ZnLo7AD6NZ6ODb28Z/EGRDOUW"
+                                       "PuOumeuE1RTrdh5jaE6lb5eR0t1KrG5haLlIyBf3WiIqyw6M3APMSv6PZxV+GjY7"
+                                       "f67/nxcrmJE2d8Wh3QhenuTCIFLBr1gZMRZnPc07/F80uFXcxsd4hWSennH0PUrq"
+                                       "D0tyyn7aBXi6E9MaZY0tBgqaZv9p7RvnmXovsdJyPTj5v6vhj457PNqQbk6bXpQs"
+                                       "jq6ylgcOv9NklHqUDMl4vtZrN3SebV3Ne+jElEQOK4TOz++5jAvt+zxB4zWdLNcZ"
+                                       "f75yDEiqbGtkZcHuY+NWnCrcdESRNwt/eCb+C3eh0Z1kEB0DK5GBBrQtLvc3R+Vg"
+                                       "H+S6UPI+3lIfAxqBfRUpSkNyLoN4eEttsM8bqeiukR2SAbnOnMMBnG9cJ8uY2iYU"
+                                       "S2QiWnyTKzD3YeeKLVmh2Lg+xjRKL23UfnZXBtAL9KeaapJsO6kdgSyPLHl6sXln"
+                                       "CeXRaFZ3gpNSnwKG0BXDtTmWGWQqMz6eWT1uP1NTmUII6eajMoUdf2UlIqkouRfi"
+                                       "fi1tQhN9/i6/pvscZ7JsAlRShoX369vjFaaOqi2naeip9C0+YAB8cTMJJrLAAS2D"
+                                       "6tTk/R7YcszRlyIB0rAn81RawtMM14vB10D+zLxvwqBEbG4w6sUfWmkJiqLUR/II"
+                                       "W05OS5LMwmkh0t5HhRjNCQziZ66i0nraV/2ItJdtifuEPNzPSadsomeeaAG/p/sD"
+                                       "GJb7UGKXBLmSOTa7XdOFMREhyt+xGZXlm3MDTPZ+0Dq4E4Z2SNAlgoCH6Umpr9Fr"
+                                       "ldctmbHtyiV6rBMv+3oHCa7VqcD/BfsPK78oQJ7te19YAb6WTO0Bnhy3hR04UfEC"
+                                       "kGdOGf+wCLMBxKz2QaK7FCFuHWnKv1K17yJ0lrDzB5moVdEX+tN0Sm+jNQPqeYtS"
+                                       "3dfuVCZgnb/NPwwTsWTWwFH37UoRlxmnEuOI0yhAIIH/E1S1VNLCN6/tOxUcS6jp"
+                                       "9L3rhJmjBm4mu8aeivCJ3scXMdHcUp6rF+9zdHNMD+R1SUyDg2vdNKA7m8iZFHFg"
+                                       "Yb+5jsbmHD7UQ47cryUkPGRwhrnqcBiw2aigsAzssAq94kmNacIzYQGncsvk9XFS"
+                                       "P1G9BYgs3zWLhJzBQKofryJCOhKFHODjP9SJdaSVn6XF/kGMk5CBkatudBt3v+As"
+                                       "vWmO55XEZtYVYZ5kQTgsbqwBg07pq3POqAu+I1x42pG9ebb4L4mXhdaHANOT5nXC"
+                                       "Ik1rehrSEyBJVnmtrtcBZ7UIZnE6UxCdt7b32BME7N/YOzGbHvJIMGtFrSnn3cyG"
+                                       "PaxWBItdaeoXUBH3YUwAqGqGPN4YcqiTKHi5rH4axb2kmXtyBk8M119MgU4DTeEa"
+                                       "y5ATz36pJrTn6qzgcMe6IYjvrS5DHhIj1F3QXE2EA8LkXO5kE+y+dSfoc+RVxOYQ"
+                                       "phg5qswL1W0kg+ePKYtmpHjrL1WMuvyoa+hHuusCxbIWyM2I/qTfJJsJ5nCiBwOr"
+                                       "rCSwqRq8SlZGYBRCuhC+z9MJk4gAUdB/VqBak3nnqOa+/uPyL6oQY5j3cGAG5C6b"
+                                       "4e+J0lwnLxGpUJXFh9cTcyKE3p29PHIXsGieIdjrD/aWaA=="
+                                       "-----END PRIVATE KEY-----");
+
+    const auto authenticatorData =
+        browserMessageBuilder()->getArrayFromBase64("dKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvAFAAAAAA");
+    const auto clientData = browserMessageBuilder()->getArrayFromBase64(
+        "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOXozNnZUZlFUTDk1TGY3V25aZ3l0ZTdvaEdlRi1YUmlMeGtMLUx1R1Uxem9wUm"
+        "1NSVVBMUxWd3pHcHlJbTFmT0JuMVFuUmEwUUgyN0FEQWFKR0h5c1EiLCJvcmlnaW4iOiJodHRwczovL3dlYmF1dGhuLmlvIiwiY3Jvc3NPcmln"
+        "aW4iOmZhbHNlfQ");
+
+    const auto signature = browserPasskeys()->buildSignature(authenticatorData, clientData, privateKeyPem);
+    QVERIFY(verifyMLDSASignature(authenticatorData, clientData, signature, privateKeyPem));
+}
+
+void TestPasskeys::testCreatingAttestationObjectWithMLDSA()
+{
+    const auto id = QString("yrzFJ5lwcpTwYMOdXSmxF5b5cYQlqBMzbbU_d-oFLO8");
+
+    // https://www.rfc-editor.org/info/rfc9964/#appendix-A.1
+    const auto predefinedPublicKey = QString("unH59k4RuutY-pxvu24U5h8YZD2rSVtHU5qRZsoBmBMcRPgmu9VuNOVdteXi"
+                                             "1zNIXjnqJg_GAAxepLqA00Vc3lO0bzRIKu39VFD8Lhuk8l0V-cFEJC-zm7UihxiQMMUEmOFx"
+                                             "e3x1ixkKZ0jqmqP3rKryx8tSbtcXyfea64QhT6XNje2SoMP6FViBDxLHBQo2dwjRls0k5a-X"
+                                             "SQSu2OTOiHLoaWsLe8pQ5FLNfTDqmkrawDEdZyxr3oSWJAsHQxRjcIiVzZuvwxYy1zl2STiP"
+                                             "2vy_fTBaPemkleynQzqPg7oPCyXEE8bjnJbrfWkbNNN8438e6tHPIX4l7zTuzz98YPhLjt_d"
+                                             "6EBdT4MldsYe-Y4KLyjaGHcAlTkk9oa5RhRwW89T0z_t1DSO3dvfKLUGXh8gd1BD6Fz5Mfgp"
+                                             "F5NjoafnQEqDjsAAhrCXY4b-Y3yYJEdX4_dp3dRGdHG_rWcPmgX4JG7lCnser4f8QGnDriqi"
+                                             "AzJYEXeS8LzUngg_0bx0lqv_KcyU5IaLISFO0xZSU5mmEPvdSoDnyAcV8pV44qhLtAvd29n0"
+                                             "ehG259oRihtljTWeiu9V60a1N2tbZVl5mEqSK-6_xZvNYA1TCdzNctvweH24unV7U3wer9XA"
+                                             "9Q6kvJWDVJ4oKaQsKMrCSMlteBJMRxWbGK7ddUq6F7GdQw-3j2M-qdJvVKm9UPjY9rc1lPgo"
+                                             "l25-oJxTu7nxGlbJUH-4m5pevAN6NyZ6lfhbjWTKlxkrEKZvQXs_Yf6cpXEwpI_ZJeriq1UC"
+                                             "1XHIpRkDwdOY9MH3an4RdDl2r9vGl_IwlKPNdh_5aF3jLgn7PCit1FNJAwC8fIncAXgAlgcX"
+                                             "IpRXdfJk4bBiO89GGccSyDh2EgXYdpG3XvNgGWy7npuSoNTE7WIyblAk13UQuO4sdCbMIuri"
+                                             "CdyfE73mvwj15xgb07RZRQtFGlFTmnFcIdZ90zDrWXDbANntv7KCKwNvoTuv64bY3HiGbj-N"
+                                             "Q-U9eMylWVpvr4hrXcES8c9K3PqHWADZC0iIOvlzFv4VBoc_wVflcOrL_SIoaNFCNBAZZq-2"
+                                             "v5lAgpJTqVOtqJ_HVraoSfcKy5g45p-qULunXj6Jwq21fobQiKubBKKOZwcJFyJD7F4ACKXO"
+                                             "rz-HIvSHMCWW_9dVrRuCpJw0s0aVFbRqopDNhu446nqb4_EDYQM1tTHMozPd_jKxRRD0sH75"
+                                             "X8ZoToxFSpLBDbtdWcenxj-zBf6IGWfZnmaetjKEBYJWC7QDQx1A91pJVJCEgieCkoIfTqke"
+                                             "QuePpIyu48g2FG3P1zjRF-kumhUTfSjo5qS0YiZQy0E1BMs6M11EvuxXRsHClLHoy5nLYI2S"
+                                             "j4zjVjYyxSHyPRPGGo9hwB34yWxzYNtPPGiqXS_dNCpi_zRZwRY4lCGrQ-hYTEWIK1Dm5Olt"
+                                             "tvC4_eiQ1dv63NiGkLRJ5kJA3bICN0fzCDY-MBqnd1cWn8YVBijVkgtaoascjL9EywDgJdeH"
+                                             "nXK0eeOvUxHHhXJVkNqcibn8O4RQdpVU60TSA-uiu675ytIjcBHC6kTv8A8pmkj_4oypPd-F"
+                                             "92YIJC741swkYQoeIHj8rE-ThcMUkF7KqC5VORbZTRp8HsZSqgiJcIPaouuxd1-8Rxrid3fX"
+                                             "kE6p8bkrysPYoxWEJgh7ZFsRCPDWX-yTeJwFN0PKFP1j0F6YtlLfK5wv-c4F8ZQHA_-yc_gO"
+                                             "Dicy7KmWDZgbTP07e7gEWzw4MFRrndjbDQ");
+    const auto predefinedPrivateKey = QString("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+
+    // Force algorithm to ML-DSA-44
+    QJsonArray pubKeyCredParams;
+    pubKeyCredParams.append(QJsonObject({{"type", "public-key"}, {"alg", WebAuthnAlgorithms::MLDSA44}}));
+
+    const auto publicKeyCredentialOptions = browserMessageBuilder()->getJsonObject(PublicKeyCredentialOptions.toUtf8());
+    QJsonObject credentialCreationOptions;
+    browserPasskeysClient()->getCredentialCreationOptions(
+        publicKeyCredentialOptions, QString("https://webauthn.io"), &credentialCreationOptions);
+    credentialCreationOptions["credTypesAndPubKeyAlgs"] = pubKeyCredParams;
+
+    auto rpIdHash = browserMessageBuilder()->getSha256HashAsBase64(QString("webauthn.io"));
+    QCOMPARE(rpIdHash, QString("dKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvA"));
+
+    TestingVariables testingVariables = {id, predefinedPublicKey, predefinedPrivateKey, QString()};
+    const auto alg = browserPasskeys()->getAlgorithmFromPublicKey(credentialCreationOptions);
+    auto credentialPrivateKey = browserPasskeys()->buildCredentialPrivateKey(alg, testingVariables);
+    auto result = browserPasskeys()->buildAttestationObject(
+        credentialCreationOptions, "", id, credentialPrivateKey.cborEncodedPublicKey, testingVariables);
+
+    // Double check that the result can be decoded
+    BrowserCbor browserCbor;
+    auto attestationJsonObject = browserCbor.getJsonFromCborData(result);
+
+    // Parse authData
+    auto authDataJsonObject = attestationJsonObject["authData"].toString();
+    auto authDataArray = browserMessageBuilder()->getArrayFromBase64(authDataJsonObject);
+    QVERIFY(authDataArray.size() >= 37);
+
+    auto authData = browserPasskeys()->parseAuthData(authDataArray);
+    auto credentialData = authData["credentialData"].toObject();
+    auto publicKey = credentialData["publicKey"].toObject();
+
+    // The attestationObject should include the same ID after decoding with the response root
+    QCOMPARE(credentialData["credentialId"].toString(), QString("yrzFJ5lwcpTwYMOdXSmxF5b5cYQlqBMzbbU_d-oFLO8"));
+    QCOMPARE(authData["rpIdHash"].toString(), QString("dKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvA"));
+    QCOMPARE(publicKey["1"], WebAuthnCoseKeyType::AKP);
+    QCOMPARE(publicKey["3"], WebAuthnAlgorithms::MLDSA44);
+    QCOMPARE(publicKey["-1"], predefinedPublicKey);
+}
+#endif
 
 void TestPasskeys::testRegister()
 {

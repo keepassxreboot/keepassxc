@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2025 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -24,6 +24,25 @@
 
 #include <QList>
 #include <QUrl>
+
+#include <botan/version.h>
+
+#if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 14, 0)
+const static auto SupportedAlgorithms = QList<WebAuthnAlgorithms>({WebAuthnAlgorithms::ES256,
+                                                                   WebAuthnAlgorithms::ES384,
+                                                                   WebAuthnAlgorithms::ES512,
+                                                                   WebAuthnAlgorithms::RS256,
+                                                                   WebAuthnAlgorithms::EDDSA,
+                                                                   WebAuthnAlgorithms::MLDSA44,
+                                                                   WebAuthnAlgorithms::MLDSA65,
+                                                                   WebAuthnAlgorithms::MLDSA87});
+#else
+const static auto SupportedAlgorithms = QList<WebAuthnAlgorithms>({WebAuthnAlgorithms::ES256,
+                                                                   WebAuthnAlgorithms::ES384,
+                                                                   WebAuthnAlgorithms::ES512,
+                                                                   WebAuthnAlgorithms::RS256,
+                                                                   WebAuthnAlgorithms::EDDSA});
+#endif
 
 Q_GLOBAL_STATIC(PasskeyUtils, s_passkeyUtils);
 
@@ -164,8 +183,7 @@ QJsonArray PasskeyUtils::parseCredentialTypes(const QJsonArray& credentialTypes)
             }
 
             const auto currentAlg = currentObject["alg"].toInt();
-            if (currentAlg != WebAuthnAlgorithms::ES256 && currentAlg != WebAuthnAlgorithms::RS256
-                && currentAlg != WebAuthnAlgorithms::EDDSA) {
+            if (!isSupportedAlgorithm(currentAlg)) {
                 continue;
             }
 
@@ -307,6 +325,11 @@ bool PasskeyUtils::isUserVerificationRequired(const QJsonObject& authenticatorSe
                && BrowserPasskeys::SUPPORT_USER_VERIFICATION);
 }
 
+bool PasskeyUtils::isSupportedAlgorithm(const int alg) const
+{
+    return SupportedAlgorithms.contains(alg);
+}
+
 ExtensionResult PasskeyUtils::buildExtensionData(QJsonObject& extensionObject) const
 {
     const QStringList allowedKeys = {"credProps", "uvm"};
@@ -402,4 +425,33 @@ QString PasskeyUtils::getUsernameFromEntry(const Entry* entry) const
     return entry->attributes()->hasKey(EntryAttributes::KPXC_PASSKEY_USERNAME)
                ? entry->attributes()->value(EntryAttributes::KPXC_PASSKEY_USERNAME)
                : entry->attributes()->value(EntryAttributes::KPEX_PASSKEY_USERNAME);
+}
+
+// Gets padding/hash from Botan EC_Group
+QString PasskeyUtils::GetECDSAHash(const Botan::EC_Group& group) const
+{
+    if (group == Botan::EC_Group("secp256r1")) {
+        return "EMSA1(SHA-256)";
+    } else if (group == Botan::EC_Group("secp384r1")) {
+        return "EMSA1(SHA-384)";
+    } else if (group == Botan::EC_Group("secp521r1")) {
+        return "EMSA1(SHA-512)";
+    }
+
+    return {};
+}
+
+// Gets EC_Group name from algorithm
+QString PasskeyUtils::GetECGroupFromOID(const int alg) const
+{
+    switch (alg) {
+    case WebAuthnAlgorithms::ES256:
+        return "secp256r1";
+    case WebAuthnAlgorithms::ES384:
+        return "secp384r1";
+    case WebAuthnAlgorithms::ES512:
+        return "secp521r1";
+    default:
+        return {};
+    }
 }

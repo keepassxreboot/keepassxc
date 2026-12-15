@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2024 KeePassXC Team <team@keepassxc.org>
+ *  Copyright (C) 2026 KeePassXC Team <team@keepassxc.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -46,7 +46,8 @@ QByteArray BrowserCbor::cborEncodeAttestation(const QByteArray& authData) const
 }
 
 // https://w3c.github.io/webauthn/#authdata-attestedcredentialdata-credentialpublickey
-QByteArray BrowserCbor::cborEncodePublicKey(int alg, const QByteArray& first, const QByteArray& second) const
+// https://www.rfc-editor.org/info/rfc9964/ for ML-DSA
+QByteArray BrowserCbor::cborEncodePublicKey(const int alg, const QByteArray& first, const QByteArray& second) const
 {
     const auto keyType = getCoseKeyType(alg);
     if (keyType == 0) {
@@ -54,14 +55,16 @@ QByteArray BrowserCbor::cborEncodePublicKey(int alg, const QByteArray& first, co
     }
 
     const auto curveParameter = getCurveParameter(alg);
-    if ((alg == WebAuthnAlgorithms::ES256 || alg == WebAuthnAlgorithms::EDDSA) && curveParameter == 0) {
+    if ((alg == WebAuthnAlgorithms::ES256 || alg == WebAuthnAlgorithms::ES384 || alg == WebAuthnAlgorithms::ES512
+         || alg == WebAuthnAlgorithms::EDDSA)
+        && curveParameter == 0) {
         return {};
     }
 
     QByteArray result;
     QCborStreamWriter writer(&result);
 
-    if (alg == WebAuthnAlgorithms::ES256) {
+    if (alg == WebAuthnAlgorithms::ES256 || alg == WebAuthnAlgorithms::ES384 || alg == WebAuthnAlgorithms::ES512) {
         writer.startMap(5);
 
         // Key type
@@ -122,6 +125,23 @@ QByteArray BrowserCbor::cborEncodePublicKey(int alg, const QByteArray& first, co
 
         // Public key
         writer.append(-2);
+        writer.append(first);
+
+        writer.endMap();
+    } else if (alg == WebAuthnAlgorithms::MLDSA44 || alg == WebAuthnAlgorithms::MLDSA65
+               || alg == WebAuthnAlgorithms::MLDSA87) {
+        writer.startMap(3);
+
+        // Key type
+        writer.append(1);
+        writer.append(keyType);
+
+        // Algorithm
+        writer.append(3);
+        writer.append(alg);
+
+        // Public key
+        writer.append(-1);
         writer.append(first);
 
         writer.endMap();
@@ -257,14 +277,17 @@ unsigned int BrowserCbor::getCoseKeyType(int alg) const
 {
     switch (alg) {
     case WebAuthnAlgorithms::ES256:
-        return WebAuthnCoseKeyType::EC2;
     case WebAuthnAlgorithms::ES384:
     case WebAuthnAlgorithms::ES512:
-        return WebAuthnCoseKeyType::INVALID_COSE_KEY_TYPE;
+        return WebAuthnCoseKeyType::EC2;
     case WebAuthnAlgorithms::EDDSA:
         return WebAuthnCoseKeyType::OKP;
     case WebAuthnAlgorithms::RS256:
         return WebAuthnCoseKeyType::RSA;
+    case WebAuthnAlgorithms::MLDSA44:
+    case WebAuthnAlgorithms::MLDSA65:
+    case WebAuthnAlgorithms::MLDSA87:
+        return WebAuthnCoseKeyType::AKP;
     default:
         return WebAuthnCoseKeyType::INVALID_COSE_KEY_TYPE;
     }
