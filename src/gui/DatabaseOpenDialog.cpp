@@ -26,6 +26,11 @@
 #include <QLayout>
 #include <QShortcut>
 
+#ifdef Q_OS_WIN
+#include <QtGui/private/qguiapplication_p.h>
+#include <QtGui/qpa/qplatformintegration.h>
+#endif
+
 DatabaseOpenDialog::DatabaseOpenDialog(QWidget* parent)
     : QDialog(parent)
     , m_view(new DatabaseOpenWidget(this))
@@ -40,6 +45,12 @@ DatabaseOpenDialog::DatabaseOpenDialog(QWidget* parent)
 #endif
     // block input to the main window/application while the dialog is open
     setWindowModality(Qt::ApplicationModal);
+#ifdef Q_OS_WIN
+    using QWindowsApplication = QNativeInterface::Private::QWindowsApplication;
+    if (auto* app = dynamic_cast<QWindowsApplication*>(QGuiApplicationPrivate::platformIntegration())) {
+        app->setWindowActivationBehavior(QWindowsApplication::AlwaysActivateWindow);
+    }
+#endif
 
     connect(m_view, &DatabaseOpenWidget::dialogFinished, this, &DatabaseOpenDialog::complete);
 

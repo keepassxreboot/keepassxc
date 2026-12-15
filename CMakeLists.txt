@@ -453,6 +453,9 @@ elseif(APPLE)
             ENV PATH)
 else()
     find_package(Qt6 COMPONENTS ${QT_COMPONENTS} REQUIRED)
+    if(Qt6_VERSION VERSION_GREATER_EQUAL "6.9.0")
+        find_package(Qt6 COMPONENTS GuiPrivate REQUIRED)
+    endif()
 endif()
 
 # Minimum Qt version check
