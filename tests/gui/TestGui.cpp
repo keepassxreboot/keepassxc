@@ -2234,6 +2234,10 @@ void TestGui::testShortcutConfig()
     }
     QVERIFY(actionIndex.isValid());
 
+    settingsWidget->show();
+    table->scrollTo(actionIndex);
+    QCoreApplication::processEvents();
+
     auto tabModifier = Qt::ControlModifier;
 #ifdef Q_OS_LINUX
     tabModifier = Qt::AltModifier;
