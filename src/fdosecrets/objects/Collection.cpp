@@ -219,10 +219,8 @@ namespace FdoSecrets
             return ret;
         }
 
-        if (backendLocked()) {
-            // searchItems should work, whether `this` is locked or not.
-            // however, we can't search items the same way as in gnome-keying,
-            // because there's no database at all when locked.
+        if (!m_exposedGroup || backendLocked()) {
+            // The database may be locked or its exposed group not yet available during unlock.
             return {};
         }
 
@@ -640,6 +638,10 @@ namespace FdoSecrets
 
     Group* Collection::findCreateGroupByPath(const QString& groupPath)
     {
+        if (!m_exposedGroup) {
+            return nullptr;
+        }
+
         auto group = m_exposedGroup->findGroupByPath(groupPath);
         if (group) {
             return group;
@@ -653,6 +655,9 @@ namespace FdoSecrets
 
         // create parent group
         auto parentGroup = findCreateGroupByPath(groups.join('/'));
+        if (!parentGroup) {
+            return nullptr;
+        }
 
         // create this group
         group = new Group();
@@ -677,6 +682,9 @@ namespace FdoSecrets
 
         auto itemName = components.takeLast();
         Group* group = findCreateGroupByPath(components.join('/'));
+        if (!group) {
+            return nullptr;
+        }
 
         // create new Entry in backend
         auto* entry = new Entry();

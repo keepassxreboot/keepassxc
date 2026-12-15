@@ -34,6 +34,7 @@ private slots:
 
     void testAndConcatenationInSearch();
     void testSearch();
+    void testNullGroup();
     void testAllAttributesAreSearched();
     void testSearchTermParser();
     void testCustomAttributesAreSearched();
