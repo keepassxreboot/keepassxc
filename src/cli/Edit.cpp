@@ -80,7 +80,7 @@ int Edit::executeWithDatabase(QSharedPointer<Database> database, QSharedPointer<
         }
     }
 
-    Entry* entry = database->rootGroup()->findEntryByPath(entryPath);
+    Entry* entry = Utils::findEntry(database->rootGroup(), entryPath);
     if (!entry) {
         err << QObject::tr("Could not find entry with path %1.").arg(entryPath) << Qt::endl;
         return EXIT_FAILURE;

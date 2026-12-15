@@ -42,13 +42,13 @@ int Move::executeWithDatabase(QSharedPointer<Database> database, QSharedPointer<
     const QString& entryPath = args.at(1);
     const QString& destinationPath = args.at(2);
 
-    Entry* entry = database->rootGroup()->findEntryByPath(entryPath);
+    Entry* entry = Utils::findEntry(database->rootGroup(), entryPath);
     if (!entry) {
         err << QObject::tr("Could not find entry with path %1.").arg(entryPath) << Qt::endl;
         return EXIT_FAILURE;
     }
 
-    Group* destinationGroup = database->rootGroup()->findGroupByPath(destinationPath);
+    Group* destinationGroup = Utils::findGroup(database->rootGroup(), destinationPath);
     if (!destinationGroup) {
         err << QObject::tr("Could not find group with path %1.").arg(destinationPath) << Qt::endl;
         return EXIT_FAILURE;

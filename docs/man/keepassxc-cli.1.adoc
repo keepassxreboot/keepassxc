@@ -31,6 +31,11 @@ keepassxc-cli - command line interface for the KeePassXC password manager
 *keepassxc-cli* is the command line interface for the *KeePassXC* password manager.
 It provides the ability to query and modify the entries of a KeePass database, directly from the command line.
 
+Commands that take an existing <__entry__> or <__group__> accept either its path or its UUID.
+The UUID can be given as printed by *show -a Uuid* (with or without braces and dashes) or as 32 hexadecimal digits.
+A path is tried first, so an entry or group whose name looks like a UUID is still found by its path.
+UUIDs are useful when several entries share the same path.
+
 == COMMANDS
 *add* [_options_] <__database__> <__entry__>::
   Adds a new entry to a database.

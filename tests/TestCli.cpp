@@ -2259,6 +2259,101 @@ void TestCli::testShow()
                         "testattribute1: a\n"));
 }
 
+void TestCli::testFindByUuid()
+{
+    // Two entries with the same path can only be told apart by UUID.
+    auto db = readDatabase();
+    QVERIFY(db);
+    auto* first = new Entry();
+    first->setUuid(QUuid::createUuid());
+    first->setTitle("Twin");
+    first->setUsername("first");
+    first->setGroup(db->rootGroup());
+    auto* second = new Entry();
+    second->setUuid(QUuid::createUuid());
+    second->setTitle("Twin");
+    second->setUsername("second");
+    second->setGroup(db->rootGroup());
+    // An entry whose title is another entry's UUID: the path must still win.
+    auto* decoy = new Entry();
+    decoy->setUuid(QUuid::createUuid());
+    decoy->setTitle(Tools::uuidToHex(first->uuid()));
+    decoy->setUsername("decoy");
+    decoy->setGroup(db->rootGroup());
+    const auto firstUuid = first->uuid();
+    const auto secondUuid = second->uuid();
+    const auto generalUuid = db->rootGroup()->findGroupByPath("/General")->uuid();
+    QVERIFY(db->saveAs(m_dbFile->fileName()));
+
+    Show showCmd;
+    // The form printed by `show -a Uuid`.
+    setInput("a");
+    execCmd(showCmd, {"show", "-a", "UserName", m_dbFile->fileName(), secondUuid.toString()});
+    m_stderr->readLine(); // skip password prompt
+    QCOMPARE(m_stderr->readAll(), QByteArray());
+    QCOMPARE(m_stdout->readAll(), QByteArray("second\n"));
+
+    // Without braces.
+    setInput("a");
+    execCmd(showCmd, {"show", "-a", "UserName", m_dbFile->fileName(), secondUuid.toString(QUuid::WithoutBraces)});
+    m_stderr->readLine();
+    QCOMPARE(m_stdout->readAll(), QByteArray("second\n"));
+
+    // 32 hex digits: the decoy's title is exactly this, and paths win.
+    setInput("a");
+    execCmd(showCmd, {"show", "-a", "UserName", m_dbFile->fileName(), Tools::uuidToHex(firstUuid)});
+    m_stderr->readLine();
+    QCOMPARE(m_stdout->readAll(), QByteArray("decoy\n"));
+    // ...while the braced form still finds the entry with that UUID.
+    setInput("a");
+    execCmd(showCmd, {"show", "-a", "UserName", m_dbFile->fileName(), firstUuid.toString()});
+    m_stderr->readLine();
+    QCOMPARE(m_stdout->readAll(), QByteArray("first\n"));
+
+    // An unknown UUID is reported like an unknown path.
+    const auto unknown = QUuid::createUuid().toString();
+    setInput("a");
+    execCmd(showCmd, {"show", m_dbFile->fileName(), unknown});
+    m_stderr->readLine();
+    QCOMPARE(m_stderr->readAll(), QString("Could not find entry with path %1.\n").arg(unknown).toUtf8());
+
+    // Move the second twin into a group addressed by UUID.
+    Move moveCmd;
+    setInput("a");
+    execCmd(moveCmd, {"mv", m_dbFile->fileName(), secondUuid.toString(), generalUuid.toString()});
+    m_stderr->readLine();
+    QCOMPARE(m_stderr->readAll(), QByteArray());
+    db = readDatabase();
+    QCOMPARE(db->rootGroup()->findEntryByUuid(secondUuid)->group()->uuid(), generalUuid);
+    QCOMPARE(db->rootGroup()->findEntryByUuid(firstUuid)->group(), db->rootGroup());
+
+    // "/Twin" is ambiguous again once a new twin is added: remove the new one by UUID.
+    auto* third = new Entry();
+    third->setUuid(QUuid::createUuid());
+    third->setTitle("Twin");
+    third->setGroup(db->rootGroup());
+    const auto thirdUuid = third->uuid();
+    QVERIFY(db->saveAs(m_dbFile->fileName()));
+    Remove removeCmd;
+    setInput("a");
+    execCmd(removeCmd, {"rm", m_dbFile->fileName(), thirdUuid.toString()});
+    m_stderr->readLine();
+    QCOMPARE(m_stderr->readAll(), QByteArray());
+    QCOMPARE(m_stdout->readAll(), QByteArray("Successfully recycled entry Twin.\n"));
+    db = readDatabase();
+    QCOMPARE(db->rootGroup()->findEntryByUuid(firstUuid)->group(), db->rootGroup());
+    QCOMPARE(db->rootGroup()->findEntryByUuid(thirdUuid)->group(), db->metadata()->recycleBin());
+
+    // Remove a group by UUID.
+    RemoveGroup removeGroupCmd;
+    setInput("a");
+    execCmd(removeGroupCmd, {"rmdir", m_dbFile->fileName(), generalUuid.toString()});
+    m_stderr->readLine();
+    QCOMPARE(m_stderr->readAll(), QByteArray());
+    db = readDatabase();
+    QCOMPARE(db->rootGroup()->findGroupByUuid(generalUuid)->parentGroup(), db->metadata()->recycleBin());
+}
+
 void TestCli::testInvalidDbFiles()
 {
     Show showCmd;
