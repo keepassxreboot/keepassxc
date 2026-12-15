@@ -102,6 +102,37 @@ image::browser_confirm_access_dialog.png[,80%]
 .Fill Credentials
 image::browser_fill_credentials.png[,80%]
 
+==== Clear cache
+[WARNING]
+.Troubleshooting: Missing Extension Icon or Settings (APT / Firefox)
+====
+If you install `webext-keepassxc-browser` via `apt`, Firefox profiles created prior to the package installation may fail to recognize the new system extension due to Firefox's startup cache. As a result, the extension icon may disappear from the *Extensions* toolbar button, or the *Preferences* / *Options* page in `about:addons` may appear unavailable when opening Firefox.
+====
+
+=== Workaround
+
+To force Firefox to rebuild its extension cache and recognize the APT-installed package:
+
+. *Close Firefox completely:*
++
+[source,bash]
+----
+killall firefox
+----
+
+. *Clear the Firefox startup cache directory:*
++
+[source,bash]
+----
+rm -rf ~/.cache/mozilla/firefox/
+----
++
+_(This only removes temporary page and extension startup caches—your profile settings, bookmarks, history, and passwords in `~/.mozilla/` remain untouched.)_
+
+. *Relaunch Firefox:*
++
+The extension icon will now appear in the toolbar and the *Preferences* menu in `about:addons` will be fully accessible.
+
 === Generate Passwords
 The KeePassXC-Browser Extension also lets you generate passwords directly in your browser. 
 This feature can be used for websites with existing credentials as well as for new websites. 
