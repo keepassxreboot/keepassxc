@@ -130,6 +130,7 @@ set(gui_SOURCES
         gui/MergeDialog.cpp
         gui/MessageBox.cpp
         gui/MessageWidget.cpp
+        gui/PasswordCharactersDialog.cpp
         gui/PasswordWidget.cpp
         gui/PasswordGeneratorWidget.cpp
         gui/ApplicationSettingsWidget.cpp

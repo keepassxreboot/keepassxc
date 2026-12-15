@@ -38,6 +38,7 @@ public:
     explicit PasswordWidget(QWidget* parent = nullptr);
     ~PasswordWidget() override;
     void enablePasswordGenerator();
+    void enablePasswordCharacters();
     void setRepeatPartner(PasswordWidget* repeatPartner);
     void setQualityVisible(bool state);
 
@@ -49,6 +50,7 @@ public:
 signals:
     void textChanged(QString text);
     void requestPlaceholderResolution(const QString& rawText, QString& resolvedText);
+    void passwordCharactersRequested(const QString& password);
 
 public slots:
     void setText(const QString& text);
@@ -78,6 +80,7 @@ private:
     QPointer<QAction> m_correctAction;
     QPointer<QAction> m_toggleVisibleAction;
     QPointer<QAction> m_passwordGeneratorAction;
+    QPointer<QAction> m_passwordCharactersAction;
     QPointer<QAction> m_capslockAction;
     QPointer<PasswordWidget> m_repeatPasswordWidget;
     QPointer<PasswordWidget> m_parentPasswordWidget;

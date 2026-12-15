@@ -19,11 +19,11 @@
 #include "EntryPreviewWidget.h"
 #include "ui_EntryPreviewWidget.h"
 
-#include "Application.h"
 #include "core/Clock.h"
 #include "core/Config.h"
 #include "core/Totp.h"
 #include "gui/Font.h"
+#include "gui/GuiTools.h"
 #include "gui/Icons.h"
 #include "keeshare/KeeShare.h"
 #include "keeshare/KeeShareSettings.h"
@@ -51,6 +51,7 @@ EntryPreviewWidget::EntryPreviewWidget(QWidget* parent)
     m_ui->entryCloseButton->setIcon(icons()->icon("arrow-collapse-down"));
     m_ui->toggleUsernameButton->setIcon(icons()->onOffIcon("password-show", true));
     m_ui->togglePasswordButton->setIcon(icons()->onOffIcon("password-show", true));
+    m_ui->passwordCharactersButton->setIcon(icons()->icon("system-search"));
     m_ui->toggleEntryNotesButton->setIcon(icons()->onOffIcon("password-show", true));
     m_ui->toggleGroupNotesButton->setIcon(icons()->onOffIcon("password-show", true));
 
@@ -72,6 +73,11 @@ EntryPreviewWidget::EntryPreviewWidget(QWidget* parent)
     connect(m_ui->entryCloseButton, SIGNAL(clicked()), SLOT(hide()));
     connect(m_ui->toggleUsernameButton, SIGNAL(clicked(bool)), SLOT(setUsernameVisible(bool)));
     connect(m_ui->togglePasswordButton, SIGNAL(clicked(bool)), SLOT(setPasswordVisible(bool)));
+    connect(m_ui->passwordCharactersButton, &QToolButton::clicked, this, [this] {
+        if (m_currentEntry) {
+            emit passwordCharactersRequested(m_currentEntry->resolveMultiplePlaceholders(m_currentEntry->password()));
+        }
+    });
     connect(m_ui->toggleEntryNotesButton, SIGNAL(clicked(bool)), SLOT(setEntryNotesVisible(bool)));
     connect(m_ui->toggleGroupNotesButton, SIGNAL(clicked(bool)), SLOT(setGroupNotesVisible(bool)));
     connect(m_ui->entryTabWidget, SIGNAL(tabBarClicked(int)), SLOT(updateTabIndexes()), Qt::QueuedConnection);
@@ -283,17 +289,11 @@ void EntryPreviewWidget::setPasswordVisible(bool state)
     if (state) {
         if (config()->get(Config::GUI_ColorPasswords).toBool()) {
             // Show the password in color
-            // clang-format off
             QString html;
-            const auto dark = kpxcApp->isDarkTheme();
             for (const auto c : password) {
-                const auto color = c.isDigit()   ? (dark ? "lightblue" : "blue")
-                                   : c.isUpper() ? (dark ? "lightgreen" : "darkgreen")
-                                   : c.isLower() ? (dark ? "yellow" : "red")
-                                                 : (dark ? "white" : "black");
-                html += "<span style=\"color: " + QString(color) + ";\">" + QString(c).toHtmlEscaped() + "</span>";
+                const auto color = GuiTools::passwordCharacterColor(c.unicode()).name();
+                html += "<span style=\"color: " + color + ";\">" + QString(c).toHtmlEscaped() + "</span>";
             }
-            // clang-format on
             m_ui->entryPasswordLabel->setTextFormat(Qt::RichText);
             m_ui->entryPasswordLabel->setText(html);
         } else {
@@ -366,6 +366,9 @@ void EntryPreviewWidget::updateEntryGeneralTab()
         setPasswordVisible(true);
         m_ui->togglePasswordButton->setVisible(false);
     }
+
+    m_ui->passwordCharactersButton->setVisible(
+        !m_currentEntry->resolveMultiplePlaceholders(m_currentEntry->password()).isEmpty());
 
     auto hasNotes = !m_currentEntry->notes().isEmpty();
     auto hideNotes = config()->get(Config::Security_HideNotes).toBool();
