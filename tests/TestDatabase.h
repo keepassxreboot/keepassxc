@@ -29,6 +29,7 @@ private slots:
     void initTestCase();
     void testOpen();
     void testSave();
+    void testFileHashes();
     void testSaveAs();
     void testSignals();
     void testEmptyRecycleBinOnDisabled();

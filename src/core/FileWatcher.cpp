@@ -26,6 +26,10 @@
 FileWatcher::FileWatcher(QObject* parent)
     : QObject(parent)
 {
+    m_fileWatcher.setParent(this);
+    m_fileChangeDelayTimer.setParent(this);
+    m_fileIgnoreDelayTimer.setParent(this);
+    m_fileChecksumTimer.setParent(this);
     connect(&m_fileWatcher, SIGNAL(fileChanged(QString)), SLOT(checkFileChanged()));
     connect(&m_fileChecksumTimer, SIGNAL(timeout()), SLOT(checkFileChanged()));
     connect(&m_fileChangeDelayTimer, &QTimer::timeout, this, [this] { emit fileChanged(m_filePath); });

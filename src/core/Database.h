@@ -81,7 +81,17 @@ private:
     bool writeDatabase(QIODevice* device, QString* error = nullptr);
     bool backupDatabase(const QString& filePath, const QString& destinationFilePath);
     bool restoreDatabase(const QString& filePath, const QString& fromBackupFilePath);
-    bool performSave(const QString& filePath, SaveAction flags, const QString& backupFilePath, QString* error);
+    struct FileHashes
+    {
+        QByteArray block;
+        QByteArray full;
+    };
+    bool performSave(const QString& filePath,
+                     SaveAction flags,
+                     const QString& backupFilePath,
+                     QString* error,
+                     FileHashes& hashes);
+    bool writeHashed(QIODevice* device, QString* error, FileHashes& hashes);
 
 public:
     bool open(QSharedPointer<const CompositeKey> key, QString* error = nullptr);
@@ -112,6 +122,14 @@ public:
     void setFilePath(const QString& filePath);
 
     const QByteArray& fileBlockHash() const;
+    void setCalculateFileHash(bool enabled);
+    QByteArray fileHash() const;
+    bool saveCopy(const QString& path, QString* error);
+
+    // Used only with isolated databases. No concurrent access during transfer.
+    void moveToDatabaseThread(QThread* target);
+    bool writeSnapshot(QIODevice* device, QString* error);
+    bool commitSnapshot(class QSaveFile& file, const Database& snapshot, const QString& backupPath);
     void setIgnoreFileChangesUntilSaved(bool ignore);
     bool ignoreFileChangesUntilSaved() const;
 
@@ -189,6 +207,7 @@ signals:
     void groupMoved();
     void databaseOpened();
     void databaseSaved();
+    void fileSaved();
     void databaseDiscarded();
     void databaseFileChanged(bool triggeredBySave);
     void databaseNonDataChanged();
@@ -243,7 +262,9 @@ private:
     void stopModifiedTimer();
 
     QByteArray m_fileBlockHash;
-    bool m_ignoreFileChangesUntilSaved;
+    QByteArray m_fileHash;
+    bool m_calculateFileHash = false;
+    bool m_ignoreFileChangesUntilSaved = false;
     QPointer<Metadata> const m_metadata;
     DatabaseData m_data;
     QPointer<Group> m_rootGroup;

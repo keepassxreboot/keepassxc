@@ -105,6 +105,39 @@ void TestDatabase::testSave()
     QVERIFY(!QFile::exists(backupFilePath));
 }
 
+void TestDatabase::testFileHashes()
+{
+    TemporaryFile file;
+    QVERIFY(file.copyFromFile(dbFileName));
+    Database db;
+    auto key = QSharedPointer<CompositeKey>::create();
+    key->addKey(QSharedPointer<PasswordKey>::create("a"));
+    QVERIFY(db.open(file.fileName(), key));
+    QVERIFY(db.fileHash().isEmpty());
+    db.setCalculateFileHash(true);
+    QSignalSpy saves(&db, &Database::fileSaved);
+    for (auto mode : {Database::Atomic, Database::TempFile, Database::DirectWrite}) {
+        QVERIFY(db.save(mode));
+        QFile saved(db.filePath());
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        const auto data = saved.readAll();
+        QCOMPARE(db.fileHash(), QCryptographicHash::hash(data, QCryptographicHash::Sha256));
+        QCOMPARE(db.fileBlockHash(), QCryptographicHash::hash(data.left(1024), QCryptographicHash::Md5));
+    }
+    const auto hash = db.fileHash();
+    TemporaryFile backup;
+    db.markAsModified();
+    QString error;
+    QVERIFY(db.saveCopy(backup.fileName(), &error));
+    QVERIFY(db.isModified());
+    QCOMPARE(hash, db.fileHash());
+    QVERIFY(!db.saveAs(db.filePath() + "/invalid"));
+    QCOMPARE(hash, db.fileHash());
+    QCOMPARE(saves.count(), 3);
+    db.setFilePath({});
+    QVERIFY(db.fileHash().isEmpty());
+}
+
 void TestDatabase::testSaveAs()
 {
     TemporaryFile tempFile;

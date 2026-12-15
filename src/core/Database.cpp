@@ -41,6 +41,7 @@
 #endif
 
 QHash<QUuid, QPointer<Database>> Database::s_uuidMap;
+static QMutex uuidMapMutex;
 
 Database::Database()
     : m_metadata(new Metadata(this))
@@ -49,6 +50,7 @@ Database::Database()
     , m_fileWatcher(new FileWatcher(this))
     , m_uuid(QUuid::createUuid())
 {
+    m_modifiedTimer.setParent(this);
     // setup modified timer
     m_modifiedTimer.setSingleShot(true);
     connect(this, &Database::emitModifiedChanged, this, [this](bool value) {
@@ -70,10 +72,16 @@ Database::Database()
         updateCommonUsernames();
         updateCustomAttributeKeys();
     });
-    connect(m_fileWatcher, &FileWatcher::fileChanged, this, [this] { emit databaseFileChanged(false); });
+    connect(m_fileWatcher, &FileWatcher::fileChanged, this, [this] {
+        m_fileHash.clear();
+        emit databaseFileChanged(false);
+    });
 
     // static uuid map
-    s_uuidMap.insert(m_uuid, this);
+    {
+        QMutexLocker lock(&uuidMapMutex);
+        s_uuidMap.insert(m_uuid, this);
+    }
 
     // block modified signal and set root group
     setEmitModified(false);
@@ -162,6 +170,7 @@ bool Database::open(const QString& filePath, QSharedPointer<const CompositeKey> 
     setEmitModified(false);
 
     // update the hash of the first block
+    m_fileHash.clear();
     m_fileBlockHash.clear();
     auto fileBlockData = dbFile.peek(kFileBlockToHashSizeBytes);
     if (fileBlockData.size() != kFileBlockToHashSizeBytes) {
@@ -332,9 +341,13 @@ bool Database::saveAs(const QString& filePath, SaveAction action, const QString&
     bool isHidden = fileInfo.isHidden();
 #endif
 
-    bool ok = AsyncTask::runAndWaitForFuture([&] { return performSave(realFilePath, action, backupFilePath, error); });
+    FileHashes hashes;
+    bool ok = AsyncTask::runAndWaitForFuture(
+        [&] { return performSave(realFilePath, action, backupFilePath, error, hashes); });
     if (ok) {
         setFilePath(filePath);
+        m_fileHash = hashes.full;
+        m_fileBlockHash = hashes.block;
         markAsClean();
         if (isNewFile) {
             QFile::setPermissions(realFilePath, QFile::ReadUser | QFile::WriteUser);
@@ -347,6 +360,8 @@ bool Database::saveAs(const QString& filePath, SaveAction action, const QString&
 #endif
         m_ignoreFileChangesUntilSaved = false;
         m_fileWatcher->start(realFilePath, 30, 1);
+        locker.unlock();
+        emit fileSaved();
     } else {
         // Saving failed, don't rewatch file since it does not represent our database
         markAsModified();
@@ -355,7 +370,11 @@ bool Database::saveAs(const QString& filePath, SaveAction action, const QString&
     return ok;
 }
 
-bool Database::performSave(const QString& filePath, SaveAction action, const QString& backupFilePath, QString* error)
+bool Database::performSave(const QString& filePath,
+                           SaveAction action,
+                           const QString& backupFilePath,
+                           QString* error,
+                           FileHashes& hashes)
 {
     if (!backupFilePath.isNull()) {
         backupDatabase(filePath, backupFilePath);
@@ -368,12 +387,7 @@ bool Database::performSave(const QString& filePath, SaveAction action, const QSt
     case Atomic: {
         QSaveFile saveFile(filePath);
         if (saveFile.open(QIODevice::WriteOnly)) {
-            HashingStream hashingStream(&saveFile, QCryptographicHash::Md5, kFileBlockToHashSizeBytes);
-            if (!hashingStream.open(QIODevice::WriteOnly)) {
-                return false;
-            }
-            // write the database to the file
-            if (!writeDatabase(&hashingStream, error)) {
+            if (!writeHashed(&saveFile, error, hashes)) {
                 return false;
             }
 
@@ -381,10 +395,6 @@ bool Database::performSave(const QString& filePath, SaveAction action, const QSt
             saveFile.setFileTime(createTime, QFile::FileBirthTime);
 
             if (saveFile.commit()) {
-                // store the new hash
-                m_fileBlockHash = hashingStream.hashingResult();
-
-                // successfully saved database file
                 return true;
             }
         }
@@ -397,15 +407,16 @@ bool Database::performSave(const QString& filePath, SaveAction action, const QSt
     case TempFile: {
         QTemporaryFile tempFile;
         if (tempFile.open()) {
-            HashingStream hashingStream(&tempFile, QCryptographicHash::Md5, kFileBlockToHashSizeBytes);
-            if (!hashingStream.open(QIODevice::WriteOnly)) {
+            if (!writeHashed(&tempFile, error, hashes)) {
                 return false;
             }
-            // write the database to the file
-            if (!writeDatabase(&hashingStream, error)) {
+            if (!tempFile.flush()) {
+                if (error) {
+                    *error = tempFile.errorString();
+                }
                 return false;
             }
-            tempFile.close(); // flush to disk
+            tempFile.close();
 
             // Delete the original db and move the temp file in place
             auto perms = QFile::permissions(filePath);
@@ -420,8 +431,6 @@ bool Database::performSave(const QString& filePath, SaveAction action, const QSt
                 QFile::setPermissions(filePath, perms);
                 // Retain original creation time
                 tempFile.setFileTime(createTime, QFile::FileBirthTime);
-                // store the new hash
-                m_fileBlockHash = hashingStream.hashingResult();
                 return true;
             } else if (backupFilePath.isEmpty() || !restoreDatabase(filePath, backupFilePath)) {
                 // Failed to copy new database in place, and
@@ -442,25 +451,16 @@ bool Database::performSave(const QString& filePath, SaveAction action, const QSt
     case DirectWrite: {
         QBuffer dbBuffer;
         dbBuffer.open(QIODevice::WriteOnly);
-        HashingStream hashingStream(&dbBuffer, QCryptographicHash::Md5, kFileBlockToHashSizeBytes);
-        if (!hashingStream.open(QIODevice::WriteOnly)) {
-            if (error) {
-                *error = hashingStream.errorString();
-            }
-            return false;
-        }
-        if (!writeDatabase(&hashingStream, error)) {
+        if (!writeHashed(&dbBuffer, error, hashes)) {
             return false;
         }
 
         // Open the original database file for direct-write
         QFile dbFile(filePath);
         if (dbFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            dbFile.write(dbBuffer.data());
-            dbFile.close();
-            // store the new hash
-            m_fileBlockHash = hashingStream.hashingResult();
-            return true;
+            if (dbFile.write(dbBuffer.data()) == dbBuffer.size() && dbFile.flush()) {
+                return true;
+            }
         }
         if (error) {
             *error = dbFile.errorString();
@@ -471,6 +471,102 @@ bool Database::performSave(const QString& filePath, SaveAction action, const QSt
 
     // Saving failed
     return false;
+}
+
+bool Database::saveCopy(const QString& path, QString* error)
+{
+    if (!isInitialized() || isSaving() || QFileInfo(path) == QFileInfo(filePath())) {
+        return false;
+    }
+    QMutexLocker lock(&m_saveMutex);
+    FileHashes ignored;
+    return AsyncTask::runAndWaitForFuture([&] { return performSave(path, Atomic, {}, error, ignored); });
+}
+
+void Database::setCalculateFileHash(bool enabled)
+{
+    m_calculateFileHash = enabled;
+    if (!enabled) {
+        m_fileHash.clear();
+    }
+}
+
+QByteArray Database::fileHash() const
+{
+    return m_fileHash;
+}
+
+bool Database::writeHashed(QIODevice* device, QString* error, FileHashes& hashes)
+{
+    HashingStream block(device, QCryptographicHash::Md5, kFileBlockToHashSizeBytes);
+    HashingStream full(&block, QCryptographicHash::Sha256, 0);
+    if (!block.open(QIODevice::WriteOnly) || (m_calculateFileHash && !full.open(QIODevice::WriteOnly))) {
+        return false;
+    }
+    if (!writeDatabase(m_calculateFileHash ? &full : &block, error)) {
+        return false;
+    }
+    hashes.block = block.hashingResult();
+    if (m_calculateFileHash) {
+        hashes.full = full.hashingResult();
+    }
+    return true;
+}
+
+bool Database::writeSnapshot(QIODevice* device, QString* error)
+{
+    // This database belongs exclusively to the worker. Commit on the owner thread
+    // only after checking that the live file and the edit session are still current.
+    setCalculateFileHash(true);
+    int length = Random::instance()->randomUIntRange(64, 512);
+    m_metadata->customData()->set(CustomData::RandomSlug, Random::instance()->randomArray(length).toHex());
+    FileHashes hashes;
+    if (!writeHashed(device, error, hashes)) {
+        return false;
+    }
+    m_fileHash = hashes.full;
+    m_fileBlockHash = hashes.block;
+    return !m_fileHash.isEmpty();
+}
+
+bool Database::commitSnapshot(QSaveFile& file, const Database& snapshot, const QString& backupPath)
+{
+    if (isSaving() || file.fileName() != canonicalFilePath() || snapshot.fileHash().isEmpty()) {
+        return false;
+    }
+    QMutexLocker lock(&m_saveMutex);
+    QFile current(file.fileName());
+    if (!current.open(QIODevice::ReadOnly)
+        || (!m_fileBlockHash.isEmpty()
+            && QCryptographicHash::hash(current.read(kFileBlockToHashSizeBytes), QCryptographicHash::Md5)
+                   != m_fileBlockHash)) {
+        return false;
+    }
+    current.close();
+    if (!backupPath.isEmpty() && !backupDatabase(file.fileName(), backupPath)) {
+        return false;
+    }
+    m_fileWatcher->stop();
+    const bool success = file.commit();
+    if (success) {
+        m_fileBlockHash = snapshot.fileBlockHash();
+        m_fileHash = snapshot.fileHash();
+    }
+    m_fileWatcher->start(canonicalFilePath(), 30, 1);
+    return success;
+}
+
+void Database::moveToDatabaseThread(QThread* target)
+{
+    m_fileWatcher->stop();
+    stopModifiedTimer();
+    // History entries are owned by their entry but do not have a QObject parent.
+    for (auto* entry : m_rootGroup->entriesRecursive(false)) {
+        for (auto* history : entry->historyItems()) {
+            history->moveToThread(target);
+        }
+    }
+    moveToThread(target);
 }
 
 bool Database::writeDatabase(QIODevice* device, QString* error)
@@ -564,7 +660,10 @@ void Database::releaseData()
     setEmitModified(false);
     m_modified = false;
 
-    s_uuidMap.remove(m_uuid);
+    {
+        QMutexLocker lock(&uuidMapMutex);
+        s_uuidMap.remove(m_uuid);
+    }
     m_uuid = QUuid();
 
     m_data.clear();
@@ -581,6 +680,7 @@ void Database::releaseData()
     m_tagList.clear();
     m_customAttributeKeys.clear();
 
+    m_fileHash.clear();
     m_fileBlockHash.clear();
     m_ignoreFileChangesUntilSaved = false;
 }
@@ -717,6 +817,7 @@ void Database::setFilePath(const QString& filePath)
     if (filePath != m_data.filePath) {
         QString oldPath = m_data.filePath;
         m_data.filePath = filePath;
+        m_fileHash.clear();
         // Don't watch for changes until the next open or save operation
         m_fileWatcher->stop();
         m_ignoreFileChangesUntilSaved = false;
@@ -1110,6 +1211,7 @@ void Database::markNonDataChange()
  */
 Database* Database::databaseByUuid(const QUuid& uuid)
 {
+    QMutexLocker lock(&uuidMapMutex);
     return s_uuidMap.value(uuid, nullptr);
 }
 
