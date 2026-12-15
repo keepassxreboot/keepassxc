@@ -49,7 +49,7 @@
 #include "gui/ShortcutSettingsPage.h"
 #include "gui/entry/EntryView.h"
 #include "gui/osutils/OSUtils.h"
-#include "gui/remote/RemoteSettings.h"
+#include "gui/remote/RemoteSyncController.h"
 #include "keeshare/KeeShare.h"
 #include "keeshare/SettingsPageKeeShare.h"
 #include "keys/drivers/YubiKey.h"
@@ -417,6 +417,7 @@ MainWindow::MainWindow()
     m_actionMultiplexer.connect(SIGNAL(databaseNonDataChanged()), this, SLOT(updateMenuActionState()));
     m_actionMultiplexer.connect(SIGNAL(groupContextMenuRequested(QPoint)), this, SLOT(showGroupContextMenu(QPoint)));
     m_actionMultiplexer.connect(SIGNAL(entryContextMenuRequested(QPoint)), this, SLOT(showEntryContextMenu(QPoint)));
+    m_actionMultiplexer.connect(SIGNAL(remoteSyncStatusChanged()), this, SLOT(updateRemoteSyncStatus()));
     m_actionMultiplexer.connect(SIGNAL(groupChanged()), this, SLOT(updateEntryCountLabel()));
     m_actionMultiplexer.connect(SIGNAL(databaseUnlocked()), this, SLOT(updateEntryCountLabel()));
     m_actionMultiplexer.connect(SIGNAL(databaseModified()), this, SLOT(updateEntryCountLabel()));
@@ -651,6 +652,11 @@ MainWindow::MainWindow()
     m_actionMultiplexer.connect(SIGNAL(databaseSyncInProgress()), this, SLOT(disableMenuAndToolbar()));
     m_actionMultiplexer.connect(SIGNAL(databaseSyncCompleted(QString)), this, SLOT(enableMenuAndToolbar()));
     m_actionMultiplexer.connect(SIGNAL(databaseSyncFailed(QString, const QString)), this, SLOT(enableMenuAndToolbar()));
+    m_remoteSyncLabel = new QLabel(statusBar());
+    m_remoteSyncLabel->setObjectName("remoteSyncStatus");
+    m_remoteSyncLabel->setTextFormat(Qt::PlainText);
+    statusBar()->addPermanentWidget(m_remoteSyncLabel);
+    m_remoteSyncLabel->hide();
     m_statusBarLabel = new QLabel(statusBar());
     m_statusBarLabel->setObjectName("statusBarLabel");
     statusBar()->addPermanentWidget(m_statusBarLabel);
@@ -1226,10 +1232,17 @@ void MainWindow::updateRemoteSyncMenuEntries()
         m_ui->menuRemoteSync->addSeparator();
 
         // Build remote sync menu
-        for (const auto params : dbWidget->getRemoteParams()) {
-            auto* remoteSyncAction = new QAction(params->name, this);
+        for (const auto& params : dbWidget->getRemoteParams()) {
+            auto* remoteSyncAction = new QAction(params.name, m_ui->menuRemoteSync);
             m_ui->menuRemoteSync->addAction(remoteSyncAction);
-            connect(remoteSyncAction, &QAction::triggered, dbWidget, [=] { dbWidget->syncWithRemote(params); });
+            connect(remoteSyncAction, &QAction::triggered, dbWidget, [dbWidget, name = params.name] {
+                for (const auto& current : dbWidget->getRemoteParams()) {
+                    if (current.name == name) {
+                        dbWidget->syncWithRemote(&current);
+                        return;
+                    }
+                }
+            });
         }
     }
 }
@@ -1286,6 +1299,7 @@ void MainWindow::databaseTabChanged(int tabIndex)
 
     m_actionMultiplexer.setCurrentObject(m_ui->tabWidget->currentDatabaseWidget());
     updateEntryCountLabel();
+    updateRemoteSyncStatus();
 
     // Clear the tags menu to prevent re-use between databases
     for (const auto action : m_ui->menuTags->actions()) {
@@ -1595,6 +1609,15 @@ void MainWindow::updateProgressBar(int percentage, QString message)
         m_progressBarLabel->setText(message);
         m_progressBarLabel->setVisible(true);
     }
+}
+
+void MainWindow::updateRemoteSyncStatus()
+{
+    auto* widget = m_ui->tabWidget->currentDatabaseWidget();
+    auto* sync = widget && !widget->isLocked() ? widget->remoteSync() : nullptr;
+    m_remoteSyncLabel->setText(sync ? sync->status() : QString());
+    m_remoteSyncLabel->setToolTip(sync ? Qt::convertFromPlainText(sync->details(), Qt::WhiteSpaceNormal) : QString());
+    m_remoteSyncLabel->setVisible(!m_remoteSyncLabel->text().isEmpty());
 }
 
 void MainWindow::updateEntryCountLabel()

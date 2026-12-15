@@ -20,35 +20,11 @@
 #include "RemoteProcess.h"
 #include "RemoteSettings.h"
 
-#include "core/AsyncTask.h"
-#include "core/Database.h"
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QRegularExpression>
 
-namespace
-{
-    QString getTempFileLocation()
-    {
-        QString uuid = QUuid::createUuid().toString().remove(0, 1);
-        uuid.chop(1);
-        return QDir::toNativeSeparators(QDir::temp().absoluteFilePath("RemoteDatabase-" + uuid + ".kdbx"));
-    }
-
-    QString processDetail(const RemoteHandler::RemoteResult& result)
-    {
-        QString detail = result.stdError.trimmed();
-        if (detail.isEmpty()) {
-            detail = result.stdOutput.trimmed();
-        }
-        if (detail.size() > 500) {
-            detail.truncate(500);
-            detail += QStringLiteral("…");
-        }
-        return detail;
-    }
-} // namespace
-
-std::function<QScopedPointer<RemoteProcess>(QObject*)> RemoteHandler::m_createRemoteProcess([](QObject* parent) {
-    return QScopedPointer<RemoteProcess>(new RemoteProcess(parent));
-});
+std::function<QScopedPointer<RemoteProcess>(QObject*)> RemoteHandler::m_createRemoteProcess;
 
 RemoteHandler::RemoteHandler(QObject* parent)
     : QObject(parent)
@@ -60,101 +36,52 @@ void RemoteHandler::setRemoteProcessFunc(std::function<QScopedPointer<RemoteProc
     m_createRemoteProcess = std::move(func);
 }
 
-RemoteHandler::RemoteResult RemoteHandler::download(const RemoteParams* params)
+void RemoteHandler::run(const RemoteCommand& command,
+                        const QString& file,
+                        const QString& program,
+                        bool showDetails,
+                        Callback callback)
 {
-    return AsyncTask::runAndWaitForFuture([params] {
-        RemoteResult result;
-        if (!params) {
-            result.success = false;
-            result.errorMessage = tr("Invalid download parameters provided.");
-            return result;
-        }
-
-        auto filePath = getTempFileLocation();
-        auto remoteProcess = m_createRemoteProcess(nullptr); // use nullptr parent, otherwise there is a warning
-        remoteProcess->setTempFileLocation(filePath);
-        remoteProcess->start(params->downloadCommand);
-        if (!params->downloadInput.isEmpty()) {
-            remoteProcess->write(params->downloadInput + "\n");
-            remoteProcess->waitForBytesWritten();
-            remoteProcess->closeWriteChannel();
-        }
-
-        bool finished = remoteProcess->waitForFinished(params->downloadTimeoutMsec);
-        int statusCode = remoteProcess->exitCode();
-
-        result.stdOutput = remoteProcess->readOutput();
-        result.stdError = remoteProcess->readError();
-
-        if (finished && statusCode == 0) {
-            // Check if the file actually downloaded
-            QFileInfo fileInfo(filePath);
-            if (!fileInfo.exists() || fileInfo.size() == 0) {
-                result.success = false;
-                result.errorMessage = tr("Command `%1` failed to download database.").arg(params->downloadCommand);
-            } else {
-                result.success = true;
-                result.filePath = filePath;
-            }
-        } else if (finished) {
-            const QString detail = processDetail(result);
-            result.success = false;
-            result.errorMessage =
-                tr("Command `%1` exited with status code: %2").arg(params->downloadCommand).arg(statusCode)
-                + (detail.isEmpty() ? QString() : tr("\n%1").arg(detail));
-        } else {
-            remoteProcess->kill();
-            result.success = false;
-            result.errorMessage =
-                tr("Command `%1` did not finish in time. Process was killed.").arg(params->downloadCommand);
-        }
-
-        return result;
-    });
+    auto* process = m_createRemoteProcess ? m_createRemoteProcess(this).take() : new RemoteProcess(this);
+    connect(
+        process,
+        &RemoteProcess::finished,
+        this,
+        [process, callback](const QByteArray& output, const QString& error) {
+            process->deleteLater();
+            callback(output, error);
+        },
+        Qt::QueuedConnection);
+    process->start(command, file, program, showDetails);
 }
 
-RemoteHandler::RemoteResult RemoteHandler::upload(const QString& filePath, const RemoteParams* params)
+QByteArray RemoteHandler::parseChecksum(const QByteArray& output)
 {
-    return AsyncTask::runAndWaitForFuture([filePath, params] {
-        RemoteResult result;
-        if (!params) {
-            result.success = false;
-            result.errorMessage = tr("Invalid database pointer or upload parameters provided.");
-            return result;
-        }
+    static const QRegularExpression hex(QStringLiteral("^[a-fA-F0-9]{64}$"));
+    auto value = output.trimmed();
+    return value.size() == 64 && hex.match(QString::fromLatin1(value)).hasMatch() ? QByteArray::fromHex(value)
+                                                                                  : QByteArray();
+}
 
-        auto remoteProcess = m_createRemoteProcess(nullptr); // use nullptr parent, otherwise there is a warning
-        remoteProcess->setTempFileLocation(filePath);
-        remoteProcess->start(params->uploadCommand);
-        if (!params->uploadInput.isEmpty()) {
-            remoteProcess->write(params->uploadInput + "\n");
-            remoteProcess->waitForBytesWritten();
-            remoteProcess->closeWriteChannel();
-        }
-
-        bool finished = remoteProcess->waitForFinished(params->uploadTimeoutMsec);
-        int statusCode = remoteProcess->exitCode();
-
-        result.stdOutput = remoteProcess->readOutput();
-        result.stdError = remoteProcess->readError();
-
-        if (finished && statusCode == 0) {
-            result.success = true;
-        } else if (finished) {
-            const QString detail = processDetail(result);
-            result.success = false;
-            result.errorMessage = tr("Failed to upload merged database. Command `%1` exited with status code: %2")
-                                      .arg(params->uploadCommand)
-                                      .arg(statusCode)
-                                  + (detail.isEmpty() ? QString() : tr("\n%1").arg(detail));
-        } else {
-            remoteProcess->kill();
-            result.success = false;
-            result.errorMessage =
-                tr("Failed to upload merged database. Command `%1` did not finish in time. Process was killed.")
-                    .arg(params->uploadCommand);
-        }
-
-        return result;
+QString RemoteHandler::download(const RemoteCommand& command, QTemporaryDir& directory, QString& error)
+{
+    // Only the interactive import wizard waits for the result.
+    if (!directory.isValid()) {
+        error = tr("Could not create temporary directory.");
+        return {};
+    }
+    auto path = directory.filePath("import.kdbx");
+    QEventLoop loop;
+    run(command, path, command.program(true), true, [&](const QByteArray&, const QString& failure) {
+        error = failure;
+        loop.quit();
     });
+    loop.exec();
+    if (error.isEmpty() && QFileInfo(path).size() <= 0) {
+        error = tr("The download did not produce a database.");
+    }
+    if (!error.isEmpty()) {
+        return {};
+    }
+    return path;
 }

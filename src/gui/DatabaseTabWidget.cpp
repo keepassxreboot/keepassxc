@@ -809,7 +809,9 @@ void DatabaseTabWidget::unlockAnyDatabaseInDialog(DatabaseOpenDialog::Intent int
 
 void DatabaseTabWidget::unlockDatabaseInDialogForSync(const QString& filePath)
 {
-    unlockDatabaseInDialog(currentDatabaseWidget(), DatabaseOpenDialog::Intent::RemoteSync, filePath);
+    if (auto* widget = qobject_cast<DatabaseWidget*>(sender())) {
+        unlockDatabaseInDialog(widget, DatabaseOpenDialog::Intent::RemoteSync, filePath);
+    }
 }
 
 /**

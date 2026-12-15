@@ -77,6 +77,7 @@ public:
         UpdateCheckMessageShown,
         DefaultDatabaseFileName,
 
+        RemoteSync,
         LastDatabases,
         LastKeyFiles,
         LastChallengeResponse,

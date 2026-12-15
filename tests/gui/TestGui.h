@@ -44,6 +44,7 @@ private slots:
     void testRemoteSyncDatabaseRequiresPassword();
     void testRemoteSyncErrorDetail();
     void testRemoteUploadOnly();
+    void testAutomaticRemoteSync();
     void testOpenRemoteDatabase();
     void testAutoreloadDatabase();
     void testTabs();

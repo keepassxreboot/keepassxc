@@ -19,32 +19,28 @@
 #define KEEPASSXC_REMOTEPROCESS_H
 
 #include <QProcess>
+#include <QTimer>
 
-class RemoteProcess
+struct RemoteCommand;
+
+class RemoteProcess : public QObject
 {
+    Q_OBJECT
 public:
     explicit RemoteProcess(QObject* parent);
-    virtual ~RemoteProcess();
+    ~RemoteProcess() override;
+    virtual void start(const RemoteCommand& command, const QString& file, const QString& program, bool showDetails);
 
-    virtual void setTempFileLocation(const QString& tempFile);
-
-    virtual void start(const QString& command);
-    virtual qint64 write(const QString& input);
-    virtual bool waitForBytesWritten();
-    virtual void closeWriteChannel();
-    virtual bool waitForFinished(int msecs);
-    virtual QString readOutput();
-    virtual QString readError();
-    virtual int exitCode() const;
-    void kill() const;
-
-protected:
-    QString m_tempFileLocation;
+signals:
+    void finished(const QByteArray& output, const QString& error);
 
 private:
-    QString resolveTemplateVariables(const QString& input) const;
-
-    QScopedPointer<QProcess> m_process;
+    void readOutput();
+    QProcess m_process;
+    QTimer m_timer;
+    QByteArray m_output;
+    QByteArray m_errorOutput;
+    QString m_error;
 };
 
 #endif // KEEPASSXC_REMOTEPROCESS_H

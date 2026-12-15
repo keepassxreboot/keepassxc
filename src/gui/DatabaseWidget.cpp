@@ -57,9 +57,8 @@
 #include "gui/tag/TagView.h"
 #include "gui/widgets/ElidedLabel.h"
 #include "keeshare/KeeShare.h"
-#include "remote/RemoteHandler.h"
 #include "remote/RemoteSettings.h"
-#include <QTemporaryDir>
+#include "remote/RemoteSyncController.h"
 
 #ifdef KPXC_FEATURE_NETWORK
 #include "gui/IconDownloaderDialog.h"
@@ -93,7 +92,6 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     , m_groupView(new GroupView(m_db.data(), this))
     , m_tagView(new TagView(this))
     , m_saveAttempts(0)
-    , m_remoteSettings(new RemoteSettings(m_db, this))
     , m_entrySearcher(new EntrySearcher(false))
 {
     Q_ASSERT(m_db);
@@ -236,6 +234,9 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
 
     m_searchLimitGroup = config()->get(Config::SearchLimitGroup).toBool();
 
+    m_remoteSync.reset(new RemoteSyncController(this));
+    connect(m_remoteSync.data(), &RemoteSyncController::statusChanged, this, &DatabaseWidget::remoteSyncStatusChanged);
+
     // We need to reregister the database to allow exports
     // from a newly created database
     KeeShare::instance()->connectDatabase(m_db, {});
@@ -254,6 +255,7 @@ DatabaseWidget::DatabaseWidget(const QString& filePath, QWidget* parent)
 
 DatabaseWidget::~DatabaseWidget()
 {
+    m_remoteSync.reset();
     // Trigger any Database deletion related signals manually by
     // explicitly clearing the Database pointer, instead of leaving it to ~QSharedPointer.
     // QSharedPointer may behave differently depending on whether it is cleared by the `clear` method
@@ -448,6 +450,7 @@ void DatabaseWidget::clearAllWidgets()
     m_editEntryWidget->clear();
     m_historyEditEntryWidget->clear();
     m_editGroupWidget->clear();
+    m_databaseSettingDialog->clearRemoteSettings();
     m_previewView->clear();
 }
 
@@ -485,12 +488,15 @@ void DatabaseWidget::replaceDatabase(QSharedPointer<Database> db)
     // TODO: instead of increasing the ref count temporarily, there should be a clean
     // break from the old database. Without this crashes occur due to the change
     // signals triggering dangling pointers.
+    m_remoteSync->cancel();
     auto oldDb = m_db;
+    if (oldDb->temporaryDirectory() && oldDb->filePath() == db->filePath()) {
+        db->markAsTemporaryDatabase(oldDb->temporaryDirectory());
+    }
     m_db = std::move(db);
     connectDatabaseSignals();
     m_groupView->changeDatabase(m_db);
     m_tagView->setDatabase(m_db);
-    m_remoteSettings->setDatabase(m_db);
 
     // Restore the new parent group pointer, if not found default to the root group
     // this prevents data loss when merging a database while creating a new entry
@@ -1153,96 +1159,31 @@ int DatabaseWidget::addChildWidget(QWidget* w)
 
 void DatabaseWidget::syncWithRemote(const RemoteParams* params)
 {
-    setDisabled(true);
-    emit databaseSyncInProgress();
-
-    QScopedPointer<RemoteHandler> remoteHandler(new RemoteHandler(this));
-    RemoteHandler::RemoteResult result;
-    result.success = false;
-    result.errorMessage = tr("Remote Sync did not contain any download or upload commands.");
-
-    // Download the database
-    if (!params->downloadCommand.isEmpty()) {
-        emit updateSyncProgress(25, tr("Downloading..."));
-        // Start a download first then merge and upload in the callback
-        result = remoteHandler->download(params);
-        if (result.success) {
-            QString error;
-            QSharedPointer<Database> remoteDb = QSharedPointer<Database>::create();
-            if (!remoteDb->open(result.filePath, m_db->key(), &error)) {
-                // Failed to open downloaded remote database with same key
-                // Unlock downloaded remote database via dialog
-                syncDatabaseWithLockedDatabase(result.filePath, params);
-                return;
-            }
-            remoteDb->markAsTemporaryDatabase();
-            if (!syncWithDatabase(remoteDb, error)) {
-                // Something failed during the sync process
-                result.success = false;
-                result.errorMessage = error;
-            }
-        } else {
-            // Download failed: nothing to merge or upload
-            finishSync(params, result);
-            return;
-        }
-    } else if (!params->uploadCommand.isEmpty()) {
-        // Upload the last saved database, never an unsaved edit or the live file itself.
-        QTemporaryDir directory;
-        result.filePath = directory.filePath("upload.kdbx");
-        result.success = directory.isValid() && QFile::copy(m_db->filePath(), result.filePath);
-        result.errorMessage = tr("Could not copy the saved database for upload.");
-        uploadAndFinishSync(params, result);
-        return;
+    if (params && !isLocked()) {
+        m_remoteSync->synchronize(*params);
     }
-
-    uploadAndFinishSync(params, result);
 }
 
-void DatabaseWidget::syncDatabaseWithLockedDatabase(const QString& filePath, const RemoteParams* params)
+void DatabaseWidget::finishSync(const QString& name, const QString& error)
 {
-    // disconnect any previously added slots to these signal
-    disconnect(this, &DatabaseWidget::databaseSyncUnlocked, nullptr, nullptr);
-    disconnect(this, &DatabaseWidget::databaseSyncUnlockFailed, nullptr, nullptr);
-
-    connect(this, &DatabaseWidget::databaseSyncUnlocked, [this, params](const RemoteHandler::RemoteResult& result) {
-        uploadAndFinishSync(params, result);
-    });
-    connect(this, &DatabaseWidget::databaseSyncUnlockFailed, [this, params](const RemoteHandler::RemoteResult& result) {
-        finishSync(params, result);
-    });
-
-    emit unlockDatabaseInDialogForSync(filePath);
-}
-
-void DatabaseWidget::uploadAndFinishSync(const RemoteParams* params, RemoteHandler::RemoteResult result)
-{
-    QScopedPointer<RemoteHandler> remoteHandler(new RemoteHandler(this));
-    if (result.success && !params->uploadCommand.isEmpty()) {
-        emit updateSyncProgress(75, tr("Uploading..."));
-        result = remoteHandler->upload(result.filePath, params);
-    }
-
-    finishSync(params, result);
-}
-
-void DatabaseWidget::finishSync(const RemoteParams* params, RemoteHandler::RemoteResult result)
-{
-    setDisabled(false);
     emit updateSyncProgress(-1, "");
-    if (result.success) {
-        emit databaseSyncCompleted(params->name);
-        showMessage(tr("Remote sync '%1' completed successfully!").arg(params->name), MessageWidget::Positive, false);
+    if (error.isEmpty()) {
+        emit databaseSyncCompleted(name);
+        showMessage(tr("Remote sync '%1' completed successfully!").arg(name), MessageWidget::Positive, false);
     } else {
-        emit databaseSyncFailed(params->name, result.errorMessage);
-        showMessage(
-            tr("Remote sync '%1' failed:\n%2").arg(params->name, result.errorMessage), MessageWidget::Error, true, 0);
+        emit databaseSyncFailed(name, error);
+        showMessage(tr("Remote sync '%1' failed:\n%2").arg(name, error), MessageWidget::Error, true, 0);
     }
 }
 
-QList<RemoteParams*> DatabaseWidget::getRemoteParams() const
+QList<RemoteParams> DatabaseWidget::getRemoteParams() const
 {
-    return m_remoteSettings->getAllRemoteParams();
+    return RemoteSettings(m_db).profiles();
+}
+
+RemoteSyncController* DatabaseWidget::remoteSync() const
+{
+    return m_remoteSync.data();
 }
 
 void DatabaseWidget::switchToMainView(bool previousDialogAccepted)
@@ -1427,59 +1368,6 @@ void DatabaseWidget::mergeDatabase(bool accepted)
     }
 }
 
-void DatabaseWidget::syncUnlockedDatabase(bool accepted)
-{
-    if (accepted) {
-        if (!m_db) {
-            showMessage(tr("No current database."), MessageWidget::Error);
-            return;
-        }
-
-        auto* senderDialog = qobject_cast<DatabaseOpenDialog*>(sender());
-
-        Q_ASSERT(senderDialog);
-        if (!senderDialog) {
-            return;
-        }
-        auto destinationDb = senderDialog->database();
-
-        if (!destinationDb) {
-            showMessage(tr("No source database, nothing to do."), MessageWidget::Error);
-            return;
-        }
-
-        RemoteHandler::RemoteResult result;
-        QString error;
-        result.success = syncWithDatabase(destinationDb, error);
-        result.errorMessage = error;
-        result.filePath = destinationDb->filePath();
-
-        emit databaseSyncUnlocked(result);
-    }
-    switchToMainView();
-}
-
-bool DatabaseWidget::syncWithDatabase(const QSharedPointer<Database>& otherDb, QString& error)
-{
-    emit updateSyncProgress(50, tr("Syncing..."));
-    Merger firstMerge(m_db.data(), otherDb.data());
-    Merger secondMerge(otherDb.data(), m_db.data());
-    auto changeList = firstMerge.merge() + secondMerge.merge();
-
-    if (!changeList.isEmpty()) {
-        // Save synced databases
-        if (!save()) {
-            error = tr("Error while saving database %1: %2").arg(m_db->filePath(), error);
-            return false;
-        }
-        if (!otherDb->save(Database::Atomic, {}, &error)) {
-            error = tr("Error while saving database %1: %2").arg(otherDb->filePath(), error);
-            return false;
-        }
-    }
-    return true;
-}
-
 /**
  * Unlock the database.
  *
@@ -1494,10 +1382,7 @@ void DatabaseWidget::unlockDatabase(bool accepted)
             emit closeRequest();
         }
         if (senderDialog && senderDialog->intent() == DatabaseOpenDialog::Intent::RemoteSync) {
-            RemoteHandler::RemoteResult result;
-            result.success = false;
-            result.errorMessage = "Remote database unlock cancelled.";
-            emit databaseSyncUnlockFailed(result);
+            m_remoteSync->unlocked({});
         }
         return;
     }
@@ -1507,7 +1392,7 @@ void DatabaseWidget::unlockDatabase(bool accepted)
             mergeDatabase(accepted);
             return;
         } else if (senderDialog->intent() == DatabaseOpenDialog::Intent::RemoteSync) {
-            syncUnlockedDatabase(accepted);
+            m_remoteSync->unlocked(senderDialog->database());
             return;
         }
     }
@@ -1862,7 +1747,6 @@ void DatabaseWidget::onGroupChanged()
 void DatabaseWidget::onDatabaseModified()
 {
     refreshSearch();
-    m_remoteSettings->loadSettings();
     int autosaveDelayMs = m_db->metadata()->autosaveDelayMin() * 60 * 1000; // min to msec for QTimer
     bool autosaveAfterEveryChangeConfig = config()->get(Config::AutoSaveAfterEveryChange).toBool();
     if (autosaveDelayMs > 0 && autosaveAfterEveryChangeConfig) {
@@ -2075,6 +1959,7 @@ bool DatabaseWidget::lock()
                                            MessageBox::Cancel);
         if (result == MessageBox::Cancel) {
             m_attemptingLock = false;
+            m_remoteSync->configure();
             return false;
         }
     }
@@ -2095,6 +1980,7 @@ bool DatabaseWidget::lock()
                 disconnect(connection);
                 if (reloadTriggered) {
                     m_attemptingLock = false;
+                    m_remoteSync->configure();
                     return false;
                 }
             }
@@ -2115,10 +2001,12 @@ bool DatabaseWidget::lock()
             if (result == MessageBox::Save) {
                 if (!save()) {
                     m_attemptingLock = false;
+                    m_remoteSync->configure();
                     return false;
                 }
             } else if (result == MessageBox::Cancel) {
                 m_attemptingLock = false;
+                m_remoteSync->configure();
                 return false;
             }
         }
@@ -2597,26 +2485,8 @@ bool DatabaseWidget::saveAs()
     return ok;
 }
 
-bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
+QString DatabaseWidget::backupFilePath() const
 {
-    QPointer<QWidget> focusWidget(qApp->focusWidget());
-
-    // Lock out interactions
-    auto mainWindow = getMainWindow();
-    if (mainWindow) {
-        mainWindow->setDisabled(true);
-    }
-    QApplication::processEvents();
-
-    Database::SaveAction saveAction = Database::Atomic;
-    if (!config()->get(Config::UseAtomicSaves).toBool()) {
-        if (config()->get(Config::UseDirectWriteSaves).toBool()) {
-            saveAction = Database::DirectWrite;
-        } else {
-            saveAction = Database::TempFile;
-        }
-    }
-
     QString backupFilePath;
     if (config()->get(Config::BackupBeforeSave).toBool()) {
         backupFilePath = config()->get(Config::BackupFilePathPattern).toString();
@@ -2637,6 +2507,30 @@ bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
         }
     }
 
+    return backupFilePath;
+}
+
+bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
+{
+    QPointer<QWidget> focusWidget(qApp->focusWidget());
+
+    // Lock out interactions
+    auto mainWindow = getMainWindow();
+    if (mainWindow) {
+        mainWindow->setDisabled(true);
+    }
+    QApplication::processEvents();
+
+    Database::SaveAction saveAction = Database::Atomic;
+    if (!config()->get(Config::UseAtomicSaves).toBool()) {
+        if (config()->get(Config::UseDirectWriteSaves).toBool()) {
+            saveAction = Database::DirectWrite;
+        } else {
+            saveAction = Database::TempFile;
+        }
+    }
+
+    const auto backupFilePath = this->backupFilePath();
     bool ok;
     if (fileName.isEmpty()) {
         ok = m_db->save(saveAction, backupFilePath, &errorMessage);

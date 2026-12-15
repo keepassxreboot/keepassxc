@@ -19,39 +19,26 @@
 #define KEEPASSXC_REMOTEHANDLER_H
 
 #include <QObject>
+#include <QTemporaryDir>
 
-class Database;
 class RemoteProcess;
-struct RemoteParams;
+struct RemoteCommand;
 
 class RemoteHandler : public QObject
 {
     Q_OBJECT
 
 public:
+    using Callback = std::function<void(const QByteArray&, const QString&)>;
     explicit RemoteHandler(QObject* parent = nullptr);
-    ~RemoteHandler() override = default;
 
-    struct RemoteResult
-    {
-        bool success;
-        QString errorMessage;
-        QString filePath;
-        QString stdOutput;
-        QString stdError;
-    };
-
-    RemoteResult download(const RemoteParams* params);
-    RemoteResult upload(const QString& filePath, const RemoteParams* params);
-
-    // Used for testing only
+    void
+    run(const RemoteCommand& command, const QString& file, const QString& program, bool showDetails, Callback callback);
+    static QByteArray parseChecksum(const QByteArray& output);
+    QString download(const RemoteCommand& command, QTemporaryDir& directory, QString& error);
     static void setRemoteProcessFunc(std::function<QScopedPointer<RemoteProcess>(QObject*)> func);
 
 private:
     static std::function<QScopedPointer<RemoteProcess>(QObject*)> m_createRemoteProcess;
-    static QString m_tempFileLocation;
-
-    Q_DISABLE_COPY(RemoteHandler)
 };
-
 #endif // KEEPASSXC_REMOTEHANDLER_H

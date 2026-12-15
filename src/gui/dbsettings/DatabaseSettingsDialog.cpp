@@ -122,6 +122,11 @@ void DatabaseSettingsDialog::showDatabaseKeySettings(int index)
     m_securityTabWidget->setCurrentIndex(index);
 }
 
+void DatabaseSettingsDialog::clearRemoteSettings()
+{
+    m_remoteWidget->uninitialize();
+}
+
 void DatabaseSettingsDialog::showRemoteSettings()
 {
     setCurrentPage(2);

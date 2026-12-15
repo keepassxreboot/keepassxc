@@ -15,9 +15,12 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <QFile>
-
 #include "MockRemoteProcess.h"
+
+#include "gui/remote/RemoteSettings.h"
+
+#include <QCryptographicHash>
+#include <QFile>
 
 MockRemoteProcess::MockRemoteProcess(QObject* parent, QString dbPath, int exitCode, QString errorOutput)
     : RemoteProcess(parent)
@@ -27,51 +30,17 @@ MockRemoteProcess::MockRemoteProcess(QObject* parent, QString dbPath, int exitCo
 {
 }
 
-void MockRemoteProcess::start(const QString& command)
+void MockRemoteProcess::start(const RemoteCommand& command, const QString& file, const QString&, bool showDetails)
 {
-    if (m_exitCode == 0) {
-        if (command == "upload") {
-            if (!QFile::copy(m_tempFileLocation, m_dbPath)) {
-                m_exitCode = 1;
-            }
-        } else {
-            QFile::copy(m_dbPath, m_tempFileLocation);
-        }
+    if (m_exitCode != 0) {
+        emit finished({}, showDetails ? m_errorOutput : QStringLiteral("Command failed"));
+    } else if (command.command.endsWith(" --mock-check")) {
+        QFile input(m_dbPath);
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        emit finished(input.open(QIODevice::ReadOnly) && hash.addData(&input) ? hash.result().toHex() : QByteArray(),
+                      {});
+    } else {
+        const auto ok = command.command == "upload" ? QFile::copy(file, m_dbPath) : QFile::copy(m_dbPath, file);
+        emit finished({}, ok ? QString() : QStringLiteral("Copy failed"));
     }
-}
-
-qint64 MockRemoteProcess::write(const QString& data)
-{
-    m_data.append(data.toUtf8());
-    return data.length();
-}
-
-bool MockRemoteProcess::waitForBytesWritten()
-{
-    return true;
-}
-
-void MockRemoteProcess::closeWriteChannel()
-{
-    // nothing to do
-}
-
-bool MockRemoteProcess::waitForFinished(int)
-{
-    return true; // no need to wait
-}
-
-int MockRemoteProcess::exitCode() const
-{
-    return m_exitCode;
-}
-
-QString MockRemoteProcess::readOutput()
-{
-    return {};
-}
-
-QString MockRemoteProcess::readError()
-{
-    return m_errorOutput;
 }

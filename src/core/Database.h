@@ -183,7 +183,8 @@ public:
     bool changeKdf(const QSharedPointer<Kdf>& kdf);
     QByteArray transformedDatabaseKey() const;
 
-    void markAsTemporaryDatabase();
+    void markAsTemporaryDatabase(QSharedPointer<class QTemporaryDir> directory = {});
+    QSharedPointer<class QTemporaryDir> temporaryDirectory() const;
     bool isTemporaryDatabase();
 
     static Database* databaseByUuid(const QUuid& uuid);
@@ -276,6 +277,7 @@ private:
     bool m_hasNonDataChange = false;
     QString m_keyError;
     bool m_isTemporaryDatabase = false;
+    QSharedPointer<class QTemporaryDir> m_temporaryDirectory;
 
     QStringList m_commonUsernames;
     QStringList m_tagList;

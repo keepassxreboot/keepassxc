@@ -62,13 +62,14 @@
 #include "gui/group/EditGroupWidget.h"
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
+#include "gui/remote/DatabaseSettingsWidgetRemote.h"
 #include "gui/remote/RemoteHandler.h"
 #include "gui/remote/RemoteSettings.h"
-#include <QTemporaryDir>
 #include "gui/tag/TagsEdit.h"
 #include "gui/wizard/NewDatabaseWizard.h"
 #include "keys/FileKey.h"
 #include "mock/MockRemoteProcess.h"
+#include <QTemporaryDir>
 
 #define TEST_MODAL_NO_WAIT(TEST_CODE)                                                                                  \
     bool dialogFinished = false;                                                                                       \
@@ -506,6 +507,43 @@ void TestGui::testRemoteSyncErrorDetail()
     QVERIFY(dbSyncSpy.at(0).at(1).toString().contains("NAS share not connected"));
 }
 
+void TestGui::testAutomaticRemoteSync()
+{
+    RemoteHandler::setRemoteProcessFunc([path = m_dbFilePath](QObject* parent) {
+        return QScopedPointer<RemoteProcess>(new MockRemoteProcess(parent, path));
+    });
+    triggerAction("actionDatabaseSettings");
+    auto* dialog = m_dbWidget->findChild<DatabaseSettingsDialog*>("databaseSettingsDialog");
+    QVERIFY(dialog);
+    dialog->showRemoteSettings();
+    auto* page = dialog->findChild<DatabaseSettingsWidgetRemote*>();
+    QVERIFY(page);
+    auto* profiles = page->findChild<QListWidget*>("settingsListWidget");
+    auto* afterSave = page->findChild<QCheckBox*>("syncAfterSave");
+    QVERIFY(profiles && afterSave);
+    page->findChild<QLineEdit*>("nameLineEdit")->setText("Home server");
+    page->findChild<QLineEdit*>("downloadCommand")->setText("\"" + QCoreApplication::applicationFilePath() + "\"");
+    page->findChild<QLineEdit*>("checkCommand")
+        ->setText("\"" + QCoreApplication::applicationFilePath() + "\" --mock-check");
+    page->findChild<QPushButton*>("saveSettingsButton")->click();
+    QCOMPARE(profiles->count(), 1);
+    QCOMPARE(profiles->item(0)->checkState(), Qt::Unchecked);
+    profiles->item(0)->setCheckState(Qt::Checked);
+    afterSave->setChecked(true);
+    MessageBox::setNextAnswer(MessageBox::Yes);
+    dialog->findChild<QDialogButtonBox*>("buttonBox")->button(QDialogButtonBox::Ok)->click();
+    auto* status = m_mainWindow->findChild<QLabel*>("remoteSyncStatus");
+    QVERIFY(status);
+    QSignalSpy banners(m_dbWidget.data(), &DatabaseWidget::databaseSyncCompleted);
+    QVERIFY(m_dbWidget->save());
+    QTRY_VERIFY(status->text().contains("Last sync"));
+    QVERIFY(status->isVisible());
+    QVERIFY(status->toolTip().contains("Home server"));
+    QCOMPARE(banners.size(), 0);
+    QVERIFY(m_dbWidget->lock());
+    QTRY_VERIFY(!status->isVisible());
+}
+
 void TestGui::testRemoteUploadOnly()
 {
     QTemporaryDir temp;
@@ -516,8 +554,7 @@ void TestGui::testRemoteUploadOnly()
     });
     RemoteParams params{};
     params.name = "Backup";
-    params.uploadCommand = "upload";
-    params.uploadTimeoutMsec = 10000;
+    params.upload.command = "upload";
     m_db->rootGroup()->setName("Unsaved");
     QSignalSpy completed(m_dbWidget.data(), &DatabaseWidget::databaseSyncCompleted);
     m_dbWidget->syncWithRemote(&params);

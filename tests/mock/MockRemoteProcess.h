@@ -24,21 +24,11 @@ class MockRemoteProcess : public RemoteProcess
 {
 public:
     explicit MockRemoteProcess(QObject* parent, QString dbPath, int exitCode = 0, QString errorOutput = {});
-    ~MockRemoteProcess() override = default;
-
-    void start(const QString& program) override;
-    qint64 write(const QString& data) override;
-    bool waitForBytesWritten() override;
-    void closeWriteChannel() override;
-    bool waitForFinished(int msecs) override;
-    [[nodiscard]] int exitCode() const override;
-    virtual QString readOutput() override;
-    virtual QString readError() override;
+    void start(const RemoteCommand& command, const QString& file, const QString& program, bool showDetails) override;
 
 private:
-    QByteArray m_data;
     QString m_dbPath;
-    int m_exitCode = 0;
+    int m_exitCode;
     QString m_errorOutput;
 };
 

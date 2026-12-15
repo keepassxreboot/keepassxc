@@ -51,6 +51,7 @@ public:
     void load(const QSharedPointer<Database>& db);
     void showDatabaseKeySettings(int index = 0);
     void showRemoteSettings();
+    void clearRemoteSettings();
 
 signals:
     void editFinished(bool accepted);

@@ -543,7 +543,8 @@ bool Database::commitSnapshot(QSaveFile& file, const Database& snapshot, const Q
         return false;
     }
     current.close();
-    if (!backupPath.isEmpty() && !backupDatabase(file.fileName(), backupPath)) {
+    if (!backupPath.isEmpty()
+        && (QFileInfo(backupPath) == QFileInfo(file.fileName()) || !backupDatabase(file.fileName(), backupPath))) {
         return false;
     }
     m_fileWatcher->stop();
@@ -1330,8 +1331,14 @@ void Database::setPublicIcon(int iconIndex)
     markAsModified();
 }
 
-void Database::markAsTemporaryDatabase()
+QSharedPointer<QTemporaryDir> Database::temporaryDirectory() const
 {
+    return m_temporaryDirectory;
+}
+
+void Database::markAsTemporaryDatabase(QSharedPointer<QTemporaryDir> directory)
+{
+    m_temporaryDirectory = std::move(directory);
     m_isTemporaryDatabase = true;
 }
 

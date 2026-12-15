@@ -153,6 +153,7 @@ private slots:
     void updateTrayIcon();
     void updateProgressBar(int percentage, QString message);
     void updateEntryCountLabel();
+    void updateRemoteSyncStatus();
     void focusSearchWidget();
     void enableMenuAndToolbar();
     void disableMenuAndToolbar();
@@ -191,6 +192,7 @@ private:
     QPointer<QProgressBar> m_progressBar;
     QPointer<QLabel> m_progressBarLabel;
     QPointer<QLabel> m_statusBarLabel;
+    QPointer<QLabel> m_remoteSyncLabel;
 
     Q_DISABLE_COPY(MainWindow)
 

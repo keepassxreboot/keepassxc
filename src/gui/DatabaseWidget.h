@@ -26,7 +26,7 @@
 #include "core/Metadata.h"
 #include "gui/MessageWidget.h"
 #include "gui/entry/EntryModel.h"
-#include "remote/RemoteHandler.h"
+#include "remote/RemoteSettings.h"
 
 class DatabaseOpenDialog;
 class DatabaseOpenWidget;
@@ -45,8 +45,7 @@ class QLabel;
 class EntryPreviewWidget;
 class TagView;
 class ElidedLabel;
-class RemoteSettings;
-struct RemoteParams;
+class RemoteSyncController;
 
 namespace Ui
 {
@@ -59,6 +58,7 @@ class DatabaseWidget : public QStackedWidget
 
 public:
     friend class DatabaseOpenDialog;
+    friend class RemoteSyncController;
 
     enum class Mode
     {
@@ -129,8 +129,8 @@ public:
     void setSearchStringForAutoType(const QString& search);
 
     void syncWithRemote(const RemoteParams* params);
-    void syncDatabaseWithLockedDatabase(const QString& filePath, const RemoteParams* params);
-    QList<RemoteParams*> getRemoteParams() const;
+    QList<RemoteParams> getRemoteParams() const;
+    RemoteSyncController* remoteSync() const;
 
 signals:
     // relayed Database signals
@@ -156,8 +156,7 @@ signals:
     void databaseSyncInProgress();
     void databaseSyncCompleted(const QString& syncName);
     void databaseSyncFailed(const QString& syncName, const QString& error);
-    void databaseSyncUnlockFailed(const RemoteHandler::RemoteResult& result);
-    void databaseSyncUnlocked(const RemoteHandler::RemoteResult& result);
+    void remoteSyncStatusChanged();
     void unlockDatabaseInDialogForSync(const QString& filePath);
     void updateSyncProgress(int percentage, QString message);
     void groupContextMenuRequested(const QPoint& globalPos);
@@ -286,10 +285,8 @@ private slots:
     void loadDatabase(bool accepted);
     void unlockDatabase(bool accepted);
     void mergeDatabase(bool accepted);
-    void syncUnlockedDatabase(bool accepted);
-    bool syncWithDatabase(const QSharedPointer<Database>& otherDb, QString& error);
-    void uploadAndFinishSync(const RemoteParams* params, RemoteHandler::RemoteResult result);
-    void finishSync(const RemoteParams* params, RemoteHandler::RemoteResult result);
+    void finishSync(const QString& name, const QString& error);
+    QString backupFilePath() const;
     void emitCurrentModeChanged();
     // Database autoreload slots
     void reloadDatabaseFile(bool triggeredBySave);
@@ -333,7 +330,7 @@ private:
     int m_saveAttempts;
     bool m_attemptingLock = false;
 
-    QScopedPointer<RemoteSettings> m_remoteSettings;
+    QScopedPointer<RemoteSyncController> m_remoteSync;
 
     // Search state
     QScopedPointer<EntrySearcher> m_entrySearcher;

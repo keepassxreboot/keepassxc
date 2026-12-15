@@ -50,9 +50,10 @@ private slots:
     void removeCurrentSettings();
     void editCurrentSettings();
     void testDownload();
+    void testCheck();
 
 private:
-    void updateSettingsList();
+    void updateSettingsList(const QString& changed = {});
     QListWidgetItem* findItemByName(const QString& name);
     void clearFields();
 

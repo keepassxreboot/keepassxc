@@ -17,78 +17,88 @@
 
 #include "RemoteProcess.h"
 
-#include <QTemporaryDir>
-#include <QUuid>
+#include "RemoteSettings.h"
+
+#include <QDir>
 
 RemoteProcess::RemoteProcess(QObject* parent)
-    : m_process(new QProcess(parent))
+    : QObject(parent)
 {
+    m_timer.setSingleShot(true);
+    connect(&m_timer, &QTimer::timeout, this, [this] {
+        m_error = tr("Command timed out.");
+        m_process.kill();
+    });
+    connect(&m_process, &QProcess::readyReadStandardOutput, this, &RemoteProcess::readOutput);
+    connect(&m_process, &QProcess::readyReadStandardError, this, &RemoteProcess::readOutput);
+    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            m_timer.stop();
+            emit finished({}, tr("Could not start the command."));
+        } else if (error != QProcess::Crashed && m_error.isEmpty()) {
+            m_error = tr("Command input or output failed.");
+            m_process.kill();
+        }
+    });
 }
 
 RemoteProcess::~RemoteProcess()
 {
-}
-
-void RemoteProcess::setTempFileLocation(const QString& tempFile)
-{
-    m_tempFileLocation = tempFile;
-}
-
-void RemoteProcess::start(const QString& command)
-{
-    const QString commandResolved = resolveTemplateVariables(command);
-    QStringList cmdList = QProcess::splitCommand(commandResolved);
-    if (!cmdList.isEmpty()) {
-        const QString program = cmdList.takeFirst();
-        m_process->start(program, cmdList);
+    m_process.disconnect(this);
+    if (m_process.state() != QProcess::NotRunning) {
+        m_process.kill();
+        m_process.waitForFinished();
     }
-
-    m_process->waitForStarted();
 }
 
-qint64 RemoteProcess::write(const QString& input)
+void RemoteProcess::readOutput()
 {
-    auto resolved = resolveTemplateVariables(input);
-    return m_process->write(resolved.toUtf8());
+    constexpr auto limit = 64 * 1024;
+    const auto out = m_process.readAllStandardOutput();
+    const auto err = m_process.readAllStandardError();
+    if (m_output.size() + m_errorOutput.size() + out.size() + err.size() > limit) {
+        m_error = tr("Command output exceeded the limit.");
+        m_process.kill();
+        return;
+    }
+    m_output.append(out);
+    m_errorOutput.append(err);
 }
 
-bool RemoteProcess::waitForBytesWritten()
+void RemoteProcess::start(const RemoteCommand& command, const QString& file, const QString& program, bool showDetails)
 {
-    return m_process->waitForBytesWritten();
-}
-
-void RemoteProcess::closeWriteChannel()
-{
-    m_process->closeWriteChannel();
-}
-
-bool RemoteProcess::waitForFinished(int msecs)
-{
-    return m_process->waitForFinished(msecs);
-}
-
-int RemoteProcess::exitCode() const
-{
-    return m_process->exitCode();
-}
-
-QString RemoteProcess::readOutput()
-{
-    return m_process->readAllStandardOutput();
-}
-
-QString RemoteProcess::readError()
-{
-    return m_process->readAllStandardError();
-}
-
-void RemoteProcess::kill() const
-{
-    m_process->kill();
-}
-
-QString RemoteProcess::resolveTemplateVariables(const QString& input) const
-{
-    QString resolved = input;
-    return resolved.replace("{TEMP_DATABASE}", m_tempFileLocation);
+    auto args = QProcess::splitCommand(command.command);
+    if (program.isEmpty() || args.isEmpty() || command.timeoutMsec < 1 || command.timeoutMsec > 300000) {
+        emit finished({}, tr("Invalid command or timeout."));
+        return;
+    }
+    args.removeFirst();
+    const auto nativePath = QDir::toNativeSeparators(file);
+    for (auto& arg : args) {
+        arg.replace("{TEMP_DATABASE}", nativePath);
+    }
+    connect(&m_process, &QProcess::finished, this, [this, showDetails](int code, QProcess::ExitStatus status) {
+        m_timer.stop();
+        readOutput();
+        if (m_error.isEmpty() && status == QProcess::CrashExit) {
+            m_error = tr("Command crashed.");
+        } else if (m_error.isEmpty() && code != 0) {
+            m_error = tr("Command exited with status code %1.").arg(code);
+            if (showDetails) {
+                const auto detail = m_errorOutput.trimmed().isEmpty() ? m_output : m_errorOutput;
+                m_error += "\n" + QString::fromUtf8(detail.trimmed().left(500));
+            }
+        }
+        emit finished(m_output, m_error);
+    });
+    if (!showDetails) {
+        m_process.setWorkingDirectory(QDir::homePath());
+    }
+    m_timer.start(command.timeoutMsec);
+    m_process.start(program, args);
+    if (!command.input.isEmpty()) {
+        auto input = command.input;
+        m_process.write(input.replace("{TEMP_DATABASE}", nativePath).toUtf8() + '\n');
+    }
+    m_process.closeWriteChannel();
 }
