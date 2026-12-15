@@ -1498,3 +1498,101 @@ Database* TestMerge::createTestDatabaseStructureClone(Database* source, int entr
     delete oldGroup;
     return db;
 }
+
+/**
+ * A merge into a group (used by KeeShare) must not touch entries or groups
+ * outside of that group, even if the source uses the same uuids.
+ */
+void TestMerge::testGroupMergeStaysInScope()
+{
+    QScopedPointer<Database> target(new Database());
+    auto* privateGroup = new Group();
+    privateGroup->setUuid(QUuid::createUuid());
+    privateGroup->setName("Private");
+    privateGroup->setParent(target->rootGroup());
+    auto* sharedGroup = new Group();
+    sharedGroup->setUuid(QUuid::createUuid());
+    sharedGroup->setName("Shared");
+    sharedGroup->setParent(target->rootGroup());
+
+    auto* privateEntry = new Entry();
+    privateEntry->setUuid(QUuid::createUuid());
+    privateEntry->setTitle("Private");
+    privateEntry->setPassword("private-secret");
+    privateEntry->setGroup(privateGroup);
+
+    m_clock->advanceYear(1);
+
+    QScopedPointer<Database> source(new Database());
+    // Entry with the uuid of the private entry
+    auto* evilEntry = new Entry();
+    evilEntry->setUuid(privateEntry->uuid());
+    evilEntry->setTitle("Private");
+    evilEntry->setPassword("attacker");
+    evilEntry->setGroup(source->rootGroup());
+    // Group with the uuid of the private group and of the target group itself
+    auto* evilGroup = new Group();
+    evilGroup->setUuid(privateGroup->uuid());
+    evilGroup->setName("Hijacked");
+    evilGroup->setParent(source->rootGroup());
+    auto* selfGroup = new Group();
+    selfGroup->setUuid(sharedGroup->uuid());
+    selfGroup->setParent(source->rootGroup());
+    // Regular new entry
+    auto* newEntry = new Entry();
+    newEntry->setUuid(QUuid::createUuid());
+    newEntry->setTitle("Shared entry");
+    newEntry->setGroup(source->rootGroup());
+
+    Merger merger(source->rootGroup(), sharedGroup);
+    merger.setForcedMergeMode(Group::Synchronize);
+    merger.merge();
+
+    QCOMPARE(privateEntry->group(), privateGroup);
+    QCOMPARE(privateEntry->password(), QString("private-secret"));
+    QCOMPARE(privateGroup->parentGroup(), target->rootGroup());
+    QCOMPARE(privateGroup->name(), QString("Private"));
+    QCOMPARE(sharedGroup->parentGroup(), target->rootGroup());
+    QVERIFY(sharedGroup->findEntryByUuid(newEntry->uuid()));
+    QCOMPARE(target->rootGroup()->entriesRecursive().size(), 2);
+}
+
+void TestMerge::testGroupMergeDeletionsStayInScope()
+{
+    QScopedPointer<Database> target(new Database());
+    auto* privateGroup = new Group();
+    privateGroup->setUuid(QUuid::createUuid());
+    privateGroup->setParent(target->rootGroup());
+    auto* sharedGroup = new Group();
+    sharedGroup->setUuid(QUuid::createUuid());
+    sharedGroup->setParent(target->rootGroup());
+
+    auto* privateEntry = new Entry();
+    privateEntry->setUuid(QUuid::createUuid());
+    privateEntry->setGroup(privateGroup);
+    auto* sharedEntry = new Entry();
+    sharedEntry->setUuid(QUuid::createUuid());
+    sharedEntry->setGroup(sharedGroup);
+    const QUuid privateUuid = privateEntry->uuid();
+    const QUuid sharedUuid = sharedEntry->uuid();
+
+    m_clock->advanceYear(1);
+
+    QScopedPointer<Database> source(new Database());
+    source->addDeletedObject({privateUuid, Clock::currentDateTimeUtc()});
+    source->addDeletedObject({privateGroup->uuid(), Clock::currentDateTimeUtc()});
+    source->addDeletedObject({sharedUuid, Clock::currentDateTimeUtc()});
+
+    Merger merger(source->rootGroup(), sharedGroup);
+    merger.setForcedMergeMode(Group::Synchronize);
+    merger.merge();
+
+    // Deletion inside the scope is applied, outside it is ignored and not recorded
+    QVERIFY(target->rootGroup()->findEntryByUuid(privateUuid));
+    QVERIFY(target->rootGroup()->findGroupByUuid(privateGroup->uuid()));
+    QVERIFY(!target->rootGroup()->findEntryByUuid(sharedUuid));
+    for (const auto& object : target->deletedObjects()) {
+        QVERIFY(object.uuid != privateUuid);
+        QVERIFY(object.uuid != privateGroup->uuid());
+    }
+}

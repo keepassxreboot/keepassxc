@@ -21,6 +21,8 @@
 #include "core/Metadata.h"
 #include "core/Tools.h"
 
+#include <QSet>
+
 Merger::Change::Change(Type type, QString details)
     : m_type{type}
     , m_details{std::move(details)}
@@ -142,10 +144,12 @@ Merger::Merger(const Group* sourceGroup, Group* targetGroup)
         return;
     }
 
+    // The merge is restricted to the target group: entries, groups and deletions outside
+    // of it must never be modified, moved or deleted (e.g. by a KeeShare container).
     m_context = MergeContext{sourceGroup->database(),
                              targetGroup->database(),
                              sourceGroup->database()->rootGroup(),
-                             targetGroup->database()->rootGroup(),
+                             targetGroup,
                              sourceGroup,
                              targetGroup};
 }
@@ -183,6 +187,22 @@ Merger::ChangeList Merger::merge(bool dryRun)
     return changes;
 }
 
+/**
+ * @return true if an entry or group with the given uuid exists in the target
+ * database, but outside of the target root group of the merge
+ */
+bool Merger::existsOutsideScope(const MergeContext& context, const QUuid& uuid)
+{
+    const auto* databaseRoot = context.m_targetDb ? context.m_targetDb->rootGroup() : nullptr;
+    if (!databaseRoot || databaseRoot == context.m_targetRootGroup) {
+        return false;
+    }
+    if (context.m_targetRootGroup->findEntryByUuid(uuid) || context.m_targetRootGroup->findGroupByUuid(uuid)) {
+        return false;
+    }
+    return databaseRoot->findEntryByUuid(uuid) || databaseRoot->findGroupByUuid(uuid);
+}
+
 Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
 {
     ChangeList changes;
@@ -190,6 +210,11 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
     const QList<Entry*> sourceEntries = context.m_sourceGroup->entries();
     for (Entry* sourceEntry : sourceEntries) {
         Entry* targetEntry = context.m_targetRootGroup->findEntryByUuid(sourceEntry->uuid());
+        if (!targetEntry && existsOutsideScope(context, sourceEntry->uuid())) {
+            qWarning("Merger: skipping entry %s, it exists outside of the merge scope",
+                     qPrintable(sourceEntry->uuidToHex()));
+            continue;
+        }
         if (!targetEntry) {
             // This entry does not exist at all. Create it.
             changes << Change(Change::Type::Added, *sourceEntry);
@@ -217,6 +242,16 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
     for (Group* sourceChildGroup : sourceChildGroups) {
         bool groupCreated = false;
         Group* targetChildGroup = context.m_targetRootGroup->findGroupByUuid(sourceChildGroup->uuid());
+        if (targetChildGroup == context.m_targetRootGroup) {
+            qWarning("Merger: skipping group %s, it is the root of the merge scope",
+                     qPrintable(sourceChildGroup->uuidToHex()));
+            continue;
+        }
+        if (!targetChildGroup && existsOutsideScope(context, sourceChildGroup->uuid())) {
+            qWarning("Merger: skipping group %s, it exists outside of the merge scope",
+                     qPrintable(sourceChildGroup->uuidToHex()));
+            continue;
+        }
         if (!targetChildGroup) {
             changes << Change(
                 Change::Type::Added,
@@ -621,7 +656,16 @@ Merger::ChangeList Merger::mergeDeletions(const MergeContext& context)
     QList<Entry*> entries;
     QList<Group*> groups;
 
+    QSet<QUuid> targetDeletionUuids;
+    for (const auto& object : targetDeletions) {
+        targetDeletionUuids.insert(object.uuid);
+    }
+
     for (const auto& object : (targetDeletions + sourceDeletions)) {
+        // Never record deletions of objects that live outside of the merge scope
+        if (!targetDeletionUuids.contains(object.uuid) && existsOutsideScope(context, object.uuid)) {
+            continue;
+        }
         if (!mergedDeletions.contains(object.uuid)) {
             mergedDeletions[object.uuid] = object;
             auto* entry = context.m_targetRootGroup->findEntryByUuid(object.uuid);
