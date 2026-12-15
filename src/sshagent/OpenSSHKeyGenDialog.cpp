@@ -93,6 +93,11 @@ void OpenSSHKeyGenDialog::accept()
     QDialog::accept();
 }
 
+bool OpenSSHKeyGenDialog::protectKey() const
+{
+    return m_ui->protectCheckBox->isChecked();
+}
+
 void OpenSSHKeyGenDialog::setKey(OpenSSHKey* key)
 {
     m_key = key;

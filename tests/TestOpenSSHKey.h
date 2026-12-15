@@ -43,6 +43,7 @@ private slots:
     void testDecryptUTF8();
     void testParseECDSASecurityKey();
     void testParseED25519SecurityKey();
+    void testGenerateProtected();
 };
 
 #endif // TESTOPENSSHKEY_H
