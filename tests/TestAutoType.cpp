@@ -19,7 +19,9 @@
 #include "TestAutoType.h"
 
 #include <QRegularExpression>
+#include <QSignalSpy>
 #include <QTest>
+#include <QTimer>
 
 #include "autotype/AutoType.h"
 #include "autotype/test/AutoTypeTest.h"
@@ -156,6 +158,45 @@ void TestAutoType::testSingleAutoType()
     QCOMPARE(m_test->actionCount(), 14);
     QCOMPARE(m_test->actionChars(),
              QString("myuser%1mypass%2").arg(m_test->keyToString(Qt::Key_Tab)).arg(m_test->keyToString(Qt::Key_Enter)));
+}
+
+void TestAutoType::testAutoTypeReentrant()
+{
+    QSignalSpy finished(m_autoType, &AutoType::autotypeFinished);
+    bool attempted = false;
+    int finishedDuringAttempt = -1;
+    QTimer::singleShot(0, this, [&] {
+        attempted = true;
+        m_autoType->performAutoTypeWithSequence(m_entry1, "{DELAY 50000}");
+        emit osUtils->globalShortcutTriggered("autotype");
+        m_autoType->performGlobalAutoType(m_dbList);
+        finishedDuringAttempt = finished.count();
+    });
+
+    m_autoType->performAutoTypeWithSequence(m_entry1, "first");
+    QVERIFY(attempted);
+    QCOMPARE(finishedDuringAttempt, 0);
+    QCOMPARE(finished.count(), 1);
+    QCOMPARE(m_test->actionChars(), QString("first"));
+
+    m_test->clearActions();
+    m_test->setActiveWindowTitle("custom window");
+    emit osUtils->globalShortcutTriggered("autotype");
+    m_autoType->performGlobalAutoType(m_dbList);
+    QCOMPARE(finished.count(), 2);
+    QCOMPARE(m_test->actionChars(), QString("myuserassociationmypass"));
+}
+
+void TestAutoType::testAutoTypeInvalidSequence()
+{
+    QSignalSpy finished(m_autoType, &AutoType::autotypeFinished);
+    m_autoType->performAutoTypeWithSequence(m_entry1, "{DELAY 50000}");
+    QCOMPARE(finished.count(), 1);
+    QCOMPARE(m_test->actionChars(), QString());
+
+    m_autoType->performAutoTypeWithSequence(m_entry1, "retry");
+    QCOMPARE(finished.count(), 2);
+    QCOMPARE(m_test->actionChars(), QString("retry"));
 }
 
 void TestAutoType::testGlobalAutoTypeWithNoMatch()
