@@ -509,7 +509,9 @@ void TestGui::testRemoteSyncErrorDetail()
 
 void TestGui::testAutomaticRemoteSync()
 {
-    RemoteHandler::setRemoteProcessFunc([path = m_dbFilePath](QObject* parent) {
+    auto checks = QSharedPointer<int>::create(0);
+    RemoteHandler::setRemoteProcessFunc([path = m_dbFilePath, checks](QObject* parent) {
+        ++*checks;
         return QScopedPointer<RemoteProcess>(new MockRemoteProcess(parent, path));
     });
     triggerAction("actionDatabaseSettings");
@@ -530,6 +532,7 @@ void TestGui::testAutomaticRemoteSync()
     QCOMPARE(profiles->item(0)->checkState(), Qt::Unchecked);
     profiles->item(0)->setCheckState(Qt::Checked);
     afterSave->setChecked(true);
+    page->findChild<QCheckBox*>("syncAfterUnlock")->setChecked(true);
     MessageBox::setNextAnswer(MessageBox::Yes);
     dialog->findChild<QDialogButtonBox*>("buttonBox")->button(QDialogButtonBox::Ok)->click();
     auto* status = m_mainWindow->findChild<QLabel*>("remoteSyncStatus");
@@ -539,9 +542,22 @@ void TestGui::testAutomaticRemoteSync()
     QTRY_VERIFY(status->text().contains("Last sync"));
     QVERIFY(status->isVisible());
     QVERIFY(status->toolTip().contains("Home server"));
+    QCOMPARE(*checks, 1);
+    for (int i = 0; i < 5; ++i) {
+        QVERIFY(m_dbWidget->lock());
+        QTRY_VERIFY(!status->isVisible());
+        auto* open = m_dbWidget->findChild<QWidget*>("databaseOpenWidget");
+        auto* password = open->findChild<PasswordWidget*>("editPassword")->findChild<QLineEdit*>("passwordEdit");
+        QTRY_VERIFY(password->isVisible());
+        QTest::keyClicks(password, "a");
+        QTest::keyClick(password, Qt::Key_Enter);
+        QTRY_VERIFY(!m_dbWidget->isLocked());
+        m_db = m_dbWidget->database();
+        QTRY_COMPARE(*checks, i + 2);
+        QTRY_VERIFY(status->text().contains("Last sync"));
+    }
     QCOMPARE(banners.size(), 0);
-    QVERIFY(m_dbWidget->lock());
-    QTRY_VERIFY(!status->isVisible());
+    RemoteHandler::setRemoteProcessFunc({});
 }
 
 void TestGui::testRemoteUploadOnly()
@@ -549,9 +565,8 @@ void TestGui::testRemoteUploadOnly()
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
     const auto path = temp.filePath("backup.kdbx");
-    RemoteHandler::setRemoteProcessFunc([path](QObject* parent) {
-        return QScopedPointer<RemoteProcess>(new MockRemoteProcess(parent, path));
-    });
+    RemoteHandler::setRemoteProcessFunc(
+        [path](QObject* parent) { return QScopedPointer<RemoteProcess>(new MockRemoteProcess(parent, path)); });
     RemoteParams params{};
     params.name = "Backup";
     params.upload.command = "upload";
