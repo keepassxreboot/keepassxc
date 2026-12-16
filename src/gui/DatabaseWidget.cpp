@@ -1238,6 +1238,10 @@ void DatabaseWidget::finishSync(const RemoteParams* params, RemoteHandler::Remot
         m_lastRemoteSyncMessage = tr("Remote sync '%1' completed successfully!").arg(params->name);
         m_lastRemoteSyncFailed = false;
         m_remoteAutomation->markSynced();
+        // The merge engine does not yet preserve protected custom data (#14020), so a
+        // sync can drop this client's automation settings from the metadata. Re-store
+        // them so the schedule survives the sync that has just run.
+        m_remoteAutomation->save();
         emit databaseSyncCompleted(params->name);
         showMessage(m_lastRemoteSyncMessage, MessageWidget::Positive, false);
     } else {
@@ -1270,8 +1274,9 @@ void DatabaseWidget::triggerRemoteAutomation(RemoteAutomation::Trigger trigger)
         return;
     }
 
-    // Closing a database that has not changed since the last sync has nothing to push.
-    if (trigger == RemoteAutomation::Close && !m_remoteAutomation->hasUnsyncedChanges()) {
+    // Closing a database has nothing to do when it has no unsynced local changes and
+    // the user did not ask for a pull on close.
+    if (trigger == RemoteAutomation::Close && !m_remoteAutomation->closeWanted()) {
         return;
     }
 
@@ -1454,8 +1459,6 @@ void DatabaseWidget::connectDatabaseSignals()
             triggerRemoteAutomation(RemoteAutomation::Save);
         },
         Qt::QueuedConnection);
-    connect(
-        this, &DatabaseWidget::databaseUnlocked, this, [this]() { triggerRemoteAutomation(RemoteAutomation::Open); });
     connect(m_db.data(), &Database::databaseFileChanged, this, &DatabaseWidget::reloadDatabaseFile);
     connect(m_db.data(), &Database::databaseNonDataChanged, this, &DatabaseWidget::databaseNonDataChanged);
     connect(m_db.data(), &Database::databaseNonDataChanged, this, &DatabaseWidget::onDatabaseNonDataChanged);
@@ -1496,6 +1499,9 @@ void DatabaseWidget::loadDatabase(bool accepted)
 #ifdef KPXC_FEATURE_SSHAGENT
         sshAgent()->databaseUnlocked(m_db);
 #endif
+        // The open moment runs after the SSH agent has loaded its keys, so a profile
+        // whose command depends on them sees a ready agent.
+        triggerRemoteAutomation(RemoteAutomation::Open);
         if (config()->get(Config::MinimizeAfterUnlock).toBool()) {
             getMainWindow()->minimizeOrHide();
         }
@@ -1661,6 +1667,10 @@ void DatabaseWidget::unlockDatabase(bool accepted)
 #ifdef KPXC_FEATURE_SSHAGENT
     sshAgent()->databaseUnlocked(m_db);
 #endif
+
+    // The open moment runs after the SSH agent has loaded its keys, so a profile
+    // whose command depends on them sees a ready agent.
+    triggerRemoteAutomation(RemoteAutomation::Open);
 
     if (config()->get(Config::MinimizeAfterUnlock).toBool()) {
         getMainWindow()->minimizeOrHide();
@@ -2268,10 +2278,10 @@ bool DatabaseWidget::lock()
         m_automaticSaveInProgress = true;
         performSave(errorMessage);
         triggerRemoteAutomation(RemoteAutomation::Close);
-    } else if (m_remoteAutomation->hasUnsyncedChanges()) {
-        // Nothing left to save, but an earlier local save never reached the remote
-        // copy (for example the user saved manually while the On save trigger is off).
-        // triggerRemoteAutomation loads the config and checks the On close setting.
+    } else {
+        // Nothing left to save. The close moment still runs when an earlier local save
+        // never reached the remote copy, or when the user asked to pull remote changes
+        // on close; triggerRemoteAutomation loads the configuration and decides.
         triggerRemoteAutomation(RemoteAutomation::Close);
     }
 

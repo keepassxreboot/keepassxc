@@ -505,7 +505,8 @@ void TestGui::setupRemoteAutomation(const QString& name,
                                     bool onSave,
                                     bool onClose,
                                     const QString& downloadCommand,
-                                    const QString& uploadCommand)
+                                    const QString& uploadCommand,
+                                    bool pullOnClose)
 {
     triggerAction("actionDatabaseSettings");
 
@@ -548,6 +549,10 @@ void TestGui::setupRemoteAutomation(const QString& name,
     auto onCloseCheckbox = dbSettingsDialog->findChild<QCheckBox*>("autoSyncOnClose");
     QVERIFY(onCloseCheckbox);
     onCloseCheckbox->setChecked(onClose);
+
+    auto pullOnCloseCheckbox = dbSettingsDialog->findChild<QCheckBox*>("autoSyncPullOnClose");
+    QVERIFY(pullOnCloseCheckbox);
+    pullOnCloseCheckbox->setChecked(pullOnClose);
 
     auto okButton = dbSettingsDialog->findChild<QDialogButtonBox*>("buttonBox")->button(QDialogButtonBox::Ok);
     QVERIFY(okButton);
@@ -989,7 +994,7 @@ void TestGui::testRemoteSyncAutomationOnClose()
 
     // The last sync is visible in the tab name
     QVERIFY(!m_dbWidget->remoteSyncStatus().isEmpty());
-    QVERIFY(m_tabWidget->tabText(0).contains(m_dbWidget->remoteSyncStatus()));
+    QTRY_VERIFY(m_tabWidget->tabText(0).contains(m_dbWidget->remoteSyncStatus()));
 
     // ... and the result is still visible on the unlock view after locking
     MessageWidget* visibleBanner = nullptr;
@@ -1072,8 +1077,43 @@ void TestGui::testRemoteSyncAutomationCloseAfterSync()
     QTRY_COMPARE(syncSpy.count(), 1);
 
     // Nothing changed since that sync, closing must not run the script again
+    MessageBox::setNextAnswer(MessageBox::Discard);
     QVERIFY(m_dbWidget->lock());
     QTRY_COMPARE(syncSpy.count(), 1);
+
+    unlockTestDatabase();
+}
+
+void TestGui::testRemoteSyncAutomationPullOnClose()
+{
+    RemoteHandler::setRemoteProcessFunc([](QObject* parent) {
+        return QScopedPointer<RemoteProcess>(
+            new MockRemoteProcess(parent, QString(KEEPASSX_TEST_DATA_DIR).append("/SyncDatabase.kdbx")));
+    });
+
+    // enabled, on open off, on save off, on close on, pull on close on
+    setupRemoteAutomation("autoCommand", true, false, false, true, "sftp user@server:Database.kdbx",
+                          "sftp user@server:Database.kdbx", true);
+
+    QSignalSpy syncSpy(m_dbWidget.data(), &DatabaseWidget::databaseSyncCompleted);
+
+    m_db->markAsModified();
+    QVERIFY(m_dbWidget->save());
+    QCOMPARE(syncSpy.count(), 0);
+
+    // The manual save is flushed on close
+    QVERIFY(m_dbWidget->lock());
+    QTRY_COMPARE(syncSpy.count(), 1);
+
+    unlockTestDatabase();
+
+    // The automation settings are local-only and must survive the sync
+    QVERIFY(m_db->metadata()->customData()->contains(CustomData::RemoteSyncAutomation));
+
+    // Nothing changed locally, yet the configured pull still runs on close
+    MessageBox::setNextAnswer(MessageBox::Save);
+    QVERIFY(m_dbWidget->lock());
+    QTRY_COMPARE(syncSpy.count(), 2);
 
     unlockTestDatabase();
 }

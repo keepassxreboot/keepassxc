@@ -52,6 +52,11 @@ public:
         bool onOpen = false;
         bool onSave = false;
         bool onClose = false;
+        /**
+         * Run the profile on close even when the local file has no unsynced changes,
+         * so changes made by another client are pulled into this one. Off by default.
+         */
+        bool pullOnClose = false;
     };
 
     explicit RemoteAutomation(const QSharedPointer<Database>& db = nullptr);
@@ -82,6 +87,12 @@ public:
     bool syncInProgress() const;
     bool hasPendingSync() const;
     void clearPendingSync();
+
+    /**
+     * Whether the close moment has work to do: unsynced local changes, or a pull
+     * when the user enabled it explicitly.
+     */
+    bool closeWanted() const;
 
     /**
      * The local file was written since the last successful sync. The close trigger

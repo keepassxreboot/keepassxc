@@ -81,6 +81,7 @@ private slots:
     void testRemoteSyncAutomationManualSaveThenClose();
     void testRemoteSyncAutomationAutoSaveFlushesOnClose();
     void testRemoteSyncAutomationCloseAfterSync();
+    void testRemoteSyncAutomationPullOnClose();
     void testRemoteSyncAutomationOnCloseAutoSave();
     void testRemoteSyncAutomationOnClose();
     void testRemoteSyncAutomationOnLockCancel();
@@ -115,7 +116,8 @@ private:
                                bool onSave,
                                bool onClose,
                                const QString& downloadCommand = "sftp user@server:Database.kdbx",
-                               const QString& uploadCommand = "sftp user@server:Database.kdbx");
+                               const QString& uploadCommand = "sftp user@server:Database.kdbx",
+                               bool pullOnClose = false);
 
     QScopedPointer<MainWindow> m_mainWindow;
     QPointer<QLabel> m_statusBarLabel;

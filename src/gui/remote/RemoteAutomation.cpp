@@ -59,6 +59,7 @@ void RemoteAutomation::load()
     m_config.onOpen = obj.value("onOpen").toBool(false);
     m_config.onSave = obj.value("onSave").toBool(false);
     m_config.onClose = obj.value("onClose").toBool(false);
+    m_config.pullOnClose = obj.value("pullOnClose").toBool(false);
 
     // Automation without a profile is meaningless; keep the state consistent.
     if (m_config.profile.isEmpty()) {
@@ -78,6 +79,7 @@ void RemoteAutomation::save() const
     obj["onOpen"] = m_config.onOpen;
     obj["onSave"] = m_config.onSave;
     obj["onClose"] = m_config.onClose;
+    obj["pullOnClose"] = m_config.pullOnClose;
 
     m_db->metadata()->customData()->set(CustomData::RemoteSyncAutomation,
                                         QString(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
@@ -126,6 +128,14 @@ bool RemoteAutomation::triggerEnabled(RemoteAutomation::Trigger trigger) const
         return m_config.onClose;
     }
     return false;
+}
+
+bool RemoteAutomation::closeWanted() const
+{
+    if (!m_config.onClose) {
+        return false;
+    }
+    return m_unsyncedChanges || m_config.pullOnClose;
 }
 
 bool RemoteAutomation::requestSync(RemoteAutomation::Trigger trigger)

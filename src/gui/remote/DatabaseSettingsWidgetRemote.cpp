@@ -118,6 +118,7 @@ void DatabaseSettingsWidgetRemote::applyAutomationConfig()
     config.onOpen = m_ui->autoSyncOnOpen->isChecked();
     config.onSave = m_ui->autoSyncOnSave->isChecked();
     config.onClose = m_ui->autoSyncOnClose->isChecked();
+    config.pullOnClose = m_ui->autoSyncPullOnClose->isChecked();
     m_remoteAutomation->setConfig(config);
 }
 
@@ -234,6 +235,7 @@ void DatabaseSettingsWidgetRemote::loadAutomation()
     m_ui->autoSyncOnOpen->setChecked(config.onOpen);
     m_ui->autoSyncOnSave->setChecked(config.onSave);
     m_ui->autoSyncOnClose->setChecked(config.onClose);
+    m_ui->autoSyncPullOnClose->setChecked(config.pullOnClose);
 
     updateAutomationControls();
 }

@@ -340,6 +340,16 @@ The command has to exit. In case of `sftp` as last command `exit` has to be sent
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="autoSyncPullOnClose">
+        <property name="text">
+         <string>Pull remote changes on close as well</string>
+        </property>
+        <property name="toolTip">
+         <string>Run the profile on close even when nothing changed locally, so changes made by another client are picked up.</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QLabel" name="autoSyncHint">
         <property name="text">
          <string>Automatic sync runs the configured commands without you invoking them. Verify a command manually before enabling it for automation. Changes saved by KeePassXC on its own are synced when the database is closed or locked.</string>
