@@ -18,6 +18,7 @@
 
 #include "AgentSettingsWidget.h"
 #include "SSHAgent.h"
+#include "core/Config.h"
 #include "ui_AgentSettingsWidget.h"
 
 AgentSettingsWidget::AgentSettingsWidget(QWidget* parent)
@@ -47,6 +48,7 @@ void AgentSettingsWidget::loadSettings()
     auto sshAgentEnabled = sshAgent()->isEnabled();
 
     m_ui->enableSSHAgentCheckBox->setChecked(sshAgentEnabled);
+    m_ui->enableSSHAgentCheckBox->setEnabled(!config()->isManaged(Config::SSHAgent_Enabled));
 #ifdef Q_OS_WIN
     m_ui->usePageantRadioButton->setChecked(sshAgent()->usePageant());
     m_ui->useOpenSSHRadioButton->setChecked(sshAgent()->useOpenSSH());

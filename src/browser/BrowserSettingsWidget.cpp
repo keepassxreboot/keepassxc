@@ -20,6 +20,7 @@
 
 #include "BrowserSettings.h"
 #include "config-keepassx.h"
+#include "core/Config.h"
 #include "gui/styles/StateColorPalette.h"
 
 #include <QFileDialog>
@@ -98,6 +99,7 @@ void BrowserSettingsWidget::loadSettings()
 {
     auto settings = browserSettings();
     m_ui->enableBrowserSupport->setChecked(settings->isEnabled());
+    m_ui->enableBrowserSupport->setEnabled(!config()->isManaged(Config::Browser_Enabled));
 
     m_ui->showNotification->setChecked(settings->showNotification());
     m_ui->bestMatchOnly->setChecked(settings->bestMatchOnly());
