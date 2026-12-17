@@ -26,8 +26,8 @@
 
 #include <QApplication>
 #include <QCryptographicHash>
-#include <QNetworkInformation>
 #include <QSaveFile>
+#include <utility>
 
 namespace
 {
@@ -128,6 +128,7 @@ struct RemoteSyncController::Round
     QByteArray local;
     quint64 revision;
     bool manual;
+    bool networkRestored = false;
     int outstanding = 0;
     std::atomic_bool canceled{false};
 };
@@ -246,20 +247,12 @@ void RemoteSyncController::configure()
         QNetworkInformation::load(QNetworkInformation::Feature::Reachability);
 #endif
         if (auto* info = QNetworkInformation::instance()) {
-            disconnect(info, nullptr, this, nullptr);
-            using Reachability = QNetworkInformation::Reachability;
+            m_reachability = info->reachability();
             connect(info,
                     &QNetworkInformation::reachabilityChanged,
                     this,
-                    [this,
-                     offline = info->reachability() == Reachability::Disconnected](Reachability reachability) mutable {
-                        if (reachability == Reachability::Disconnected) {
-                            offline = true;
-                        } else if (offline && reachability == Reachability::Online) {
-                            offline = false;
-                            reconnected();
-                        }
-                    });
+                    &RemoteSyncController::reachabilityChanged,
+                    Qt::UniqueConnection);
         }
     }
     schedule();
@@ -273,14 +266,36 @@ void RemoteSyncController::focusReturned()
     }
 }
 
+void RemoteSyncController::reachabilityChanged(QNetworkInformation::Reachability reachability)
+{
+    using Reachability = QNetworkInformation::Reachability;
+    // A LAN target can be reachable before the OS confirms Internet access.
+    // Ignore initialization and reductions in connectivity.
+    if (reachability == Reachability::Unknown) {
+        return;
+    }
+    const auto previous = std::exchange(m_reachability, reachability);
+    if (previous != Reachability::Unknown && reachability > previous) {
+        reconnected();
+    }
+}
+
 void RemoteSyncController::reconnected()
 {
-    if (m_settings.schedule.onReconnect) {
-        for (auto& failure : m_failures) {
-            if (failure.retryAt > 0) {
-                failure.retryAt = Clock::currentMilliSecondsSinceEpoch();
-            }
+    if (!m_settings.schedule.onReconnect) {
+        return;
+    }
+    for (auto& failure : m_failures) {
+        if (failure.retryAt > 0) {
+            failure.retryAt = Clock::currentMilliSecondsSinceEpoch();
+            failure.delay = 0;
         }
+    }
+    if (m_round) {
+        // A command started offline may time out after the connection returns.
+        // Let it finish. Only transient failures need another attempt.
+        m_round->networkRestored = true;
+    } else {
         request();
     }
 }
@@ -916,7 +931,7 @@ void RemoteSyncController::finish(const QString& error)
         } else {
             auto& f = m_failures[p.params.name];
             f.message = failure;
-            f.delay = qBound(5, f.delay * 2, 300);
+            f.delay = round->networkRestored ? 0 : qBound(5, f.delay * 2, 300);
             f.retryAt = p.permanent ? 0 : now.toMSecsSinceEpoch() + f.delay * 1000;
         }
     }

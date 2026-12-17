@@ -20,6 +20,7 @@
 
 #include "RemoteSettings.h"
 
+#include <QNetworkInformation>
 #include <QTimer>
 
 class DatabaseWidget;
@@ -59,6 +60,7 @@ signals:
 private slots:
     void saved();
     void focusReturned();
+    void reachabilityChanged(QNetworkInformation::Reachability reachability);
     void reconnected();
     void wake();
 
@@ -95,6 +97,7 @@ private:
     RemoteSettings m_settings;
     State m_state = State::Idle;
     QTimer m_timer;
+    QNetworkInformation::Reachability m_reachability = QNetworkInformation::Reachability::Unknown;
     qint64 m_periodicAt = 0;
     quint64 m_revision = 0;
     QByteArray m_localHash;

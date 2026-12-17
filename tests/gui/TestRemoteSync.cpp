@@ -794,6 +794,90 @@ private slots:
         QVERIFY(contains(&saved, "Offline"));
     }
 
+    void reachability()
+    {
+        using Reachability = QNetworkInformation::Reachability;
+        const auto p = profile("Test", m_dir->filePath("remote"));
+        auto* clock = new MockClock();
+        MockClock::setup(clock);
+        const auto teardown = qScopeGuard([] { MockClock::teardown(); });
+        int calls = 0;
+        mock([&](ControlledProcess* process, const QString&) {
+            ++calls;
+            emit process->finished({}, "offline");
+        });
+        configure({p}, {false, true, false, true, true, 5});
+        auto notify = [this](Reachability next) {
+            QVERIFY(QMetaObject::invokeMethod(
+                m_sync, "reachabilityChanged", Q_ARG(QNetworkInformation::Reachability, next)));
+        };
+        notify(Reachability::Disconnected);
+        notify(Reachability::Unknown);
+        QCoreApplication::processEvents();
+        QCOMPARE(calls, 0);
+        emit m_widget->databaseUnlocked();
+        QTRY_COMPARE(calls, 1);
+        QTRY_COMPARE(m_sync->state(), State::Pending);
+
+        // A reachable intranet or LAN might be enough for the configured command.
+        for (auto next : {Reachability::Local, Reachability::Site, Reachability::Online}) {
+            const int expected = calls + 1;
+            notify(next);
+            QTRY_COMPARE(calls, expected);
+            QTRY_COMPARE(m_sync->state(), State::Pending);
+            notify(next);
+            QCoreApplication::processEvents();
+            QCOMPARE(calls, expected);
+        }
+        notify(Reachability::Site);
+        QCoreApplication::processEvents();
+        QCOMPARE(calls, 4);
+        notify(Reachability::Online);
+        QTRY_COMPARE(calls, 5);
+        QTRY_COMPARE(m_sync->state(), State::Pending);
+        clock->advanceSecond(4);
+        QVERIFY(QMetaObject::invokeMethod(m_sync, "wake"));
+        QCOMPARE(calls, 5);
+        clock->advanceSecond(1);
+        QVERIFY(QMetaObject::invokeMethod(m_sync, "wake"));
+        QCOMPARE(calls, 6);
+    }
+
+    void timeoutAfterReconnect()
+    {
+        const auto p = profile("Test", m_dir->filePath("remote"));
+        auto* clock = new MockClock();
+        MockClock::setup(clock);
+        const auto teardown = qScopeGuard([] { MockClock::teardown(); });
+        QList<QPointer<ControlledProcess>> calls;
+        mock([&](ControlledProcess* process, const QString&) { calls << process; });
+        configure({p}, {false, true, false, true, true, 5});
+        emit m_widget->databaseUnlocked();
+        QTRY_COMPARE(calls.size(), 1);
+        for (int delay : {5, 10, 20, 40}) {
+            emit calls.last()->finished({}, "offline");
+            QTRY_COMPARE(m_sync->state(), State::Pending);
+            clock->advanceSecond(delay);
+            QVERIFY(QMetaObject::invokeMethod(m_sync, "wake"));
+        }
+        QCOMPARE(calls.size(), 5);
+        QVERIFY(QMetaObject::invokeMethod(m_sync, "reconnected"));
+        QCoreApplication::processEvents();
+        QCOMPARE(calls.size(), 5);
+        emit calls.last()->finished({}, "timed out");
+        QTRY_COMPARE_WITH_TIMEOUT(calls.size(), 6, 1000);
+        // A slow successful retry must still get a full interval after completion.
+        clock->advanceSecond(12);
+        emit calls.last()->finished(hashFile(m_db->filePath()).toHex(), {});
+        QTRY_COMPARE(m_sync->state(), State::Idle);
+        clock->advanceSecond(4);
+        QVERIFY(QMetaObject::invokeMethod(m_sync, "wake"));
+        QCOMPARE(calls.size(), 6);
+        clock->advanceSecond(1);
+        QVERIFY(QMetaObject::invokeMethod(m_sync, "wake"));
+        QCOMPARE(calls.size(), 7);
+    }
+
     void periodic()
     {
         auto p = profile("remote", m_dir->filePath("test"));
