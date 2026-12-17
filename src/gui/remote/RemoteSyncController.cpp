@@ -473,7 +473,7 @@ void RemoteSyncController::start(QList<RemoteParams> profiles, bool manual)
                 profile.permanent = true;
             }
         } else if (!profile.params.check.command.isEmpty()) {
-            check(i, false);
+            check(i, Check::Initial);
         } else {
             download(i);
         }
@@ -515,43 +515,65 @@ void RemoteSyncController::run(int index,
     m_handler->run(command, file, program, m_round->manual, std::move(done));
 }
 
-void RemoteSyncController::check(int index, bool verify)
+void RemoteSyncController::check(int index, Check purpose)
 {
-    ++m_round->outstanding;
-    auto& p = m_round->profiles[index];
-    run(index, p.params.check, {}, [this, index, verify](const QByteArray& output, const QString& error) {
-        auto& p = m_round->profiles[index];
-        const auto hash = RemoteHandler::parseChecksum(output);
-        if (!error.isEmpty()) {
-            p.error = error;
-        } else if (hash.isEmpty()) {
-            p.error = tr("Check must return only the 64 hexadecimal digits of the SHA-256 checksum.");
-            p.permanent = true;
-        } else if (verify && p.uploadHash != hash) {
-            p.error = tr("The remote file differs from the upload. A fresh sync is required.");
-        } else {
-            p.remoteHash = hash;
-        }
-        if (verify) {
-            if (!p.error.isEmpty()) {
-                p.error = tr("Upload not verified. %1").arg(p.error);
+    if (purpose == Check::Initial) {
+        ++m_round->outstanding;
+    }
+    run(index,
+        m_round->profiles[index].params.check,
+        {},
+        [this, index, purpose](const QByteArray& output, const QString& error) {
+            auto& p = m_round->profiles[index];
+            const auto hash = RemoteHandler::parseChecksum(output);
+            if (!error.isEmpty()) {
+                p.error = error;
+            } else if (hash.isEmpty()) {
+                p.error = tr("Check must return only the 64 hexadecimal digits of the SHA-256 checksum.");
+                p.permanent = true;
+            }
+
+            switch (purpose) {
+            case Check::Initial:
+                if (p.error.isEmpty()) {
+                    p.remoteHash = hash;
+                    if (!m_round->local.isEmpty() && p.incoming(m_round->local) && current()) {
+                        download(index);
+                    }
+                }
+                checked();
+                return;
+            case Check::BeforeUpload:
+                // Compare against the exact download used in the merge. The external
+                // command still needs conditional writes to close the remaining race.
+                if (p.error.isEmpty()) {
+                    if (hash == p.remoteHash) {
+                        sendUpload(index);
+                        return;
+                    }
+                    p.error = tr("The remote file changed before upload. A fresh sync is required.");
+                }
+                break;
+            case Check::AfterUpload:
+                if (!p.error.isEmpty()) {
+                    p.error = tr("Upload not verified. %1").arg(p.error);
+                } else if (p.uploadHash != hash) {
+                    p.error = tr("The remote file differs from the upload. A fresh sync is required.");
+                } else {
+                    p.remoteHash = hash;
+                }
+                break;
             }
             uploaded();
-        } else {
-            if (!m_round->local.isEmpty() && p.incoming(m_round->local) && current()) {
-                download(index);
-            }
-            checked();
-        }
-    });
+        });
 }
 
 void RemoteSyncController::download(int index)
 {
     ++m_round->outstanding;
-    auto& p = m_round->profiles[index];
+    const auto& profile = m_round->profiles[index];
     setState(State::Downloading);
-    run(index, p.params.download, p.file, [this, index](const QByteArray&, const QString& error) {
+    run(index, profile.params.download, profile.file, [this, index](const QByteArray&, const QString& error) {
         if (!error.isEmpty()) {
             m_round->profiles[index].error = error;
             checked();
@@ -650,11 +672,11 @@ void RemoteSyncController::prepare(QSharedPointer<const CompositeKey> otherKey)
             if (input.path.isEmpty() || round->canceled) {
                 return;
             }
-            QSharedPointer<Database> db(new Database(), [](Database* db) {
-                if (db->thread() == QThread::currentThread()) {
-                    delete db;
+            QSharedPointer<Database> db(new Database(), [](Database* database) {
+                if (database->thread() == QThread::currentThread()) {
+                    delete database;
                 } else {
-                    db->deleteLater();
+                    database->deleteLater();
                 }
             });
             if (db->open(input.path, input.key)) {
@@ -867,21 +889,6 @@ void RemoteSyncController::upload()
         if (!p.error.isEmpty() || p.params.upload.command.isEmpty()) {
             continue;
         }
-        auto send = [this, i] {
-            auto& p = m_round->profiles[i];
-            run(i, p.params.upload, p.file, [this, i](const QByteArray&, const QString& error) {
-                auto& p = m_round->profiles[i];
-                if (!error.isEmpty()) {
-                    p.error = error;
-                } else if (p.bidirectional() && !p.params.check.command.isEmpty()) {
-                    setState(State::Verifying);
-                    check(i, true);
-                } else if (p.bidirectional()) {
-                    p.remoteHash = p.uploadHash;
-                }
-                uploaded();
-            });
-        };
         if (p.params.download.command.isEmpty()) {
             if (!round->manual && p.last.local == round->local) {
                 continue;
@@ -892,9 +899,9 @@ void RemoteSyncController::upload()
             AsyncTask::runThenCallback(
                 [round, path] { return QFile::copy(round->path, path) && hashFile(path) == round->local; },
                 m_handler.data(),
-                [this, i, send](bool ok) {
+                [this, i](bool ok) {
                     if (ok && current()) {
-                        send();
+                        sendUpload(i);
                     } else {
                         m_round->profiles[i].error = tr("Could not copy the saved database for upload.");
                         uploaded();
@@ -903,10 +910,34 @@ void RemoteSyncController::upload()
         } else if (!p.uploadHash.isEmpty()) {
             setState(State::Uploading);
             ++round->outstanding;
-            send();
+            if (p.params.check.command.isEmpty()) {
+                sendUpload(i);
+            } else {
+                check(i, Check::BeforeUpload);
+            }
         }
     }
     uploaded();
+}
+
+// Each destination owns one outstanding operation until its entire
+// check/upload/verification chain has finished.
+void RemoteSyncController::sendUpload(int index)
+{
+    const auto& profile = m_round->profiles[index];
+    run(index, profile.params.upload, profile.file, [this, index](const QByteArray&, const QString& error) {
+        auto& p = m_round->profiles[index];
+        if (!error.isEmpty()) {
+            p.error = error;
+        } else if (p.bidirectional() && !p.params.check.command.isEmpty()) {
+            setState(State::Verifying);
+            check(index, Check::AfterUpload);
+            return;
+        } else if (p.bidirectional()) {
+            p.remoteHash = p.uploadHash;
+        }
+        uploaded();
+    });
 }
 
 void RemoteSyncController::uploaded()

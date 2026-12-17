@@ -672,6 +672,8 @@ private slots:
         delete old;
         add(&remote, "From phone");
         QVERIFY(remote.save());
+        config()->set(Config::AutoSaveAfterEveryChange, true);
+        QSignalSpy saved(m_db.data(), &Database::fileSaved);
         states.clear();
         emit m_widget->databaseUnlocked();
         QTRY_VERIFY(entered(states, State::Idle));
@@ -679,6 +681,11 @@ private slots:
         QVERIFY(!m_db->rootGroup()->findEntryByUuid(uuid));
         QVERIFY(m_db->containsDeletedObject(uuid));
         QVERIFY(contains(m_db.data(), "From phone"));
+        // Allow the database's 150 ms modification timer to fire. The merge
+        // must not cause another autosave and trigger a second sync.
+        QVERIFY(!saved.wait(300));
+        QVERIFY(saved.isEmpty());
+        QVERIFY(!m_db->isModified());
         QCOMPARE(states.count({QVariant::fromValue(State::Checking)}), 1);
     }
 
@@ -751,6 +758,7 @@ private slots:
         QCOMPARE(checks, 1002);
         QVERIFY(!entered(states, State::Merging));
         QVERIFY(!entered(states, State::Downloading));
+        QVERIFY(!entered(states, State::Saving));
         QVERIFY(!entered(states, State::Uploading));
         QVERIFY(QMetaObject::invokeMethod(m_sync, "focusReturned"));
         QTRY_COMPARE(checks, 1003);
@@ -843,6 +851,111 @@ private slots:
         QCOMPARE(calls, 6);
     }
 
+    void transferFailure_data()
+    {
+        QTest::addColumn<QString>("failure");
+        for (const auto* failure : {"check", "before upload", "upload", "after upload", "close", "lock"}) {
+            QTest::newRow(failure) << QString::fromLatin1(failure);
+        }
+    }
+
+    void transferFailure()
+    {
+        QFETCH(QString, failure);
+        const auto path = m_dir->filePath("target.kdbx");
+        const auto p = profile("remote", path);
+        configure({p});
+        QVERIFY(QFile::copy(m_db->filePath(), path));
+        emit m_widget->databaseUnlocked();
+        QTRY_VERIFY(RemoteSettings(m_db).checkpoint(p).success.isValid());
+        const auto last = RemoteSettings(m_db).checkpoint(p);
+        int checks = 0;
+        int uploads = 0;
+        int downloads = 0;
+        QPointer<ControlledProcess> held;
+        mock([&](ControlledProcess* process, const QString& cmd) {
+            if (cmd == p.check.command) {
+                ++checks;
+                const bool fail = (failure == "check" && checks == 1) || (failure == "before upload" && checks == 2)
+                                  || (failure == "after upload" && checks == 3);
+                // Even valid output is unusable if the command failed.
+                emit process->finished(hashFile(path).toHex(), fail ? "check failed" : QString());
+            } else if (cmd == p.download.command) {
+                ++downloads;
+                QVERIFY(QFile::copy(path, process->temporaryPath));
+                emit process->finished({}, {});
+            } else {
+                QCOMPARE(cmd, p.upload.command);
+                ++uploads;
+                if (failure == "lock" || failure == "close") {
+                    held = process;
+                } else if (failure == "upload") {
+                    emit process->finished({}, "upload failed");
+                } else {
+                    QVERIFY(QFile::remove(path));
+                    QVERIFY(QFile::copy(process->temporaryPath, path));
+                    emit process->finished({}, {});
+                }
+            }
+        });
+        add(m_db.data(), "Offline");
+        QVERIFY(m_db->save());
+        const auto localPath = m_db->filePath();
+        auto key = m_db->key();
+        if (failure == "lock" || failure == "close") {
+            QTRY_VERIFY(held);
+            const auto directory = QFileInfo(held->temporaryPath).absoluteDir();
+            QVERIFY(failure == "lock" ? m_widget->lock() : m_widget->close());
+            QVERIFY(!held);
+            QTRY_VERIFY(!directory.exists());
+        } else {
+            QTRY_VERIFY(checks > 0);
+            QTRY_COMPARE(m_sync->state(), State::Pending);
+        }
+        QCOMPARE(downloads, failure == "check" ? 0 : 1);
+        QCOMPARE(uploads, failure == "check" || failure == "before upload" ? 0 : 1);
+        auto reopened = QSharedPointer<Database>::create();
+        QVERIFY(reopened->open(localPath, key));
+        QVERIFY(contains(reopened.data(), "Offline"));
+        const auto after = RemoteSettings(reopened).checkpoint(p);
+        QCOMPARE(after.local, last.local);
+        QCOMPARE(after.remote, last.remote);
+        QCOMPARE(after.success, last.success);
+    }
+
+    void saveDuringUpload()
+    {
+        auto p = profile("backup", m_dir->filePath("backup.kdbx"));
+        p.download = {};
+        QList<QPointer<ControlledProcess>> pending;
+        mock([&](ControlledProcess* process, const QString& cmd) {
+            QCOMPARE(cmd, p.upload.command);
+            pending << process;
+        });
+        configure({p});
+        auto initial = hashFile(m_db->filePath());
+        emit m_widget->databaseUnlocked();
+        QTRY_COMPARE(pending.size(), 1);
+        add(m_db.data(), "Later change");
+        QVERIFY(m_db->save());
+        auto latest = hashFile(m_db->filePath());
+        QVERIFY(initial != latest);
+        emit m_widget->databaseUnlocked();
+        QVERIFY(QMetaObject::invokeMethod(m_sync, "focusReturned"));
+        QVERIFY(QMetaObject::invokeMethod(m_sync, "reconnected"));
+        QCoreApplication::processEvents();
+        QCOMPARE(pending.size(), 1);
+        QCOMPARE(hashFile(pending.first()->temporaryPath), initial);
+        emit pending.first()->finished({}, {});
+        QTRY_COMPARE(pending.size(), 2);
+        QCOMPARE(hashFile(pending.last()->temporaryPath), latest);
+        QCOMPARE(RemoteSettings(m_db).checkpoint(p).local, initial);
+        emit pending.last()->finished({}, {});
+        QTRY_COMPARE(m_sync->state(), State::Idle);
+        QCOMPARE(RemoteSettings(m_db).checkpoint(p).local, latest);
+        QCOMPARE(pending.size(), 2);
+    }
+
     void timeoutAfterReconnect()
     {
         const auto p = profile("Test", m_dir->filePath("remote"));
@@ -876,6 +989,60 @@ private slots:
         clock->advanceSecond(1);
         QVERIFY(QMetaObject::invokeMethod(m_sync, "wake"));
         QCOMPARE(calls.size(), 7);
+    }
+
+    void interveningRemoteWrite()
+    {
+        auto path = m_dir->filePath("remote.kdbx");
+        auto remote = createDatabase("Phone");
+        add(remote.data(), "From phone");
+        QVERIFY(remote->saveAs(path));
+        add(remote.data(), "Concurrent change");
+        const auto next = m_dir->filePath("concurrent.kdbx");
+        QVERIFY(remote->saveAs(next));
+        const auto p = profile("Test", path);
+        configure({p});
+        int uploads = 0;
+        int downloads = 0;
+        int checksBeforeUpload = 0;
+        mock([&](ControlledProcess* process, const QString& cmd) {
+            if (cmd == p.check.command) {
+                if (downloads > 0 && uploads == 0) {
+                    ++checksBeforeUpload;
+                }
+                emit process->finished(hashFile(path).toHex(), {});
+                return;
+            }
+            if (cmd == p.download.command) {
+                QVERIFY(QFile::copy(path, process->temporaryPath));
+                if (++downloads == 1) {
+                    QVERIFY(QFile::remove(path));
+                    QVERIFY(QFile::copy(next, path));
+                }
+            } else {
+                QCOMPARE(cmd, p.upload.command);
+                ++uploads;
+                QVERIFY(QFile::remove(path));
+                QVERIFY(QFile::copy(process->temporaryPath, path));
+            }
+            emit process->finished({}, {});
+        });
+        emit m_widget->databaseUnlocked();
+        QTRY_VERIFY(checksBeforeUpload > 0);
+        QTRY_COMPARE(m_sync->state(), State::Pending);
+        QCOMPARE(uploads, 0);
+        QCOMPARE(hashFile(path), hashFile(next));
+        QVERIFY(!RemoteSettings(m_db).checkpoint(p).success.isValid());
+        QVERIFY(QMetaObject::invokeMethod(m_sync, "reconnected"));
+        QTRY_COMPARE(m_sync->state(), State::Idle);
+        QCOMPARE(downloads, 2);
+        QCOMPARE(uploads, 1);
+        QVERIFY(contains(m_db.data(), "Concurrent change"));
+        Database saved;
+        QVERIFY(saved.open(path, m_db->key()));
+        QVERIFY(contains(&saved, "Concurrent change"));
+        QVERIFY(contains(&saved, "Netflix"));
+        QCOMPARE(RemoteSettings(m_db).checkpoint(p).remote, hashFile(path));
     }
 
     void periodic()

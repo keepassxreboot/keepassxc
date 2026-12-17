@@ -65,6 +65,12 @@ private slots:
     void wake();
 
 private:
+    enum class Check
+    {
+        Initial,
+        BeforeUpload,
+        AfterUpload
+    };
     struct Profile;
     struct Round;
     struct Prepared;
@@ -79,11 +85,12 @@ private:
     void request();
     void start(QList<RemoteParams> profiles, bool manual);
     void download(int index);
-    void check(int index, bool verify);
+    void check(int index, Check purpose);
     void checked();
     void prepare(QSharedPointer<const CompositeKey> otherKey = {});
     void apply(const QSharedPointer<Prepared>& result);
     void upload();
+    void sendUpload(int index);
     void uploaded();
     void finish(const QString& error = {});
     void

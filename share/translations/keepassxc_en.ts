@@ -9846,6 +9846,10 @@ This option is deprecated, use --set-key-file instead.</source>
         <source>Upload not verified. %1</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>The remote file changed before upload. A fresh sync is required.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ReportsWidgetBrowserStatistics</name>
