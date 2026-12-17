@@ -19,8 +19,8 @@
 #include "ui_BrowserSettingsWidget.h"
 
 #include "BrowserSettings.h"
-#include "core/Config.h"
 #include "config-keepassx.h"
+#include "core/Config.h"
 #include "gui/styles/StateColorPalette.h"
 
 #include <QFileDialog>
