@@ -53,7 +53,7 @@ private slots:
     void testCheck();
 
 private:
-    void updateSettingsList(const QString& changed = {});
+    void updateSettingsList();
     QListWidgetItem* findItemByName(const QString& name);
     void clearFields();
 

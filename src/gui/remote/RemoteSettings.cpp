@@ -54,6 +54,37 @@ namespace
         return result;
     }
 
+    QJsonObject
+    resolvedCommands(const RemoteParams& profile, const RemoteCommand* active = nullptr, QString* program = nullptr)
+    {
+        auto data = serialize(profile);
+        auto resolve = [&](const RemoteCommand& command) {
+            const auto path = command.program();
+            if (program && active == &command) {
+                *program = path;
+            }
+            return path;
+        };
+        data["downloadPath"] = resolve(profile.download);
+        data["uploadPath"] = resolve(profile.upload);
+        data["checkPath"] = resolve(profile.check);
+        return data;
+    }
+
+    QByteArray commandHash(QJsonObject data)
+    {
+        // Timeouts are validated on their own. An empty check tab can be
+        // omitted from the KDBX altogether, depending on its timeout.
+        data.remove("downloadTimeoutMsec");
+        data.remove("uploadTimeoutMsec");
+        data.remove("checkTimeoutMsec");
+        if (data.value("checkCommand").toString().isEmpty() && data.value("checkCommandInput").toString().isEmpty()) {
+            data.remove("checkCommand");
+            data.remove("checkCommandInput");
+        }
+        return digest(QJsonDocument(data).toJson(QJsonDocument::Compact));
+    }
+
     void storeLocal(const QString& identity, const QVariantMap& local)
     {
         if (identity.isEmpty()) {
@@ -99,18 +130,7 @@ bool RemoteParams::valid() const
 
 QByteArray RemoteParams::fingerprint(const RemoteCommand* active, QString* program) const
 {
-    auto data = serialize(*this);
-    auto resolve = [&](const RemoteCommand& command) {
-        const auto path = command.program();
-        if (program && active == &command) {
-            *program = path;
-        }
-        return path;
-    };
-    data["downloadPath"] = resolve(download);
-    data["uploadPath"] = resolve(upload);
-    data["checkPath"] = resolve(check);
-    return digest(QJsonDocument(data).toJson(QJsonDocument::Compact));
+    return commandHash(resolvedCommands(*this, active, program));
 }
 
 bool RemoteSchedule::enabled() const
@@ -138,7 +158,7 @@ bool RemoteSettings::approved(const RemoteParams& profile, const RemoteCommand* 
 {
     const auto saved = m_approvals.value(profileId(profile.name)).toMap();
     return !m_identity.isEmpty() && !saved.isEmpty() && profile.valid()
-           && saved.value("fingerprint").toByteArray() == profile.fingerprint(active, program);
+           && saved.value("commandHash").toByteArray() == profile.fingerprint(active, program);
 }
 
 bool RemoteSettings::approve(const RemoteParams& profile)
@@ -147,7 +167,7 @@ bool RemoteSettings::approve(const RemoteParams& profile)
         return false;
     }
     if (!approved(profile)) {
-        m_approvals.insert(profileId(profile.name), QVariantMap{{"fingerprint", profile.fingerprint()}});
+        m_approvals.insert(profileId(profile.name), QVariantMap{{"commandHash", profile.fingerprint()}});
     }
     return true;
 }
@@ -176,7 +196,7 @@ void RemoteSettings::record(const RemoteParams& profile, const RemoteCheckpoint&
     auto local = config()->get(Config::RemoteSync).toMap().value(m_identity).toMap();
     auto approvals = local.value("profiles").toMap();
     auto saved = approvals.value(id).toMap();
-    if (saved.value("fingerprint").toByteArray() != profile.fingerprint()) {
+    if (saved.value("commandHash").toByteArray() != profile.fingerprint()) {
         return;
     }
     saved["local"] = checkpoint.local;
@@ -191,9 +211,6 @@ void RemoteSettings::record(const RemoteParams& profile, const RemoteCheckpoint&
 void RemoteSettings::setProfile(const RemoteParams& params)
 {
     if (!params.name.isEmpty()) {
-        if (m_profiles.value(params.name) != params) {
-            revoke(params.name);
-        }
         m_profiles.insert(params.name, params);
     }
 }
@@ -241,6 +258,31 @@ void RemoteSettings::loadSettings()
     m_identity = QString::fromLatin1(digest(m_db->rootGroup()->uuid().toRfc4122() + path.toUtf8()).toHex());
     const auto local = config()->get(Config::RemoteSync).toMap().value(m_identity).toMap();
     m_approvals = local.value("profiles").toMap();
+    bool migrated = false;
+    // Earlier builds included timeouts in the approval. Only migrate exact
+    // matches, using the same resolved paths for both hashes.
+    for (const auto& profile : std::as_const(m_profiles)) {
+        auto it = m_approvals.find(profileId(profile.name));
+        if (it == m_approvals.end()) {
+            continue;
+        }
+        auto saved = it.value().toMap();
+        if (saved.contains("fingerprint")) {
+            const auto commands = resolvedCommands(profile);
+            if (saved.value("fingerprint").toByteArray()
+                == digest(QJsonDocument(commands).toJson(QJsonDocument::Compact))) {
+                saved.remove("fingerprint");
+                saved["commandHash"] = commandHash(commands);
+                it.value() = saved;
+                migrated = true;
+            }
+        }
+    }
+    if (migrated) {
+        auto updated = local;
+        updated["profiles"] = m_approvals;
+        storeLocal(m_identity, updated);
+    }
     schedule.afterSave = local.value("save").toBool();
     schedule.afterUnlock = local.value("unlock").toBool();
     schedule.onFocus = local.value("focus").toBool();
@@ -267,9 +309,16 @@ void RemoteSettings::saveSettings() const
     if (m_profiles != m_originalProfiles) {
         custom->set(CustomData::RemoteProgramSettings, data);
     }
+    QVariantMap approvals;
+    for (const auto& profile : m_profiles) {
+        if (approved(profile)) {
+            const auto id = profileId(profile.name);
+            approvals.insert(id, m_approvals.value(id));
+        }
+    }
     QVariantMap local;
-    if (!m_approvals.isEmpty() || schedule.enabled()) {
-        local = {{"profiles", m_approvals},
+    if (!approvals.isEmpty() || schedule.enabled()) {
+        local = {{"profiles", approvals},
                  {"save", schedule.afterSave},
                  {"unlock", schedule.afterUnlock},
                  {"focus", schedule.onFocus},

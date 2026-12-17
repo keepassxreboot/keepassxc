@@ -36,8 +36,12 @@
 
 #include <QCheckBox>
 #include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QSignalSpy>
@@ -60,6 +64,37 @@ namespace
     int helper(const QStringList& args)
     {
         auto action = args.value(2);
+        if (action == "approval") {
+            if (args.size() != 5 || !Crypto::init()) {
+                return 1;
+            }
+            const QDir dir(args.at(3));
+            const auto operation = args.at(4);
+            const auto local = operation == "other" ? "other.ini" : "local.ini";
+            Config::createConfigFromFile(dir.filePath("shared.ini"), dir.filePath(local));
+            auto db = QSharedPointer<Database>::create();
+            auto key = QSharedPointer<CompositeKey>::create();
+            key->addKey(QSharedPointer<PasswordKey>::create("fixture"));
+            if (!db->open(dir.filePath("local.kdbx"), key)) {
+                return 2;
+            }
+            RemoteSettings settings(db);
+            if (settings.profiles().size() != 1) {
+                return 3;
+            }
+            const auto p = settings.profiles().first();
+            if (operation == "approve") {
+                if (settings.approved(p) || !settings.approve(p)) {
+                    return 4;
+                }
+                settings.schedule.afterUnlock = true;
+                settings.saveSettings();
+                config()->sync();
+                return 0;
+            }
+            const bool expected = operation == "restart";
+            return settings.approved(p) == expected && settings.schedule.afterUnlock == expected ? 0 : 5;
+        }
         if (action == "excess") {
             fputs(QByteArray(72000, 'a').constData(), stdout);
             return 0;
@@ -248,6 +283,8 @@ private slots:
             QVERIFY(!loaded.approved(changed));
             changed = p;
             (changed.*member).timeoutMsec++;
+            QVERIFY(loaded.approved(changed));
+            (changed.*member).timeoutMsec = -1;
             QVERIFY(!loaded.approved(changed));
         }
         auto copy = m_dir->filePath("copy.kdbx");
@@ -264,6 +301,68 @@ private slots:
         const auto old = RemoteSettings(m_db).profiles().first();
         QCOMPARE(old.upload.timeoutMsec, 10000);
         QVERIFY(old.check.command.isEmpty());
+    }
+
+    void restart()
+    {
+        RemoteSettings settings(m_db);
+        settings.setProfile(profile("Test", m_dir->filePath("target")));
+        settings.saveSettings();
+        QVERIFY(m_db->save());
+        const auto initial = hashFile(m_db->filePath());
+        // Separate processes avoid sharing QSettings' in-process cache. All
+        // three read the same KDBX and roaming settings file.
+        for (const auto* operation : {"approve", "restart", "other"}) {
+            QCOMPARE(QProcess::execute(QCoreApplication::applicationFilePath(),
+                                       {"--helper", "approval", m_dir->path(), operation}),
+                     0);
+            QCOMPARE(hashFile(m_db->filePath()), initial);
+        }
+    }
+
+    void existingApproval()
+    {
+        auto p = profile("Test", m_dir->filePath("target"));
+        p.check = {};
+        p.upload.timeoutMsec = 23000;
+        RemoteSettings settings(m_db);
+        settings.setProfile(p);
+        settings.saveSettings();
+        QVERIFY(m_db->save());
+
+        // Recreate the previous local format using the original JSON and paths.
+        auto json = m_db->metadata()->customData()->value(CustomData::RemoteProgramSettings);
+        auto commands = QJsonDocument::fromJson(json.toUtf8()).array().first().toObject();
+        commands["downloadPath"] = p.download.program();
+        commands["uploadPath"] = p.upload.program();
+        commands["checkPath"] = p.check.program();
+        const auto sha = [](const QByteArray& data) {
+            return QCryptographicHash::hash(data, QCryptographicHash::Sha256);
+        };
+        const auto identity = QString::fromLatin1(
+            sha(m_db->rootGroup()->uuid().toRfc4122() + m_db->canonicalFilePath().toUtf8()).toHex());
+        const auto id = QString::fromLatin1(sha(p.name.toUtf8()).toHex());
+        const auto oldHash = sha(QJsonDocument(commands).toJson(QJsonDocument::Compact));
+        const auto last = hashFile(m_db->filePath());
+        QVariantMap approval{{"fingerprint", oldHash}, {"local", last}};
+        QVariantMap local{{"profiles", QVariantMap{{id, approval}}}};
+        config()->set(Config::RemoteSync, QVariantMap{{identity, local}});
+        auto modified = p;
+        modified.upload.input = "different";
+        commands["uploadCommandInput"] = modified.upload.input;
+        m_db->metadata()->customData()->set(CustomData::RemoteProgramSettings,
+                                            QString::fromUtf8(QJsonDocument(QJsonArray{commands}).toJson()));
+        QVERIFY(!RemoteSettings(m_db).approved(modified));
+        m_db->metadata()->customData()->set(CustomData::RemoteProgramSettings, json);
+        RemoteSettings migrated(m_db);
+        QVERIFY(migrated.approved(p));
+        p.upload.timeoutMsec = 7000;
+        p.check.timeoutMsec = 17000;
+        migrated.setProfile(p);
+        migrated.saveSettings();
+        RemoteSettings reopened(m_db);
+        QVERIFY(reopened.approved(p));
+        QCOMPARE(reopened.checkpoint(p).local, last);
     }
 
     void settingsPage()
@@ -299,9 +398,34 @@ private slots:
         QCOMPARE(list->item(0)->checkState(), Qt::Checked);
         page.findChild<QLineEdit*>("checkCommand")->setText(command("invalid"));
         page.findChild<QPushButton*>("saveSettingsButton")->click();
-        QCOMPARE(list->item(0)->checkState(), Qt::Unchecked);
+        QCOMPARE(list->item(0)->checkState(), Qt::Checked);
+        MessageBox::setNextAnswer(MessageBox::Cancel);
+        QVERIFY(!page.saveSettings());
+        QVERIFY(RemoteSettings(m_db).approved(p));
+        MessageBox::setNextAnswer(MessageBox::Yes);
         QVERIFY(page.saveSettings());
         QVERIFY(!RemoteSettings(m_db).approved(p));
+        p.check.command = command("invalid");
+        QVERIFY(RemoteSettings(m_db).approved(p));
+        page.loadSettings(m_db);
+        QCOMPARE(list->item(0)->checkState(), Qt::Checked);
+        page.findChild<QSpinBox*>("checkTimeoutSec")->setValue(17);
+        page.findChild<QPushButton*>("saveSettingsButton")->click();
+        periodic->setChecked(false);
+        interval->setValue(15);
+        page.findChild<QCheckBox*>("syncAfterSave")->setChecked(true);
+        MessageBox::setNextAnswer(MessageBox::Cancel);
+        QVERIFY(page.saveSettings());
+        p.check.timeoutMsec = 17000;
+        QVERIFY(RemoteSettings(m_db).approved(p));
+        page.findChild<QPlainTextEdit*>("inputForUpload")->setPlainText("changed input");
+        page.findChild<QPushButton*>("saveSettingsButton")->click();
+        QCOMPARE(list->item(0)->checkState(), Qt::Checked);
+        QVERIFY(!page.saveSettings());
+        MessageBox::setNextAnswer(MessageBox::Yes);
+        QVERIFY(page.saveSettings());
+        p.upload.input = "changed input";
+        QVERIFY(RemoteSettings(m_db).approved(p));
         page.findChild<QPushButton*>("removeSettingsButton")->click();
         QCOMPARE(list->count(), 0);
         QVERIFY(page.saveSettings());

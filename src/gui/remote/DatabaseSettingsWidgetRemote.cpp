@@ -189,9 +189,8 @@ void DatabaseSettingsWidgetRemote::saveCurrentSettings()
         m_ui->messageWidget->showMessage(tr("Configure a download or upload command."), MessageWidget::Warning);
         return;
     }
-    const auto unchanged = m_remoteSettings->profiles().contains(params);
     m_remoteSettings->setProfile(params);
-    updateSettingsList(unchanged ? QString() : name);
+    updateSettingsList();
 
     auto item = findItemByName(name);
     m_ui->settingsListWidget->setCurrentItem(item);
@@ -241,7 +240,7 @@ void DatabaseSettingsWidgetRemote::editCurrentSettings()
     m_modified = false;
 }
 
-void DatabaseSettingsWidgetRemote::updateSettingsList(const QString& changed)
+void DatabaseSettingsWidgetRemote::updateSettingsList()
 {
     QMap<QString, Qt::CheckState> selection;
     auto* list = m_ui->settingsListWidget;
@@ -254,7 +253,9 @@ void DatabaseSettingsWidgetRemote::updateSettingsList(const QString& changed)
     for (const auto& profile : m_remoteSettings->profiles()) {
         auto* item = new QListWidgetItem(profile.name, list);
         auto state = m_remoteSettings->approved(profile) ? Qt::Checked : Qt::Unchecked;
-        item->setCheckState(profile.name == changed ? Qt::Unchecked : selection.value(profile.name, state));
+        // The checkbox expresses the user's intent. saveSettings() separately
+        // checks the final commands and requests approval before committing.
+        item->setCheckState(selection.value(profile.name, state));
     }
 }
 
