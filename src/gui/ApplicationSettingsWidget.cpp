@@ -148,6 +148,7 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
         {Config::Security_NoConfirmMoveEntryToRecycleBin, m_generalUi->ConfirmMoveEntryToRecycleBinCheckBox},
         {Config::Security_EnableCopyOnDoubleClick, m_generalUi->EnableCopyOnDoubleClickCheckBox},
         {Config::Security_QuickUnlock, m_secUi->quickUnlockCheckBox},
+        {Config::Security_HardwareKeyAutoDetect, m_secUi->hardwareKeyAutoDetectCheckBox},
 
         // Custom logic
         {Config::GUI_ToolButtonStyle, m_generalUi->toolButtonStyleComboBox},

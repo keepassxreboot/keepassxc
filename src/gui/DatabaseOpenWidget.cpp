@@ -540,7 +540,7 @@ bool DatabaseOpenWidget::browseKeyFile()
 
 void DatabaseOpenWidget::pollHardwareKey(bool manualTrigger, int delay)
 {
-    if (m_pollingHardwareKey) {
+    if (m_pollingHardwareKey || (!manualTrigger && !config()->get(Config::Security_HardwareKeyAutoDetect).toBool())) {
         return;
     }
 

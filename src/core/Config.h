@@ -144,6 +144,7 @@ public:
         Security_EnableCopyOnDoubleClick,
         Security_QuickUnlock,
         Security_DatabasePasswordMinimumQuality,
+        Security_HardwareKeyAutoDetect,
 
         Browser_Enabled,
         Browser_ShowNotification,
