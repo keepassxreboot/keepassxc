@@ -124,6 +124,27 @@ DatabaseOpenWidget::DatabaseOpenWidget(QWidget* parent)
     connect(m_ui->quickUnlockButton, &QPushButton::pressed, this, [this] { openDatabase(); });
     connect(m_ui->resetQuickUnlockButton, &QPushButton::pressed, this, [this] { resetQuickUnlock(); });
     m_ui->resetQuickUnlockButton->setShortcut(Qt::Key_Escape);
+
+    const auto connectQuickUnlockSignals = [this](QuickUnlockInterface* provider) {
+        connect(provider, &QuickUnlockInterface::userInteractionRequest, this, [this](const QString& message) {
+            if (isVisible()) {
+                m_showingQuickUnlockPrompt = true;
+                if (m_ui->messageWidget->isHideAnimationRunning()) {
+                    m_ui->messageWidget->hide();
+                }
+                m_ui->messageWidget->showMessage(message, MessageWidget::Information, MessageWidget::DisableAutoHide);
+                QCoreApplication::processEvents();
+            }
+        });
+        connect(provider, &QuickUnlockInterface::userInteractionCompleted, this, [this] {
+            if (m_showingQuickUnlockPrompt) {
+                m_showingQuickUnlockPrompt = false;
+                m_ui->messageWidget->hide();
+            }
+        });
+    };
+    connectQuickUnlockSignals(getQuickUnlock(QuickUnlockProvider::Platform));
+    connectQuickUnlockSignals(getQuickUnlock(QuickUnlockProvider::Fido2));
 }
 
 DatabaseOpenWidget::~DatabaseOpenWidget() = default;
@@ -376,7 +397,15 @@ void DatabaseOpenWidget::openDatabase()
         // Save Quick Unlock credentials if available
         if (!blockQuickUnlock && isQuickUnlockAvailable()) {
             auto keyData = databaseKey->serialize();
-            getQuickUnlock()->setKey(m_db->publicUuid(), keyData);
+            auto* quickUnlock = getQuickUnlock();
+            if (!quickUnlock->setKey(m_db->publicUuid(), keyData)
+                && activeQuickUnlockProvider() == QuickUnlockProvider::Fido2 && !quickUnlock->errorString().isEmpty()) {
+                if (auto* mainWindow = getMainWindow()) {
+                    const auto message = tr("FIDO2 Quick Unlock setup failed: %1").arg(quickUnlock->errorString());
+                    mainWindow->displayGlobalMessage(
+                        message, MessageWidget::Warning, true, MessageWidget::DisableAutoHide);
+                }
+            }
             m_ui->messageWidget->hideMessage();
         }
 
@@ -625,6 +654,11 @@ bool DatabaseOpenWidget::isOnQuickUnlockScreen() const
 void DatabaseOpenWidget::toggleQuickUnlockScreen()
 {
     if (canPerformQuickUnlock()) {
+        const QString iconName = activeQuickUnlockProvider() == QuickUnlockProvider::Fido2
+                                     ? QStringLiteral("passkey")
+                                     : QStringLiteral("fingerprint");
+        m_ui->quickUnlockButton->setIcon(
+            icons()->icon(iconName, true, palette().color(QPalette::Active, QPalette::HighlightedText)));
         m_ui->centralStack->setCurrentIndex(1);
         // Work around qt issue where focus is stolen even if not visible
         if (m_ui->quickUnlockButton->isVisible()) {

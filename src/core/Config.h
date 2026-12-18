@@ -143,6 +143,8 @@ public:
         Security_NoConfirmMoveEntryToRecycleBin,
         Security_EnableCopyOnDoubleClick,
         Security_QuickUnlock,
+        Security_QuickUnlockProvider,
+        Security_QuickUnlockFido2CredentialId,
         Security_DatabasePasswordMinimumQuality,
 
         Browser_Enabled,

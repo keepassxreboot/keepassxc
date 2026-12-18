@@ -168,8 +168,83 @@
       <item>
        <widget class="QCheckBox" name="quickUnlockCheckBox">
         <property name="text">
-         <string>Enable database quick unlock (Touch ID / Windows Hello)</string>
+         <string>Enable database quick unlock (Touch ID / Windows Hello / FIDO2)</string>
         </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="quickUnlockProviderWidget" native="true">
+        <layout class="QVBoxLayout" name="quickUnlockProviderLayout">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <property name="leftMargin">
+          <number>20</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <layout class="QHBoxLayout" name="quickUnlockProviderRowLayout">
+           <item>
+            <widget class="QLabel" name="quickUnlockProviderLabel">
+             <property name="text">
+              <string>Quick unlock method:</string>
+             </property>
+             <property name="buddy">
+              <cstring>quickUnlockProviderComboBox</cstring>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QComboBox" name="quickUnlockProviderComboBox"/>
+           </item>
+           <item>
+            <spacer name="quickUnlockProviderSpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="manageFido2KeyRowLayout">
+           <item>
+            <widget class="QPushButton" name="manageFido2KeyButton">
+             <property name="text">
+              <string>Manage Security Key…</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="manageFido2KeySpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </item>
+        </layout>
        </widget>
       </item>
       <item>
@@ -282,6 +357,8 @@
   <tabstop>clearSearchCheckBox</tabstop>
   <tabstop>clearSearchSpinBox</tabstop>
   <tabstop>quickUnlockCheckBox</tabstop>
+  <tabstop>quickUnlockProviderComboBox</tabstop>
+  <tabstop>manageFido2KeyButton</tabstop>
   <tabstop>lockDatabaseOnScreenLockCheckBox</tabstop>
   <tabstop>lockDatabasesOnUserSwitchCheckBox</tabstop>
   <tabstop>lockDatabaseMinimizeCheckBox</tabstop>
