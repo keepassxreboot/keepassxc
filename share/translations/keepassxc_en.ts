@@ -710,10 +710,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Enable database quick unlock (Touch ID / Windows Hello)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Lock databases when session is locked or lid is closed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -755,6 +751,18 @@
     </message>
     <message>
         <source>Hide notes in the entry preview panel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enable database quick unlock (Touch ID / Windows Hello / FIDO2)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick unlock method:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Manage Security Key…</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1749,6 +1757,10 @@ We recommend you update your KeePassXC installation.</source>
     </message>
     <message>
         <source>Database unlock canceled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 Quick Unlock setup failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4713,6 +4725,259 @@ This will leave your passwords and sensitive information vulnerable!
     <name>FdoSecretsPlugin</name>
     <message>
         <source>&lt;b&gt;Fdo Secret Service:&lt;/b&gt; %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Fido2KeyDialog</name>
+    <message>
+        <source>Manage FIDO2 Security Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Security Key Status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Detected key:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 PIN:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quick Unlock:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear Saved Enrollment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Security Key PIN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Current PIN:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New PIN:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Confirm PIN:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set PIN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Note: Per the FIDO2 standard, removing an existing PIN requires resetting FIDO2 on the security key using your key vendor&apos;s tool (for example, ykman fido reset), which erases all FIDO2 credentials stored on the key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enrolled (cached credential ready)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not enrolled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No compatible FIDO2 security key detected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect a FIDO2 security key with hmac-secret support and click Refresh to view or manage its PIN.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 Security Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Managed by Windows Security</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On Windows, security key PINs are managed in Windows Settings → Accounts → Sign-in options → Security key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not supported by this key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This security key does not support a FIDO2 client PIN.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Set (%n attempt(s) remaining)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>A FIDO2 PIN is set on this key. Quick Unlock will require your FIDO2 PIN and a touch. You can change the existing PIN below (minimum %n character(s)).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not set (touch-only unlock)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>No FIDO2 PIN is set on this key. Quick Unlock uses touch only. You can optionally set a PIN below (minimum %n character(s)).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Change PIN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New PIN entries do not match.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Security key FIDO2 PIN changed successfully.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Security key FIDO2 PIN set successfully.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved FIDO2 Quick Unlock enrollment cleared. Your key will re-enroll on the next database unlock.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Fido2PinDialog</name>
+    <message>
+        <source>FIDO2 Security Key PIN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter the existing FIDO2 PIN configured on this security key (not your database password).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This security key has a FIDO2 PIN set on the hardware (not your database password).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Manage Security Key…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 Security Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Remaining PIN attempts: %n</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>Fido2QuickUnlock</name>
+    <message>
+        <source>Step 1 of 2: Touch your FIDO2 security key to enroll Quick Unlock…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 PIN entry was canceled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Too many invalid FIDO2 PIN attempts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 Quick Unlock is not available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No FIDO2 security key with hmac-secret support was detected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Touch your FIDO2 security key to enable Quick Unlock…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Step 2 of 2: Touch your FIDO2 security key again to finish setting up Quick Unlock…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Security key enrolled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>If Windows asks you to choose a passkey, select Security key first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The FIDO2 PIN must be at least 4 characters long.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter the existing FIDO2 PIN for your security key:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Incorrect PIN. Enter the existing FIDO2 PIN for your security key:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 security key returned an unexpected secret size.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to initialize encryption cipher.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to encrypt Quick Unlock key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No FIDO2 Quick Unlock credential is stored for this database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Touch your FIDO2 security key to unlock the database…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to initialize decryption cipher.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to decrypt Quick Unlock key.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -9257,6 +9522,26 @@ This option is deprecated, use --set-key-file instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>FIDO2 Security Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Touch ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Windows Hello</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Polkit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>System Default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>No Quick Unlock provider is available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9521,6 +9806,94 @@ This option is deprecated, use --set-key-file instead.</source>
     </message>
     <message>
         <source>Confirm Replace Entry References</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to enumerate FIDO2 devices.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No FIDO2 security key with hmac-secret support was detected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to allocate FIDO2 device handle.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to open FIDO2 security key: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On Windows, manage your security key PIN in Windows Settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected FIDO2 security key does not support a client PIN.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to update FIDO2 PIN: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected FIDO2 security key does not support the hmac-secret extension.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 PIN is required.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to allocate FIDO2 credential request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to prepare FIDO2 credential request: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to enroll FIDO2 security key: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 security key returned an empty credential ID.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid FIDO2 hmac-secret parameters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to allocate FIDO2 assertion request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to prepare FIDO2 assertion: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 security key returned no assertion.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 security key did not return a valid hmac-secret output.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The connected FIDO2 security key does not match the enrolled credential.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 PIN is required: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FIDO2 authentication failed: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to authenticate with FIDO2 security key.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -9,6 +9,10 @@
     "readline",
     "zlib",
     {
+      "name": "libfido2",
+      "platform": "windows | osx"
+    },
+    {
       "name": "libusb",
       "platform": "linux | freebsd"
     },

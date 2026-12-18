@@ -26,6 +26,10 @@ if(KPXC_FEATURE_BROWSER)
     add_unit_test(NAME testguibrowser SOURCES TestGuiBrowser.cpp ../util/TemporaryFile.cpp LIBS ${TEST_LIBRARIES})
 endif()
 
+if(KPXC_FEATURE_FIDO2)
+    add_unit_test(NAME testguifido2 SOURCES TestGuiFido2.cpp ../util/TemporaryFile.cpp LIBS ${TEST_LIBRARIES})
+endif()
+
 if(KPXC_FEATURE_FDOSECRETS)
     add_unit_test(NAME testguifdosecrets
                   SOURCES TestGuiFdoSecrets.cpp ../util/TemporaryFile.cpp ../util/FdoSecretsProxy.cpp

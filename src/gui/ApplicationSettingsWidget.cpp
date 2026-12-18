@@ -36,6 +36,10 @@
 #include "gui/osutils/OSUtils.h"
 #include "gui/styles/StateColorPalette.h"
 #include "quickunlock/QuickUnlockInterface.h"
+#ifdef KPXC_FEATURE_FIDO2
+#include "gui/Fido2KeyDialog.h"
+#include "quickunlock/Fido2QuickUnlock.h"
+#endif
 
 #include "FileDialog.h"
 #include "MessageBox.h"
@@ -156,6 +160,7 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
         {Config::GUI_FontSizeOffset, m_generalUi->fontSizeComboBox},
         {Config::UseDirectWriteSaves, m_generalUi->alternativeSaveComboBox},
         {Config::Security_LockDatabaseMinimize, m_secUi->lockDatabaseMinimizeCheckBox},
+        {Config::Security_QuickUnlockProvider, m_secUi->quickUnlockProviderComboBox},
     };
 
     // Settings that have flipped their boolean values.
@@ -262,6 +267,31 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
         m_secUi->lockDatabaseIdleSpinBox->setEnabled(checked
                                                      && !config()->isManaged(Config::Security_LockDatabaseIdleSeconds));
     });
+    const auto updateManageFido2Button = [this]() {
+        const bool fido2Selected = m_secUi->quickUnlockProviderComboBox->currentData().toString()
+                                   == quickUnlockProviderId(QuickUnlockProvider::Fido2);
+        const bool fido2Available = isQuickUnlockProviderAvailable(QuickUnlockProvider::Fido2);
+        m_secUi->manageFido2KeyButton->setVisible(fido2Available && fido2Selected);
+        m_secUi->manageFido2KeyButton->setEnabled(fido2Available && fido2Selected
+                                                  && m_secUi->quickUnlockCheckBox->isChecked());
+    };
+    connect(m_secUi->quickUnlockCheckBox, &QCheckBox::toggled, this, [this, updateManageFido2Button](bool checked) {
+        m_secUi->quickUnlockProviderComboBox->setEnabled(checked
+                                                         && !config()->isManaged(Config::Security_QuickUnlockProvider));
+        updateManageFido2Button();
+    });
+    connect(m_secUi->quickUnlockProviderComboBox,
+            qOverload<int>(&QComboBox::currentIndexChanged),
+            this,
+            [updateManageFido2Button](int) { updateManageFido2Button(); });
+#ifdef KPXC_FEATURE_FIDO2
+    connect(m_secUi->manageFido2KeyButton, &QPushButton::clicked, this, [this] {
+        if (auto* fido2 = qobject_cast<Fido2QuickUnlock*>(getQuickUnlock(QuickUnlockProvider::Fido2))) {
+            Fido2KeyDialog dialog(fido2, this);
+            dialog.exec();
+        }
+    });
+#endif
 
     // Set Auto-Type shortcut when changed
     connect(
@@ -417,6 +447,24 @@ void ApplicationSettingsWidget::loadSettings()
             qobject_cast<QComboBox*>(widget)->setCurrentIndex(value.toBool() ? 1 : 0);
             break;
         }
+        case Config::Security_QuickUnlockProvider: {
+            QComboBox* comboBox = qobject_cast<QComboBox*>(widget);
+            comboBox->clear();
+            if (isQuickUnlockProviderAvailable(QuickUnlockProvider::Platform)) {
+                comboBox->addItem(quickUnlockProviderDisplayName(QuickUnlockProvider::Platform),
+                                  quickUnlockProviderId(QuickUnlockProvider::Platform));
+            }
+            if (isQuickUnlockProviderAvailable(QuickUnlockProvider::Fido2)) {
+                comboBox->addItem(quickUnlockProviderDisplayName(QuickUnlockProvider::Fido2),
+                                  quickUnlockProviderId(QuickUnlockProvider::Fido2));
+            }
+            int providerIndex = comboBox->findData(quickUnlockProviderId(activeQuickUnlockProvider()));
+            if (providerIndex >= 0) {
+                comboBox->setCurrentIndex(providerIndex);
+            }
+            m_secUi->quickUnlockProviderWidget->setVisible(isQuickUnlockProviderAvailable(QuickUnlockProvider::Fido2));
+            break;
+        }
         default: {
             if (QAbstractButton* checkBoxOrRadio = qobject_cast<QAbstractButton*>(widget)) {
                 bool valueBool = value.toBool() ^ m_configValueInverted.contains(configKey);
@@ -456,8 +504,17 @@ void ApplicationSettingsWidget::loadSettings()
     }
 
     // Check for runtime TouchID availability.
-    m_secUi->quickUnlockCheckBox->setEnabled(getQuickUnlock()->isAvailable()
+    const bool quickUnlockAvailable = isAnyQuickUnlockAvailable();
+    m_secUi->quickUnlockCheckBox->setEnabled(quickUnlockAvailable
                                              && !config()->isManaged(Config::Security_QuickUnlock));
+    m_secUi->quickUnlockProviderComboBox->setEnabled(quickUnlockAvailable && m_secUi->quickUnlockCheckBox->isChecked()
+                                                     && !config()->isManaged(Config::Security_QuickUnlockProvider));
+    const bool fido2Selected = m_secUi->quickUnlockProviderComboBox->currentData().toString()
+                               == quickUnlockProviderId(QuickUnlockProvider::Fido2);
+    const bool fido2Available = isQuickUnlockProviderAvailable(QuickUnlockProvider::Fido2);
+    m_secUi->manageFido2KeyButton->setVisible(fido2Available && fido2Selected);
+    m_secUi->manageFido2KeyButton->setEnabled(fido2Available && fido2Selected
+                                              && m_secUi->quickUnlockCheckBox->isChecked());
 
     minimizeAfterUnlockCheckBoxToggled(m_generalUi->minimizeAfterUnlockCheckBox->isChecked());
     hideWindowOnCopyCheckBoxToggled(m_generalUi->hideWindowOnCopyCheckBox->isChecked());
@@ -514,6 +571,15 @@ void ApplicationSettingsWidget::saveSettings()
         }
         case Config::UseDirectWriteSaves: {
             config()->set(configKey, qobject_cast<QComboBox*>(widget)->currentIndex() == 1);
+            break;
+        }
+        case Config::Security_QuickUnlockProvider: {
+            QComboBox* comboBox = qobject_cast<QComboBox*>(widget);
+            if (comboBox->count() > 0) {
+                const QString providerId = comboBox->currentData().toString();
+                config()->set(configKey, providerId);
+                setQuickUnlockProvider(quickUnlockProviderFromId(providerId));
+            }
             break;
         }
         default: {
