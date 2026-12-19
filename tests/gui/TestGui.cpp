@@ -44,6 +44,7 @@
 #include "gui/CategoryListWidget.h"
 #include "gui/CloneDialog.h"
 #include "gui/DatabaseTabWidget.h"
+#include "gui/DatabaseWidgetStateSync.h"
 #include "gui/EntryPreviewWidget.h"
 #include "gui/FileDialog.h"
 #include "gui/MessageBox.h"
@@ -1995,6 +1996,137 @@ void TestGui::testDatabaseLocking()
 
     actionDatabaseMerge = m_mainWindow->findChild<QAction*>("actionDatabaseMerge", Qt::FindChildrenRecursively);
     QCOMPARE(actionDatabaseMerge->isEnabled(), true);
+}
+
+static QList<int> savedSplitterSizes(Config::ConfigKey key)
+{
+    QList<int> sizes;
+    for (const auto& size : config()->get(key).toList()) {
+        sizes.append(size.toInt());
+    }
+    return sizes;
+}
+
+void TestGui::testLockHiddenKeepsSplitterSizes()
+{
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    triggerAction("actionLockAllDatabases");
+    QTRY_VERIFY(m_dbWidget->isLocked());
+    const QList<Config::ConfigKey> keys = {
+        Config::GUI_SplitterState, Config::GUI_GroupSplitterState, Config::GUI_PreviewSplitterState};
+    QHash<Config::ConfigKey, QList<int>> expected;
+    for (auto key : keys) {
+        expected[key] = savedSplitterSizes(key);
+        QVERIFY(expected[key].size() == 2 && expected[key][0] > 0);
+    }
+
+    auto* editPassword = m_dbWidget->findChild<QWidget*>("databaseOpenWidget")
+                             ->findChild<PasswordWidget*>("editPassword")
+                             ->findChild<QLineEdit*>("passwordEdit");
+    QTest::keyClicks(editPassword, "a");
+    QTest::keyClick(editPassword, Qt::Key_Enter);
+    QTRY_VERIFY(!m_dbWidget->isLocked());
+
+    // Reopen the database while the window stays hidden, as with minimize on startup
+    m_db->markAsClean();
+    triggerAction("actionDatabaseClose");
+    QTRY_COMPARE(m_tabWidget->count(), 0);
+    m_tabWidget->hide();
+    const auto showTabs = qScopeGuard([this] { m_tabWidget->show(); });
+    m_tabWidget->addDatabaseTab(m_dbFilePath);
+    m_dbWidget = m_tabWidget->currentDatabaseWidget();
+    auto* openWidget = m_dbWidget->findChild<QWidget*>("databaseOpenWidget");
+    openWidget->findChild<PasswordWidget*>("editPassword")->findChild<QLineEdit*>("passwordEdit")->setText("a");
+    QMetaObject::invokeMethod(openWidget, "openDatabase");
+    QTRY_VERIFY(!m_dbWidget->isLocked());
+    m_db = m_dbWidget->database();
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    triggerAction("actionLockAllDatabases");
+    QTRY_VERIFY(m_dbWidget->isLocked());
+
+    for (auto key : keys) {
+        QCOMPARE(savedSplitterSizes(key), expected[key]);
+    }
+}
+
+void TestGui::testUnlockHiddenAppliesSplitterSizes_data()
+{
+    QTest::addColumn<QList<int>>("sizes");
+    QTest::newRow("default") << QList<int>();
+    QTest::newRow("saved") << QList<int>({300, 200});
+}
+
+void TestGui::testUnlockHiddenAppliesSplitterSizes()
+{
+    QFETCH(QList<int>, sizes);
+    const QHash<Config::ConfigKey, QList<int>> splitterSizes = {{Config::GUI_SplitterState, sizes},
+                                                                {Config::GUI_GroupSplitterState, sizes},
+                                                                {Config::GUI_PreviewSplitterState, sizes}};
+
+    QWidget window;
+    window.resize(m_mainWindow->size());
+    auto* tabWidget = new DatabaseTabWidget(&window);
+    tabWidget->resize(0, 0);
+    tabWidget->addDatabaseTab(m_dbFilePath);
+    auto* dbWidget = tabWidget->currentDatabaseWidget();
+    auto* openWidget = dbWidget->findChild<QWidget*>("databaseOpenWidget");
+    openWidget->findChild<PasswordWidget*>("editPassword")->findChild<QLineEdit*>("passwordEdit")->setText("a");
+    QMetaObject::invokeMethod(openWidget, "openDatabase");
+    QTRY_VERIFY(!dbWidget->isLocked());
+    dbWidget->setSplitterSizes(splitterSizes);
+
+    // A window that was never shown shows the database before it has a size
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    tabWidget->resize(window.size());
+    QApplication::processEvents();
+
+    const auto hiddenSizes = dbWidget->splitterSizes();
+    dbWidget->setSplitterSizes(splitterSizes);
+    QCOMPARE(hiddenSizes[Config::GUI_SplitterState], dbWidget->splitterSizes()[Config::GUI_SplitterState]);
+    QCOMPARE(hiddenSizes[Config::GUI_GroupSplitterState], dbWidget->splitterSizes()[Config::GUI_GroupSplitterState]);
+}
+
+void TestGui::testLockHiddenSavesSplitterSizes()
+{
+    // Resize without moving a splitter, as when toggling the group panel
+    m_dbWidget->setSplitterSizes({{Config::GUI_SplitterState, {400, 600}}});
+    const auto expected = m_dbWidget->splitterSizes()[Config::GUI_SplitterState];
+
+    m_tabWidget->hide();
+    const auto showTabs = qScopeGuard([this] { m_tabWidget->show(); });
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    triggerAction("actionLockAllDatabases");
+    QTRY_VERIFY(m_dbWidget->isLocked());
+
+    QCOMPARE(savedSplitterSizes(Config::GUI_SplitterState), expected);
+}
+
+void TestGui::testCollapsedSplitterSizesReset()
+{
+    m_dbWidget->setSplitterSizes({{Config::GUI_GroupSplitterState, {0, 0}}});
+    QVERIFY(m_dbWidget->splitterSizes()[Config::GUI_GroupSplitterState][0] > 0);
+}
+
+void TestGui::testBogusSplitterSizesReset()
+{
+    const QList<Config::ConfigKey> keys = {
+        Config::GUI_SplitterState, Config::GUI_GroupSplitterState, Config::GUI_PreviewSplitterState};
+    m_dbWidget->setSplitterSizes({{keys[0], {}}, {keys[1], {}}, {keys[2], {}}});
+    const auto defaults = m_dbWidget->splitterSizes();
+    m_dbWidget->setSplitterSizes({{keys[0], {400, 600}}, {keys[1], {200, 300}}, {keys[2], {200, 300}}});
+
+    // Sizes as saved from a database widget without layout
+    config()->set(Config::GUI_SplitterState, QVariantList({0, 0}));
+    config()->set(Config::GUI_GroupSplitterState, QVariantList({12, 12}));
+    config()->set(Config::GUI_PreviewSplitterState, QVariantList({15, 15}));
+    DatabaseWidgetStateSync stateSync;
+    stateSync.setActive(m_dbWidget);
+
+    const auto sizes = m_dbWidget->splitterSizes();
+    for (auto key : keys) {
+        QCOMPARE(sizes[key], defaults[key]);
+    }
 }
 
 void TestGui::testDragAndDropKdbxFiles()
