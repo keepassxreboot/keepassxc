@@ -30,6 +30,12 @@ DatabaseWidgetStateSync::DatabaseWidgetStateSync(QObject* parent)
         {Config::GUI_SplitterState, variantToIntList(config()->get(Config::GUI_SplitterState))},
         {Config::GUI_PreviewSplitterState, variantToIntList(config()->get(Config::GUI_PreviewSplitterState))},
         {Config::GUI_GroupSplitterState, variantToIntList(config()->get(Config::GUI_GroupSplitterState))}};
+    // A main splitter of 0, 0 marks sizes saved from a database widget without layout, the other two are bogus too
+    if (m_splitterSizes.value(Config::GUI_SplitterState) == QList<int>({0, 0})) {
+        for (auto& sizes : m_splitterSizes) {
+            sizes.clear();
+        }
+    }
     m_listViewState = config()->get(Config::GUI_ListViewState).toByteArray();
     m_searchViewState = config()->get(Config::GUI_SearchViewState).toByteArray();
 
@@ -145,9 +151,13 @@ void DatabaseWidgetStateSync::updateAll(bool forceSync)
 
 void DatabaseWidgetStateSync::updateSplitterSizes()
 {
-    // Splitters of a database unlocked while hidden have no layout yet and report bogus sizes
-    if (!m_blockUpdates && m_activeDbWidget->isVisible()) {
-        m_splitterSizes = m_activeDbWidget->splitterSizes();
+    if (m_blockUpdates) {
+        return;
+    }
+
+    const auto sizes = m_activeDbWidget->splitterSizes();
+    if (!sizes.isEmpty()) {
+        m_splitterSizes = sizes;
         m_syncTimer.start();
     }
 }

@@ -67,7 +67,11 @@ private slots:
     void testDatabaseSettings();
     void testDatabaseLocking();
     void testLockHiddenKeepsSplitterSizes();
+    void testUnlockHiddenAppliesSplitterSizes_data();
+    void testUnlockHiddenAppliesSplitterSizes();
+    void testLockHiddenSavesSplitterSizes();
     void testCollapsedSplitterSizesReset();
+    void testBogusSplitterSizesReset();
     void testDragAndDropKdbxFiles();
     void testSortGroups();
     void testAutoType();

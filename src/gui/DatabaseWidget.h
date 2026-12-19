@@ -265,6 +265,7 @@ public slots:
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void showEvent(QShowEvent* event) override;
     bool focusNextPrevChild(bool next) override;
 
@@ -332,6 +333,8 @@ private:
 
     int m_saveAttempts;
     bool m_attemptingLock = false;
+    bool m_mainWidgetShown = false;
+    QHash<Config::ConfigKey, QList<int>> m_pendingSplitterSizes;
 
     QScopedPointer<RemoteSettings> m_remoteSettings;
 
