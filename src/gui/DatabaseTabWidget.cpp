@@ -35,6 +35,9 @@
 #ifdef Q_OS_MACOS
 #include "gui/osutils/macutils/MacUtils.h"
 #endif
+#ifdef Q_OS_WIN
+#include "gui/osutils/winutils/WinUtils.h"
+#endif
 #include "gui/wizard/NewDatabaseWizard.h"
 
 DatabaseTabWidget::DatabaseTabWidget(QWidget* parent)
@@ -828,6 +831,11 @@ void DatabaseTabWidget::displayUnlockDialog()
 
     m_databaseOpenDialog->show();
     m_databaseOpenDialog->raise();
+#ifdef Q_OS_WIN
+    if (m_databaseOpenDialog->intent() == DatabaseOpenDialog::Intent::Browser) {
+        winUtils()->raiseWindow(m_databaseOpenDialog->windowHandle());
+    }
+#endif
     m_databaseOpenDialog->activateWindow();
 }
 

@@ -66,6 +66,26 @@ bool WinUtils::setPreventScreenCapture(QWindow* window, bool prevent) const
     return ret;
 }
 
+bool WinUtils::raiseWindow(QWindow* window) const
+{
+    if (!window) {
+        return false;
+    }
+
+    const auto handle = reinterpret_cast<HWND>(window->winId());
+    const auto foregroundWindow = ::GetForegroundWindow();
+    const auto foregroundThread = ::GetWindowThreadProcessId(foregroundWindow, nullptr);
+    const auto currentThread = ::GetCurrentThreadId();
+
+    const bool attached = foregroundThread != currentThread && !::IsHungAppWindow(foregroundWindow)
+                          && ::AttachThreadInput(foregroundThread, currentThread, TRUE);
+    const bool raised = ::BringWindowToTop(handle) && ::SetForegroundWindow(handle);
+    if (attached) {
+        ::AttachThreadInput(foregroundThread, currentThread, FALSE);
+    }
+    return raised;
+}
+
 /**
  * Register event filters to handle native platform events such as global hotkeys
  */
