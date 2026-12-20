@@ -17,6 +17,7 @@
 
 #include "TestTools.h"
 
+#include "FailDevice.h"
 #include "core/Clock.h"
 #include "core/Tools.h"
 #include "mock/MockClock.h"
@@ -66,6 +67,29 @@ void TestTools::testHumanReadableFileSize()
     QCOMPARE(createDecimal("1", "10", "KiB"), humanReadableFileSize(kibibyte + 100));
     QCOMPARE(createDecimal("1", "001", "KiB"), humanReadableFileSize(kibibyte + 1, 3));
     QCOMPARE(createDecimal("15", "00", "KiB"), humanReadableFileSize(kibibyte * 15));
+}
+
+void TestTools::testReadAllFromDevice()
+{
+    QByteArray data("previous");
+    QBuffer empty;
+    QVERIFY(empty.open(QIODevice::ReadOnly));
+    QVERIFY(Tools::readAllFromDevice(&empty, data));
+    QVERIFY(data.isEmpty());
+
+    const QByteArray expected(16384 * 2 + 17, 'x');
+    QBuffer input;
+    input.setData(expected);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    QVERIFY(Tools::readAllFromDevice(&input, data));
+    QCOMPARE(data, expected);
+
+    FailDevice failing(16384);
+    failing.setData(expected);
+    QVERIFY(failing.open(QIODevice::ReadOnly));
+    data = "previous";
+    QVERIFY(!Tools::readAllFromDevice(&failing, data));
+    QCOMPARE(data, QByteArray("previous"));
 }
 
 void TestTools::testIsHex()

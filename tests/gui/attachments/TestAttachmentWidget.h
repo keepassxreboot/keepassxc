@@ -32,6 +32,7 @@ private slots:
     void testTextAttachment();
     void testImageAttachment();
     void testUnknownAttachment();
+    void testImportSizeLimit();
 
 private:
     QScopedPointer<AttachmentWidget> m_attachmentWidget;

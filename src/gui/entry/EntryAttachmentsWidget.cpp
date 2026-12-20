@@ -39,6 +39,37 @@
 namespace
 {
     constexpr const char* Suffix = ".txt";
+    constexpr qint64 MaxAttachmentSize = 512LL * 1024 * 1024;
+
+    bool readAttachmentFile(const QString& path, QByteArray& data, QString& error)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            error = file.errorString();
+            return false;
+        }
+
+        if (file.size() > MaxAttachmentSize) {
+            error = EntryAttachmentsWidget::tr("The maximum attachment size is 512 MiB.");
+            return false;
+        }
+
+        QByteArray buffer(16384, Qt::Uninitialized);
+        qint64 readBytes;
+        while ((readBytes = file.read(buffer.data(), buffer.size())) > 0) {
+            if (readBytes > MaxAttachmentSize - data.size()) {
+                error = EntryAttachmentsWidget::tr("The maximum attachment size is 512 MiB.");
+                return false;
+            }
+            data.append(buffer.constData(), readBytes);
+        }
+
+        if (readBytes < 0) {
+            error = file.errorString();
+            return false;
+        }
+        return true;
+    }
 
     QString generateUniqueName(const QString& name, const QStringList& existingNames)
     {
@@ -485,13 +516,12 @@ bool EntryAttachmentsWidget::insertAttachments(const QStringList& filenames, QSt
     QStringList errors;
     for (const QString& filename : filenames) {
         QByteArray data;
-        QFile file(filename);
+        QString error;
         const QFileInfo fInfo(filename);
-        const bool readOk = file.open(QIODevice::ReadOnly) && Tools::readAllFromDevice(&file, data);
-        if (readOk) {
+        if (readAttachmentFile(filename, data, error)) {
             m_entryAttachments->set(fInfo.fileName(), data);
         } else {
-            errors.append(QString("%1 - %2").arg(fInfo.fileName(), file.errorString()));
+            errors.append(QString("%1 - %2").arg(fInfo.fileName(), error));
         }
     }
 
@@ -599,15 +629,14 @@ void EntryAttachmentsWidget::attachmentModifiedExternally(const QString& key, co
         MessageBox::Save);
 
     if (result == MessageBox::Save) {
-        QFile f(filePath);
-        if (f.open(QFile::ReadOnly)) {
-            m_entryAttachments->set(key, f.readAll());
-            f.close();
+        QByteArray data;
+        QString error;
+        if (readAttachmentFile(filePath, data, error)) {
+            m_entryAttachments->set(key, data);
             emit widgetUpdated();
         } else {
-            MessageBox::critical(this,
-                                 tr("Saving attachment failed"),
-                                 tr("Saving updated attachment failed.\nError: %1").arg(f.errorString()));
+            MessageBox::critical(
+                this, tr("Saving attachment failed"), tr("Saving updated attachment failed.\nError: %1").arg(error));
         }
     }
 

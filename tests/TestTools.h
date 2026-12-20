@@ -27,6 +27,7 @@ private slots:
     void initTestCase();
     void cleanupTestCase();
     void testHumanReadableFileSize();
+    void testReadAllFromDevice();
     void testIsHex();
     void testIsBase64();
     void testIsAsciiString();

@@ -4288,6 +4288,10 @@ Would you like to overwrite the existing attachment?</source>
         <source>New Attachment</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>The maximum attachment size is 512 MiB.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EntryAttributesModel</name>
