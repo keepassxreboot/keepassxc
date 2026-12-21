@@ -122,6 +122,20 @@ PublicKeyCredential BrowserPasskeys::buildRegisterPublicKeyCredential(const QJso
     return result;
 }
 
+QString BrowserPasskeys::getAlgorithmNameFromPublicKey(const QJsonObject& credentialCreationOptions) const
+{
+    switch (getAlgorithmFromPublicKey(credentialCreationOptions)) {
+    case WebAuthnAlgorithms::ES256:
+        return QStringLiteral("ES256");
+    case WebAuthnAlgorithms::RS256:
+        return QStringLiteral("RS256");
+    case WebAuthnAlgorithms::EDDSA:
+        return QStringLiteral("EdDSA");
+    default:
+        return {};
+    }
+}
+
 QJsonObject BrowserPasskeys::buildGetPublicKeyCredential(const QJsonObject& assertionOptions,
                                                          const QString& credentialId,
                                                          const QString& userHandle,

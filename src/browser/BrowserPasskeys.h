@@ -86,6 +86,7 @@ public:
 
     PublicKeyCredential buildRegisterPublicKeyCredential(const QJsonObject& credentialCreationOptions,
                                                          const TestingVariables& testingVariables = {});
+    QString getAlgorithmNameFromPublicKey(const QJsonObject& credentialCreationOptions) const;
     QJsonObject buildGetPublicKeyCredential(const QJsonObject& assertionOptions,
                                             const QString& credentialId,
                                             const QString& userHandle,

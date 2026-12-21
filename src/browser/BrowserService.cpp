@@ -698,7 +698,11 @@ QJsonObject BrowserService::showPasskeysRegisterPrompt(const QJsonObject& public
     raiseWindow();
     BrowserPasskeysConfirmationDialog confirmDialog(m_currentDatabaseWidget);
     connectCloseSignals(confirmDialog);
-    confirmDialog.registerCredential(username, rpId, existingEntries, timeout);
+    confirmDialog.registerCredential(username,
+                                     rpId,
+                                     browserPasskeys()->getAlgorithmNameFromPublicKey(credentialCreationOptions),
+                                     existingEntries,
+                                     timeout);
 
     auto dialogResult = confirmDialog.exec();
     if (dialogResult == QDialog::Accepted) {
