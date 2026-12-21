@@ -112,6 +112,9 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
         {Config::AutoTypeDesktopPortalPersistConnection, m_generalUi->autoTypeDesktopPortalPersistConnectionCheckBox},
         {Config::AutoTypeDesktopPortalUseClipboard, m_generalUi->autoTypeDesktopPortalUseClipboardCheckBox},
         {Config::AutoTypeDesktopPortalPersistMode, m_generalUi->autoTypeDesktopPortalPersistModeComboBox},
+        {Config::AutoTypeDelay, m_generalUi->autoTypeDelaySpinBox},
+        {Config::AutoTypeStartDelay, m_generalUi->autoTypeStartDelaySpinBox},
+        {Config::GlobalAutoTypeRetypeTime, m_generalUi->autoTypeRetypeTimeSpinBox},
         {Config::FaviconDownloadTimeout, m_generalUi->faviconTimeoutSpinBox},
         {Config::AutocompleteSuggestions, m_generalUi->autocompleteSuggestionsCheckBox},
         {Config::AutoGeneratePasswordForNewEntries, m_generalUi->autoGeneratePasswordForNewEntriesCheckBox},
@@ -446,10 +449,7 @@ void ApplicationSettingsWidget::loadSettings()
             && m_globalAutoTypeModifiers > 0) {
             m_generalUi->autoTypeShortcutWidget->setShortcut(m_globalAutoTypeKey, m_globalAutoTypeModifiers);
         }
-        m_generalUi->autoTypeRetypeTimeSpinBox->setValue(config()->get(Config::GlobalAutoTypeRetypeTime).toInt());
         m_generalUi->autoTypeShortcutWidget->setAttribute(Qt::WA_MacShowFocusRect, true);
-        m_generalUi->autoTypeDelaySpinBox->setValue(config()->get(Config::AutoTypeDelay).toInt());
-        m_generalUi->autoTypeStartDelaySpinBox->setValue(config()->get(Config::AutoTypeStartDelay).toInt());
         m_generalUi->autoTypePreferDesktopPortalsCheckBox->setChecked(
             config()->get(Config::AutoTypePreferDesktopPortals).toBool());
         autoTypeAskToggled(m_generalUi->autoTypeAskCheckBox->isChecked());
@@ -539,9 +539,6 @@ void ApplicationSettingsWidget::saveSettings()
             config()->set(Config::GlobalAutoTypeModifiers,
                           static_cast<int>(m_generalUi->autoTypeShortcutWidget->modifiers()));
         }
-        config()->set(Config::GlobalAutoTypeRetypeTime, m_generalUi->autoTypeRetypeTimeSpinBox->value());
-        config()->set(Config::AutoTypeDelay, m_generalUi->autoTypeDelaySpinBox->value());
-        config()->set(Config::AutoTypeStartDelay, m_generalUi->autoTypeStartDelaySpinBox->value());
 
         const auto preferDesktopPortals = m_generalUi->autoTypePreferDesktopPortalsCheckBox->isChecked();
         const auto preferDesktopPortalsChanged =
