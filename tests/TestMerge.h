@@ -30,6 +30,8 @@ private slots:
     void cleanup();
     void testMergeIntoNew();
     void testMergeNoChanges();
+    void testDeletionAfterReplacement();
+    void testEntriesWithoutUuid();
     void testMergeCustomData();
     void testResolveConflictNewer();
     void testResolveConflictExisting();

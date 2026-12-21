@@ -1498,3 +1498,43 @@ Database* TestMerge::createTestDatabaseStructureClone(Database* source, int entr
     delete oldGroup;
     return db;
 }
+
+void TestMerge::testDeletionAfterReplacement()
+{
+    Database source;
+    Database target;
+    auto entry = new Entry();
+    const auto uuid = QUuid::createUuid();
+    entry->setUuid(uuid);
+    entry->setGroup(target.rootGroup());
+
+    m_clock->advanceSecond(1);
+    auto newer = entry->clone(Entry::CloneNoFlags);
+    newer->setGroup(source.rootGroup());
+    newer->setTitle("Newer");
+    m_clock->advanceSecond(1);
+    target.addDeletedObject(uuid);
+
+    Merger merger(&source, &target);
+    merger.setForcedMergeMode(Group::Synchronize);
+    merger.merge(true);
+    QCOMPARE(target.rootGroup()->findEntryByUuid(uuid), entry);
+    merger.merge();
+    QVERIFY(!target.rootGroup()->findEntryByUuid(uuid));
+    QVERIFY(target.containsDeletedObject(uuid));
+}
+
+void TestMerge::testEntriesWithoutUuid()
+{
+    Database source;
+    Database target;
+    auto first = new Entry();
+    first->setGroup(source.rootGroup());
+    auto second = new Entry();
+    second->setGroup(source.rootGroup());
+    QVERIFY(first->uuid().isNull());
+    QVERIFY(second->uuid().isNull());
+
+    Merger(&source, &target).merge();
+    QCOMPARE(target.rootGroup()->entries().size(), 2);
+}

@@ -87,8 +87,14 @@ private:
         QPointer<Group> m_targetGroup;
     };
 
-    ChangeList mergeGroup(const MergeContext& context);
-    ChangeList mergeDeletions(const MergeContext& context);
+    struct TargetIndex
+    {
+        QHash<QUuid, Entry*> entries;
+        QHash<QUuid, Group*> groups;
+    };
+
+    ChangeList mergeGroup(const MergeContext& context, TargetIndex& index);
+    ChangeList mergeDeletions(const MergeContext& context, const TargetIndex& index);
     ChangeList mergeMetadata(const MergeContext& context);
     bool mergeHistory(const Entry* sourceEntry, Entry* targetEntry, Group::MergeMode mergeMethod, const int maxItems);
     void moveEntry(Entry* entry, Group* targetGroup);
@@ -97,11 +103,11 @@ private:
     void eraseEntry(Entry* entry);
     // remove an entry without a trace in the deletedObjects - needed for elimination of cloned entries
     void eraseGroup(Group* group);
-    ChangeList resolveEntryConflict(const MergeContext& context, const Entry* existingEntry, Entry* otherEntry);
+    ChangeList resolveEntryConflict(const MergeContext& context, const Entry* existingEntry, Entry*& targetEntry);
     ChangeList resolveGroupConflict(const MergeContext& context, const Group* existingGroup, Group* otherGroup);
     Merger::ChangeList resolveEntryConflict_MergeHistories(const MergeContext& context,
                                                            const Entry* sourceEntry,
-                                                           Entry* targetEntry,
+                                                           Entry*& targetEntry,
                                                            Group::MergeMode mergeMethod);
 
 private:

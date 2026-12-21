@@ -171,8 +171,20 @@ Merger::ChangeList Merger::merge(bool dryRun)
     // Order of merge steps is important - it is possible that we
     // create some items before deleting them afterwards
     ChangeList changes;
-    changes << mergeGroup(m_context);
-    changes << mergeDeletions(m_context);
+    // Index only the live target tree, preserving the first match in traversal order.
+    TargetIndex index;
+    for (auto* group : m_context.m_targetRootGroup->groupsRecursive(true)) {
+        if (!group->uuid().isNull() && !index.groups.contains(group->uuid())) {
+            index.groups.insert(group->uuid(), group);
+        }
+        for (auto* entry : group->entries()) {
+            if (!entry->uuid().isNull() && !index.entries.contains(entry->uuid())) {
+                index.entries.insert(entry->uuid(), entry);
+            }
+        }
+    }
+    changes << mergeGroup(m_context, index);
+    changes << mergeDeletions(m_context, index);
     changes << mergeMetadata(m_context);
 
     // At this point we have a list of changes we may want to show the user
@@ -183,22 +195,26 @@ Merger::ChangeList Merger::merge(bool dryRun)
     return changes;
 }
 
-Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
+Merger::ChangeList Merger::mergeGroup(const MergeContext& context, TargetIndex& index)
 {
     ChangeList changes;
     // merge entries
     const QList<Entry*> sourceEntries = context.m_sourceGroup->entries();
     for (Entry* sourceEntry : sourceEntries) {
-        Entry* targetEntry = context.m_targetRootGroup->findEntryByUuid(sourceEntry->uuid());
-        if (!targetEntry) {
+        auto match = index.entries.find(sourceEntry->uuid());
+        if (match == index.entries.end()) {
             // This entry does not exist at all. Create it.
             changes << Change(Change::Type::Added, *sourceEntry);
             if (!m_dryRun) {
-                targetEntry = sourceEntry->clone(Entry::CloneIncludeHistory);
+                auto* targetEntry = sourceEntry->clone(Entry::CloneIncludeHistory);
                 moveEntry(targetEntry, context.m_targetGroup);
+                if (!targetEntry->uuid().isNull()) {
+                    index.entries.insert(targetEntry->uuid(), targetEntry);
+                }
             }
         } else {
             // Entry is already present in the database. Update it.
+            auto& targetEntry = match.value();
             const bool locationChanged =
                 targetEntry->timeInfo().locationChanged() < sourceEntry->timeInfo().locationChanged();
             if (locationChanged && targetEntry->group() != context.m_targetGroup) {
@@ -216,7 +232,7 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
     const QList<Group*> sourceChildGroups = context.m_sourceGroup->children();
     for (Group* sourceChildGroup : sourceChildGroups) {
         bool groupCreated = false;
-        Group* targetChildGroup = context.m_targetRootGroup->findGroupByUuid(sourceChildGroup->uuid());
+        Group* targetChildGroup = index.groups.value(sourceChildGroup->uuid());
         if (!targetChildGroup) {
             changes << Change(
                 Change::Type::Added,
@@ -226,6 +242,9 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
             targetChildGroup = sourceChildGroup->clone(Entry::CloneNoFlags, Group::CloneNoFlags);
             groupCreated = true;
             if (!m_dryRun) {
+                if (!targetChildGroup->uuid().isNull()) {
+                    index.groups.insert(targetChildGroup->uuid(), targetChildGroup);
+                }
                 moveGroup(targetChildGroup, context.m_targetGroup);
                 TimeInfo timeinfo = targetChildGroup->timeInfo();
                 timeinfo.setLocationChanged(sourceChildGroup->timeInfo().locationChanged());
@@ -252,7 +271,7 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
                                 context.m_targetRootGroup,
                                 sourceChildGroup,
                                 targetChildGroup};
-        changes << mergeGroup(subcontext);
+        changes << mergeGroup(subcontext, index);
         // Cleanup the temporary target group structure
         if (m_dryRun && groupCreated) {
             delete subcontext.m_targetGroup;
@@ -438,7 +457,7 @@ void Merger::eraseGroup(Group* group)
 
 Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContext& context,
                                                                const Entry* sourceEntry,
-                                                               Entry* targetEntry,
+                                                               Entry*& targetEntry,
                                                                Group::MergeMode mergeMethod)
 {
     Q_UNUSED(context);
@@ -452,7 +471,6 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
     const int maxItems = targetEntry->database()->metadata()->historyMaxItems();
     if (comparison < 0) {
         Group* currentGroup = targetEntry->group();
-        Entry* clonedEntry = sourceEntry->clone(Entry::CloneIncludeHistory);
         qDebug("Merge %s/%s with alien on top under %s",
                qPrintable(targetEntry->title()),
                qPrintable(sourceEntry->title()),
@@ -460,9 +478,13 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
         changes << Change(Change::Type::Modified,
                           *targetEntry,
                           tr("%1 (Add local modifications to new entry)").arg(differences.join(", ")));
-        mergeHistory(targetEntry, clonedEntry, mergeMethod, maxItems);
-        eraseEntry(targetEntry);
-        moveEntry(clonedEntry, currentGroup);
+        if (!m_dryRun) {
+            auto* clonedEntry = sourceEntry->clone(Entry::CloneIncludeHistory);
+            mergeHistory(targetEntry, clonedEntry, mergeMethod, maxItems);
+            eraseEntry(targetEntry);
+            moveEntry(clonedEntry, currentGroup);
+            targetEntry = clonedEntry;
+        }
     } else {
         qDebug("Merge %s/%s with local on top/under %s",
                qPrintable(targetEntry->title()),
@@ -479,7 +501,7 @@ Merger::ChangeList Merger::resolveEntryConflict_MergeHistories(const MergeContex
 }
 
 Merger::ChangeList
-Merger::resolveEntryConflict(const MergeContext& context, const Entry* sourceEntry, Entry* targetEntry)
+Merger::resolveEntryConflict(const MergeContext& context, const Entry* sourceEntry, Entry*& targetEntry)
 {
     // We need to cut off the milliseconds since the persistent format only supports times down to seconds
     // so when we import data from a remote source, it may represent the (or even some msec newer) data
@@ -604,7 +626,7 @@ bool Merger::mergeHistory(const Entry* sourceEntry,
     return true;
 }
 
-Merger::ChangeList Merger::mergeDeletions(const MergeContext& context)
+Merger::ChangeList Merger::mergeDeletions(const MergeContext& context, const TargetIndex& index)
 {
     ChangeList changes;
     Group::MergeMode mergeMode = m_mode == Group::Default ? context.m_targetGroup->mergeMode() : m_mode;
@@ -624,12 +646,12 @@ Merger::ChangeList Merger::mergeDeletions(const MergeContext& context)
     for (const auto& object : (targetDeletions + sourceDeletions)) {
         if (!mergedDeletions.contains(object.uuid)) {
             mergedDeletions[object.uuid] = object;
-            auto* entry = context.m_targetRootGroup->findEntryByUuid(object.uuid);
+            auto* entry = index.entries.value(object.uuid);
             if (entry) {
                 entries << entry;
                 continue;
             }
-            auto* group = context.m_targetRootGroup->findGroupByUuid(object.uuid);
+            auto* group = index.groups.value(object.uuid);
             if (group) {
                 groups << group;
                 continue;
