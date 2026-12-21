@@ -446,8 +446,8 @@ void TestKdbx4Format::testAttachmentIndexStability()
     QVERIFY(group2->isShared());
 
     auto attachment1 = QByteArray("qwerty");
-    auto attachment2 = QByteArray("asdf");
-    auto attachment3 = QByteArray("zxcv");
+    auto attachment2 = QByteArray("");
+    auto attachment3 = QByteArray(1024 * 1024 + 1, '\0');
 
     auto entry1 = new Entry();
     entry1->setUuid(QUuid::createUuid());

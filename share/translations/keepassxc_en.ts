@@ -5219,6 +5219,10 @@ If this reoccurs, then your database file may be corrupt.</source>
         <extracomment>Translation comment: variant map = data structure for storing meta data</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Inner header field is too large.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>KdbxReader</name>
