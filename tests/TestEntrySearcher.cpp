@@ -169,6 +169,23 @@ void TestEntrySearcher::testSearch()
     QCOMPARE(m_searchResult.count(), 0);
 }
 
+void TestEntrySearcher::testFieldSearch()
+{
+    m_rootGroup->setName("Root");
+    auto entry = new Entry();
+    entry->setGroup(m_rootGroup);
+    entry->attributes()->set("custom", "alpha");
+    entry->attachments()->set("notes.txt", "content");
+    auto other = new Entry();
+    other->setGroup(m_rootGroup);
+
+    const auto query = QStringLiteral("attr:custom attr:alpha attach:notes attach:txt group:/Root");
+    QCOMPARE(m_entrySearcher.search(query, m_rootGroup), QList<Entry*>{entry});
+    entry->attributes()->set("custom", "beta");
+    QVERIFY(m_entrySearcher.repeat(m_rootGroup).isEmpty());
+    QCOMPARE(m_entrySearcher.search("-attach:txt", m_rootGroup), QList<Entry*>{other});
+}
+
 void TestEntrySearcher::testAndConcatenationInSearch()
 {
     auto entry = new Entry();
