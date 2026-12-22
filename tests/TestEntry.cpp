@@ -354,6 +354,34 @@ void TestEntry::testResolveRecursivePlaceholders()
     QCOMPARE(entry7->resolvePlaceholder(entry7->notes()), QString("{lots} {of} {braces}"));
 }
 
+void TestEntry::testResolveSelfReferencingPlaceholders_data()
+{
+    QTest::addColumn<QString>("title");
+
+    QTest::newRow("Plain") << "{TITLE}";
+    QTest::newRow("Conversion") << "{T-CONV:/{TITLE}/UPPER/}";
+    QTest::newRow("Regex text") << "{T-REPLACE-RX:/{TITLE}/a/b/}";
+    QTest::newRow("Regex search") << "{T-REPLACE-RX:/a/{TITLE}/b/}";
+    QTest::newRow("Regex replacement") << "{T-REPLACE-RX:/a/b/{TITLE}/}";
+    QTest::newRow("Reference") << "{REF:T@I:00000000000000000000000000000001}";
+    QTest::newRow("Reference search text") << "{REF:T@T:{TITLE}}";
+}
+
+void TestEntry::testResolveSelfReferencingPlaceholders()
+{
+    QFETCH(QString, title);
+
+    Database db;
+    auto* entry = new Entry();
+    entry->setGroup(db.rootGroup());
+    entry->setUuid(QUuid::fromRfc4122(QByteArray::fromHex("00000000000000000000000000000001")));
+    entry->setTitle(title);
+
+    // The result is irrelevant, but resolving must stop at the maximum depth
+    entry->resolveMultiplePlaceholders(entry->title());
+    entry->resolvePlaceholder(entry->title());
+}
+
 void TestEntry::testResolveReferencePlaceholders()
 {
     Database db;

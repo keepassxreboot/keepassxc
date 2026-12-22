@@ -1227,15 +1227,16 @@ QString Entry::resolvePlaceholderRecursive(const QString& placeholder, int maxDe
         return resolveMultiplePlaceholdersRecursive(EntryPlaceholders::resolveDateTimePlaceholder(typeOfPlaceholder),
                                                     maxDepth);
     case EntryPlaceholders::PlaceholderType::Conversion:
-        return resolveMultiplePlaceholdersRecursive(resolveConversionPlaceholder(placeholder), maxDepth);
+        return resolveMultiplePlaceholdersRecursive(resolveConversionPlaceholderRecursive(placeholder, maxDepth),
+                                                    maxDepth);
     case EntryPlaceholders::PlaceholderType::Regex:
-        return resolveMultiplePlaceholdersRecursive(resolveRegexPlaceholder(placeholder), maxDepth);
+        return resolveMultiplePlaceholdersRecursive(resolveRegexPlaceholderRecursive(placeholder, maxDepth), maxDepth);
     }
 
     return placeholder;
 }
 
-QString Entry::resolveConversionPlaceholder(const QString& str, QString* error) const
+QString Entry::resolveConversionPlaceholderRecursive(const QString& str, int maxDepth, QString* error) const
 {
     if (error) {
         error->clear();
@@ -1249,7 +1250,7 @@ QString Entry::resolveConversionPlaceholder(const QString& str, QString* error) 
         auto sep = placeholder[0];
         auto parts = placeholder.split(sep);
         if (parts.size() >= 4) {
-            auto resolved = resolveMultiplePlaceholders(parts[1]);
+            auto resolved = resolveMultiplePlaceholdersRecursive(parts[1], maxDepth);
             auto type = parts[2].toLower();
 
             if (type == "base64") {
@@ -1280,7 +1281,7 @@ QString Entry::resolveConversionPlaceholder(const QString& str, QString* error) 
     return {};
 }
 
-QString Entry::resolveRegexPlaceholder(const QString& str, QString* error) const
+QString Entry::resolveRegexPlaceholderRecursive(const QString& str, int maxDepth, QString* error) const
 {
     if (error) {
         error->clear();
@@ -1294,9 +1295,9 @@ QString Entry::resolveRegexPlaceholder(const QString& str, QString* error) const
         auto sep = placeholder[0];
         auto parts = placeholder.split(sep);
         if (parts.size() >= 5) {
-            auto resolvedText = resolveMultiplePlaceholders(parts[1]);
-            auto resolvedSearch = resolveMultiplePlaceholders(parts[2]);
-            auto resolvedReplace = resolveMultiplePlaceholders(parts[3]);
+            auto resolvedText = resolveMultiplePlaceholdersRecursive(parts[1], maxDepth);
+            auto resolvedSearch = resolveMultiplePlaceholdersRecursive(parts[2], maxDepth);
+            auto resolvedReplace = resolveMultiplePlaceholdersRecursive(parts[3], maxDepth);
             // Replace $<num> with \\<num> to support Qt substitutions
             resolvedReplace.replace(QRegularExpression(R"(\$(\d+))"), R"(\\1)");
 
@@ -1339,7 +1340,7 @@ QString Entry::resolveReferencePlaceholderRecursive(const QString& placeholder, 
     QString searchText = match.captured(EntryAttributes::SearchTextGroupName);
 
     // Resolve placeholders in the search text (e.g., {UUID} -> actual UUID)
-    searchText = resolvePlaceholder(searchText);
+    searchText = resolvePlaceholderRecursive(searchText, maxDepth);
 
     const EntryReferenceType searchInType = Entry::referenceType(searchIn);
 
@@ -1481,6 +1482,16 @@ QString Entry::resolveMultiplePlaceholders(const QString& str) const
 QString Entry::resolvePlaceholder(const QString& placeholder) const
 {
     return resolvePlaceholderRecursive(placeholder, EntryPlaceholders::ResolveMaximumDepth);
+}
+
+QString Entry::resolveConversionPlaceholder(const QString& str, QString* error) const
+{
+    return resolveConversionPlaceholderRecursive(str, EntryPlaceholders::ResolveMaximumDepth, error);
+}
+
+QString Entry::resolveRegexPlaceholder(const QString& str, QString* error) const
+{
+    return resolveRegexPlaceholderRecursive(str, EntryPlaceholders::ResolveMaximumDepth, error);
 }
 
 QString Entry::resolveUrl(const QString& url) const

@@ -253,6 +253,8 @@ private:
     QString resolveMultiplePlaceholdersRecursive(const QString& str, int maxDepth) const;
     QString resolvePlaceholderRecursive(const QString& placeholder, int maxDepth) const;
     QString resolveReferencePlaceholderRecursive(const QString& placeholder, int maxDepth) const;
+    QString resolveConversionPlaceholderRecursive(const QString& str, int maxDepth, QString* error = nullptr) const;
+    QString resolveRegexPlaceholderRecursive(const QString& str, int maxDepth, QString* error = nullptr) const;
     QString referenceFieldValue(EntryReferenceType referenceType) const;
 
     static QString buildReference(const QUuid& uuid, const QString& field);
