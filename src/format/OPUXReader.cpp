@@ -23,6 +23,7 @@
 #include "core/Metadata.h"
 #include "core/Totp.h"
 
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -267,7 +268,7 @@ QSharedPointer<Database> OPUXReader::convert(const QString& path)
     }
 
     // 1PUX is a zip file format, open it and process the contents in memory
-    auto uf = unzOpen64(fileinfo.absoluteFilePath().toLatin1().constData());
+    auto uf = unzOpen64(QFile::encodeName(fileinfo.absoluteFilePath()).constData());
     if (!uf) {
         m_error = QObject::tr("Invalid 1PUX file format: Not a valid ZIP file.");
         return {};
