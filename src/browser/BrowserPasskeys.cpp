@@ -345,7 +345,7 @@ QByteArray BrowserPasskeys::buildSignature(const QByteArray& authenticatorData,
         Botan::DataSource_Memory dataSource(reinterpret_cast<const uint8_t*>(privateKeyArray.constData()),
                                             privateKeyArray.size());
 
-        const auto key = Botan::PKCS8::load_key(dataSource).release();
+        const auto key = Botan::PKCS8::load_key(dataSource);
         const auto privateKeyBytes = key->private_key_bits();
         const auto algName = key->algo_name();
         const auto algId = key->algorithm_identifier();
