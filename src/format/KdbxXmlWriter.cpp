@@ -20,6 +20,7 @@
 #include <QBuffer>
 #include <QFile>
 #include <QMap>
+#include <QSet>
 
 #include "core/Endian.h"
 #include "crypto/CryptoHash.h"
@@ -414,6 +415,17 @@ void KdbxXmlWriter::writeEntry(const Entry* entry)
     }
 
     const QList<QString> attributesKeyList = entry->attributes()->keys();
+    QMap<QString, QString> sanitizedKeys;
+    QSet<QString> reservedKeys;
+    QSet<QString> writtenKeys;
+    for (const auto& key : attributesKeyList) {
+        auto sanitized = stripInvalidXml10Chars(key);
+        // XML parsers normalize literal carriage returns to line feeds.
+        sanitized.replace(QChar('\r'), QChar('\n'));
+        sanitizedKeys.insert(key, sanitized);
+        reservedKeys.insert(sanitized);
+    }
+
     for (const QString& key : attributesKeyList) {
         m_xml.writeStartElement("String");
 
@@ -426,7 +438,16 @@ void KdbxXmlWriter::writeEntry(const Entry* entry)
             || entry->attributes()->isProtected(key));
         // clang-format on
 
-        writeString("Key", key);
+        QString outputKey = sanitizedKeys.value(key);
+        if (writtenKeys.contains(outputKey) || (outputKey != key && sanitizedKeys.contains(outputKey))) {
+            int suffix = 1;
+            do {
+                outputKey = QString("%1_%2").arg(suffix++).arg(sanitizedKeys.value(key));
+            } while (reservedKeys.contains(outputKey) || writtenKeys.contains(outputKey));
+            qWarning("Colliding attribute name found, renamed to: %s", qPrintable(outputKey));
+        }
+        writtenKeys.insert(outputKey);
+        writeString("Key", outputKey);
 
         m_xml.writeStartElement("Value");
         QString value;

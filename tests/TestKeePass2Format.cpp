@@ -464,6 +464,95 @@ void TestKeePass2Format::testXmlInvalidXmlChars()
     QCOMPARE(attrRead->value("SurrogateValid2"), strSurrogateValid2);
 }
 
+void TestKeePass2Format::testAttributeNameCollisions()
+{
+    auto db = QSharedPointer<Database>::create();
+    auto key = QSharedPointer<CompositeKey>::create();
+    db->setKey(key);
+    db->changeKdf(fastKdf(KeePass2::uuidToKdf(m_kdbxSourceDb->kdf()->uuid())));
+    auto entry = new Entry();
+    entry->setUuid(QUuid::createUuid());
+    entry->setGroup(db->rootGroup());
+    entry->setTitle("original title");
+    entry->attributes()->set("ab", "original");
+    entry->attributes()->set("1_ab", "reserved");
+    entry->attributes()->set(QString("a%1b").arg(QChar(0x7f)), "protected", true);
+    entry->attributes()->set(QString("a%1b").arg(QChar(0x01)), "other");
+    entry->attributes()->set(QString("Ti%1tle").arg(QChar(0x86)), "custom title");
+    entry->attributes()->set(QString(QChar(0x02)), "empty name");
+    entry->attributes()->set("a\nb", "line feed");
+    entry->attributes()->set("a\rb", "carriage return");
+
+    QBuffer buffer;
+    QVERIFY(buffer.open(QIODevice::ReadWrite));
+    bool hasError;
+    QString errorString;
+    for (bool binary : {false, true}) {
+        buffer.buffer().clear();
+        QVERIFY(buffer.seek(0));
+        if (binary) {
+            writeKdbx(&buffer, db.data(), hasError, errorString);
+        } else {
+            writeXml(&buffer, db.data(), hasError, errorString);
+        }
+        QVERIFY2(!hasError, qPrintable(errorString));
+        QVERIFY(buffer.seek(0));
+
+        QSharedPointer<Database> result;
+        if (binary) {
+            result = QSharedPointer<Database>::create();
+            readKdbx(&buffer, key, result, hasError, errorString);
+        } else {
+            result = readXml(&buffer, true, hasError, errorString);
+        }
+        QVERIFY2(!hasError, qPrintable(errorString));
+        QVERIFY(result);
+        QCOMPARE(result->rootGroup()->entries().size(), 1);
+        auto attrs = result->rootGroup()->entries().first()->attributes();
+        QCOMPARE(attrs->value("Title"), QString("original title"));
+        QCOMPARE(attrs->value("1_Title"), QString("custom title"));
+        QCOMPARE(attrs->value("ab"), QString("original"));
+        QCOMPARE(attrs->value("1_ab"), QString("reserved"));
+        QCOMPARE(attrs->value("2_ab"), QString("other"));
+        QCOMPARE(attrs->value("3_ab"), QString("protected"));
+        QVERIFY(attrs->isProtected("3_ab"));
+        QCOMPARE(attrs->value(""), QString("empty name"));
+        QCOMPARE(attrs->value("a\nb"), QString("line feed"));
+        QCOMPARE(attrs->value("1_a\nb"), QString("carriage return"));
+    }
+}
+
+void TestKeePass2Format::testDuplicateAttributes()
+{
+    QByteArray xml = R"(<?xml version="1.0"?>
+<KeePassFile><Meta/><Root><Group>
+<UUID>AAAAAAAAAAAAAAAAAAAAAQ==</UUID><Name>Root</Name><Entry>
+<UUID>AAAAAAAAAAAAAAAAAAAAAg==</UUID>
+<String><Key>Title</Key><Value/></String>
+<String><Key>Title</Key><Value>second title</Value></String>
+<String><Key>ab</Key><Value/></String>
+<String><Key>ab</Key><Value ProtectInMemory="True">second</Value></String>
+<String><Key>1_ab</Key><Value>third</Value></String>
+<String><Key>ab</Key><Value>fourth</Value></String>
+</Entry></Group></Root></KeePassFile>)";
+    QBuffer buffer(&xml);
+    QVERIFY(buffer.open(QIODevice::ReadOnly));
+    bool hasError;
+    QString errorString;
+    auto db = readXml(&buffer, true, hasError, errorString);
+    QVERIFY2(!hasError, qPrintable(errorString));
+    QVERIFY(db);
+    QCOMPARE(db->rootGroup()->entries().size(), 1);
+    auto attrs = db->rootGroup()->entries().first()->attributes();
+    QCOMPARE(attrs->value("Title"), QString());
+    QCOMPARE(attrs->value("1_Title"), QString("second title"));
+    QCOMPARE(attrs->value("ab"), QString());
+    QCOMPARE(attrs->value("1_ab"), QString("second"));
+    QVERIFY(attrs->isProtected("1_ab"));
+    QCOMPARE(attrs->value("1_1_ab"), QString("third"));
+    QCOMPARE(attrs->value("2_ab"), QString("fourth"));
+}
+
 void TestKeePass2Format::testXmlRepairUuidHistoryItem()
 {
     QString xmlFile = QString("%1/%2.xml").arg(KEEPASSX_TEST_DATA_DIR, "BrokenDifferentEntryHistoryUuid");

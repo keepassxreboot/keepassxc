@@ -694,6 +694,7 @@ Entry* KdbxXmlReader::parseEntry(bool history)
     entry->setUpdateTimeinfo(false);
     QList<Entry*> historyItems;
     QList<StringPair> binaryRefs;
+    QSet<QString> seenKeys;
 
     while (!m_xml.hasError() && m_xml.readNextStartElement()) {
         auto name = m_xml.name();
@@ -749,7 +750,7 @@ Entry* KdbxXmlReader::parseEntry(bool history)
             continue;
         }
         if (name == qsv(u"String")) {
-            parseEntryString(entry);
+            parseEntryString(entry, seenKeys);
             continue;
         }
         if (name == qsv(u"QualityCheck")) {
@@ -831,7 +832,7 @@ Entry* KdbxXmlReader::parseEntry(bool history)
     return entry;
 }
 
-void KdbxXmlReader::parseEntryString(Entry* entry)
+void KdbxXmlReader::parseEntryString(Entry* entry, QSet<QString>& seenKeys)
 {
     Q_ASSERT(m_xml.isStartElement() && m_xml.name() == qsv(u"String"));
 
@@ -862,11 +863,15 @@ void KdbxXmlReader::parseEntryString(Entry* entry)
     }
 
     if (keySet && valueSet) {
-        // the default attributes are always there so additionally check if it's empty
-        if (entry->attributes()->hasKey(key) && !entry->attributes()->value(key).isEmpty()) {
-            raiseError(tr("Duplicate custom attribute found"));
-            return;
+        if (seenKeys.contains(key)) {
+            const auto originalKey = key;
+            int suffix = 1;
+            do {
+                key = QString("%1_%2").arg(suffix++).arg(originalKey);
+            } while (entry->attributes()->hasKey(key) || seenKeys.contains(key));
+            qWarning("Duplicate attribute name found, renamed to: %s", qPrintable(key));
         }
+        seenKeys.insert(key);
         entry->attributes()->set(key, value, protect);
         return;
     }
