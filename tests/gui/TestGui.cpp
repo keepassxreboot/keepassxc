@@ -35,6 +35,8 @@
 #include <QTest>
 #include <QToolBar>
 
+#include <atomic>
+
 #include "config-keepassx-tests.h"
 #include "core/PasswordHealth.h"
 #include "core/Tools.h"
@@ -47,6 +49,7 @@
 #include "gui/EntryPreviewWidget.h"
 #include "gui/FileDialog.h"
 #include "gui/MessageBox.h"
+#include "gui/MessageWidget.h"
 #include "gui/PasswordGeneratorWidget.h"
 #include "gui/PasswordWidget.h"
 #include "gui/SearchWidget.h"
@@ -506,13 +509,51 @@ void TestGui::testRemoteSyncErrorDetail()
 
 void TestGui::testOpenRemoteDatabase()
 {
+    QFETCH(bool, realProcess);
+    QFETCH(int, exitCode);
+    QFETCH(bool, missingFile);
+    QFETCH(bool, timedOut);
+    QFETCH(QString, password);
+    QFETCH(QString, error);
+
+    class TimeoutCheckingProcess : public MockRemoteProcess
+    {
+    public:
+        TimeoutCheckingProcess(QObject* parent,
+                               const QString& dbPath,
+                               int code,
+                               bool timedOut,
+                               const QSharedPointer<std::atomic<int>>& timeout)
+            : MockRemoteProcess(parent, dbPath, code, "NAS share not connected")
+            , m_timedOut(timedOut)
+            , m_timeout(timeout)
+        {
+        }
+
+        bool waitForFinished(int msecs) override
+        {
+            *m_timeout = msecs;
+            return !m_timedOut && MockRemoteProcess::waitForFinished(msecs);
+        }
+
+    private:
+        bool m_timedOut;
+        QSharedPointer<std::atomic<int>> m_timeout;
+    };
+
     // close current database
     cleanup();
 
-    QString sourceToSync = "sftp user@server:Database.kdbx";
-    RemoteHandler::setRemoteProcessFunc([sourceToSync](QObject* parent) {
+    const auto dbPath = QString(KEEPASSX_TEST_DATA_DIR).append("/SyncDatabase.kdbx");
+    const auto sourceToSync =
+        realProcess ? QString("/bin/cp \"%1\" \"{TEMP_DATABASE}\"").arg(dbPath) : "sftp user@server:Database.kdbx";
+    auto timeout = QSharedPointer<std::atomic<int>>::create(-1);
+    RemoteHandler::setRemoteProcessFunc([=](QObject* parent) {
+        if (realProcess) {
+            return QScopedPointer<RemoteProcess>(new RemoteProcess(parent));
+        }
         return QScopedPointer<RemoteProcess>(
-            new MockRemoteProcess(parent, QString(KEEPASSX_TEST_DATA_DIR).append("/SyncDatabase.kdbx")));
+            new TimeoutCheckingProcess(parent, missingFile ? QString() : dbPath, exitCode, timedOut, timeout));
     });
     auto* openRemoteButton = QApplication::activeWindow()->findChild<QPushButton*>("buttonImport");
     QVERIFY(openRemoteButton);
@@ -520,41 +561,86 @@ void TestGui::testOpenRemoteDatabase()
     QTest::mouseClick(openRemoteButton, Qt::LeftButton);
     QApplication::processEvents();
 
-    TEST_MODAL_NO_WAIT(ImportWizard * wizard; QTRY_VERIFY(wizard = m_tabWidget->findChild<ImportWizard*>());
+    QString displayedError;
+    bool hasPreview = false;
+    bool canContinue = true;
+    TEST_MODAL_NO_WAIT(
+        QTRY_VERIFY(!m_tabWidget->findChildren<ImportWizard*>().isEmpty());
+        auto* wizard = m_tabWidget->findChildren<ImportWizard*>().last();
+        QVERIFY(wizard->isVisible());
 
-                       auto* importTypeList = wizard->currentPage()->findChild<QListWidget*>("importTypeList");
-                       QVERIFY(importTypeList);
+        auto* importTypeList = wizard->currentPage()->findChild<QListWidget*>("importTypeList");
+        QVERIFY(importTypeList);
 
-                       for (int i = 0; i < importTypeList->count(); ++i) {
-                           auto item = importTypeList->item(i);
-                           if (item->data(Qt::UserRole) == ImportWizard::IMPORT_REMOTE) {
-                               importTypeList->setCurrentItem(item);
-                               break;
-                           }
-                       }
+        for (int i = 0; i < importTypeList->count(); ++i) {
+            auto item = importTypeList->item(i);
+            if (item->data(Qt::UserRole) == ImportWizard::IMPORT_REMOTE) {
+                importTypeList->setCurrentItem(item);
+                break;
+            }
+        }
 
-                       auto* downloadCommandEdit = wizard->currentPage()->findChild<QLineEdit*>("downloadCommand");
-                       QVERIFY(downloadCommandEdit);
-                       QTest::keyClicks(downloadCommandEdit, sourceToSync);
+        auto* downloadCommandEdit = wizard->currentPage()->findChild<QLineEdit*>("downloadCommand");
+        QVERIFY(downloadCommandEdit);
+        QTest::keyClicks(downloadCommandEdit, sourceToSync);
 
-                       auto* temporaryDatabaseRadio =
-                           wizard->currentPage()->findChild<QRadioButton*>("temporaryDatabaseRadio");
-                       QVERIFY(temporaryDatabaseRadio);
-                       QTest::mouseClick(temporaryDatabaseRadio, Qt::LeftButton);
+        auto* temporaryDatabaseRadio = wizard->currentPage()->findChild<QRadioButton*>("temporaryDatabaseRadio");
+        QVERIFY(temporaryDatabaseRadio);
+        QTest::mouseClick(temporaryDatabaseRadio, Qt::LeftButton);
 
-                       auto* passwordEdit = wizard->currentPage()->findChild<QLineEdit*>("passwordEdit");
-                       QVERIFY(passwordEdit);
-                       QTest::keyClicks(passwordEdit, "a");
-                       QTest::keyClick(passwordEdit, Qt::Key_Enter);
+        auto* passwordEdit = wizard->currentPage()->findChild<QLineEdit*>("passwordEdit");
+        QVERIFY(passwordEdit);
+        QTest::keyClicks(passwordEdit, password);
+        QTest::keyClick(passwordEdit, Qt::Key_Enter);
 
-                       QApplication::processEvents();
+        QApplication::processEvents();
 
-                       QVERIFY(wizard->currentPage()->findChildren<QTableWidget*>().count() > 0);
+        hasPreview = !wizard->currentPage()->findChildren<QTableWidget*>().isEmpty();
+        if (error.isEmpty()) { QTest::keyClick(passwordEdit, Qt::Key_Enter); } else {
+            auto* message = wizard->currentPage()->findChild<MessageWidget*>("messageWidget");
+            QVERIFY(message);
+            if (message->isVisible()) {
+                displayedError = message->text();
+            }
+            canContinue = wizard->validateCurrentPage();
+            wizard->reject();
+        });
 
-                       QTest::keyClick(passwordEdit, Qt::Key_Enter););
+    QTRY_VERIFY(dialogFinished);
+    if (!realProcess) {
+        QCOMPARE(timeout->load(), 10000);
+    }
+    if (error.isEmpty()) {
+        QVERIFY(hasPreview);
+        QTRY_COMPARE(m_tabWidget->tabText(m_tabWidget->currentIndex()), QString("SyncDatabase [Temporary]"));
+    } else {
+        QVERIFY(displayedError.contains(error));
+        QVERIFY(!hasPreview);
+        QVERIFY(!canContinue);
+        QVERIFY(!m_tabWidget->isVisible());
+    }
+}
 
-    // remote database has been opened
-    QTRY_COMPARE(m_tabWidget->tabText(m_tabWidget->currentIndex()), QString("SyncDatabase [Temporary]"));
+void TestGui::testOpenRemoteDatabase_data()
+{
+    QTest::addColumn<bool>("realProcess");
+    QTest::addColumn<int>("exitCode");
+    QTest::addColumn<bool>("missingFile");
+    QTest::addColumn<bool>("timedOut");
+    QTest::addColumn<QString>("password");
+    QTest::addColumn<QString>("error");
+
+    QTest::newRow("success") << false << 0 << false << false << QString("a") << QString();
+    QTest::newRow("command error") << false << 1 << false << false << QString("a")
+                                   << QString("NAS share not connected");
+    QTest::newRow("missing file") << false << 0 << true << false << QString("a")
+                                  << QString("failed to download database");
+    QTest::newRow("timeout") << false << 0 << false << true << QString("a") << QString("did not finish in time");
+    QTest::newRow("wrong password") << false << 0 << false << false << QString("wrong")
+                                    << QString("Password or key file may be incorrect");
+#ifdef Q_OS_UNIX
+    QTest::newRow("real command") << true << 0 << false << false << QString("a") << QString();
+#endif
 }
 
 void TestGui::testAutoreloadDatabase()

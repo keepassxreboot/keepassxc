@@ -25,8 +25,6 @@
 #include <QProgressBar>
 #include <QStatusBar>
 
-#include "../remote/RemoteHandler.h"
-
 class CsvImportWidget;
 class Database;
 namespace Ui
@@ -67,7 +65,6 @@ private:
 
     QSharedPointer<Database> m_db;
     QPointer<CsvImportWidget> m_csvWidget;
-    QPointer<RemoteHandler> m_remoteHandler;
 };
 
 #endif
