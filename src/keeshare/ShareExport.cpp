@@ -146,26 +146,30 @@ namespace
 
     bool writeZipFile(void* zf, const QString& fileName, const QByteArray& data)
     {
-        zipOpenNewFileInZip64(zf,
-                              fileName.toLatin1().data(),
-                              nullptr,
-                              nullptr,
-                              0,
-                              nullptr,
-                              0,
-                              nullptr,
-                              Z_DEFLATED,
-                              Z_BEST_COMPRESSION,
-                              1);
+        if (zipOpenNewFileInZip64(zf,
+                                  fileName.toLatin1().data(),
+                                  nullptr,
+                                  nullptr,
+                                  0,
+                                  nullptr,
+                                  0,
+                                  nullptr,
+                                  Z_DEFLATED,
+                                  Z_BEST_COMPRESSION,
+                                  1)
+            != ZIP_OK) {
+            return false;
+        }
+
+        bool ok = true;
         int pos = 0;
         do {
             auto len = qMin(data.size() - pos, 8192);
-            zipWriteInFileInZip(zf, data.data() + pos, len);
+            ok = zipWriteInFileInZip(zf, data.data() + pos, len) == ZIP_OK;
             pos += len;
-        } while (pos < data.size());
+        } while (ok && pos < data.size());
 
-        zipCloseFileInZip(zf);
-        return true;
+        return zipCloseFileInZip(zf) == ZIP_OK && ok;
     }
 
     bool signData(const QByteArray& data, const KeeShareSettings::Key& key, QString& signature)
@@ -229,10 +233,14 @@ ShareObserver::Result ShareExport::intoContainer(const QString& resolvedPath,
             return {reference.path, ShareObserver::Result::Error, ShareExport::tr("Could not write export container.")};
         }
 
-        writeZipFile(zf, KeeShare::signatureFileName().toLatin1().data(), signatureData);
-        writeZipFile(zf, KeeShare::containerFileName().toLatin1().data(), dbData);
+        bool ok = writeZipFile(zf, KeeShare::signatureFileName().toLatin1().data(), signatureData)
+                  && writeZipFile(zf, KeeShare::containerFileName().toLatin1().data(), dbData);
 
-        zipClose(zf, nullptr);
+        // Buffered data is only written on close, always check for errors here as well
+        ok = zipClose(zf, nullptr) == ZIP_OK && ok;
+        if (!ok) {
+            return {reference.path, ShareObserver::Result::Error, ShareExport::tr("Could not write export container.")};
+        }
     } else {
         QString error;
         if (!targetDb->saveAs(resolvedPath, Database::Atomic, {}, &error)) {
