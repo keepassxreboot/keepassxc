@@ -36,6 +36,8 @@ private slots:
     void testResolveUrl();
     void testResolveUrlPlaceholders();
     void testResolveRecursivePlaceholders();
+    void testResolveSelfReferencingPlaceholders_data();
+    void testResolveSelfReferencingPlaceholders();
     void testResolveReferencePlaceholders();
     void testResolveUuidPlaceholder();
     void testResolveNonIdPlaceholdersToUuid();
