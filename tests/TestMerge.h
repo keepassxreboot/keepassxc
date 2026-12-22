@@ -47,6 +47,7 @@ private slots:
     void testUpdateEntryDifferentLocation();
     void testUpdateGroup();
     void testUpdateGroupLocation();
+    void testMergeOppositeGroupMoves();
     void testMergeAndSync();
     void testMergeCustomIcons();
     void testMergeDuplicateCustomIcons();
