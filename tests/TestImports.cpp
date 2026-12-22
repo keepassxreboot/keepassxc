@@ -32,6 +32,7 @@
 
 #include <QJsonObject>
 #include <QList>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
 #include <limits>
@@ -206,6 +207,24 @@ void TestImports::testOPUX()
     entry = db->rootGroup()->findEntryByPath("/Personal/UUID 005 Password");
     QVERIFY(entry);
     QCOMPARE(entry->password(), QStringLiteral("uuid005password"));
+}
+
+void TestImports::testOPUXNonAsciiPath()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto fileName = QString::fromUtf8("Jos\xC3\xA9.1pux");
+    if (QFile::decodeName(QFile::encodeName(fileName)) != fileName) {
+        QSKIP("File name is not supported by the current system locale");
+    }
+
+    const auto path = directory.filePath(fileName);
+    QVERIFY(QFile::copy(QStringLiteral("%1/%2").arg(KEEPASSX_TEST_DATA_DIR, "1PasswordExport.1pux"), path));
+
+    OPUXReader reader;
+    auto db = reader.convert(path);
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(db);
 }
 
 void TestImports::testOPVault()

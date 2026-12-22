@@ -22,6 +22,7 @@
 
 #include <../minizip/unzip.h>
 #include <QBuffer>
+#include <QFile>
 
 namespace
 {
@@ -48,7 +49,7 @@ ShareObserver::Result ShareImport::containerInto(const QString& resolvedPath,
 {
     QByteArray dbData;
 
-    auto uf = unzOpen64(resolvedPath.toLatin1().constData());
+    auto uf = unzOpen64(QFile::encodeName(resolvedPath).constData());
     if (uf) {
         // Open zip share, extract database portion, ignore signature file
         char zipFileName[256];

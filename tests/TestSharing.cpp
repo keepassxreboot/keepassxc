@@ -17,6 +17,7 @@
 
 #include "TestSharing.h"
 
+#include <QDir>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QXmlStreamReader>
@@ -31,6 +32,8 @@
 #include "crypto/kdf/AesKdf.h"
 #include "keeshare/KeeShare.h"
 #include "keeshare/KeeShareSettings.h"
+#include "keeshare/ShareExport.h"
+#include "keeshare/ShareImport.h"
 #include "keeshare/ShareObserver.h"
 #include "keys/CompositeKey.h"
 #include "keys/PasswordKey.h"
@@ -306,6 +309,46 @@ void TestSharing::testObserverDeferredImport()
     QVERIFY(QMetaObject::invokeMethod(&observer, "handleFileUpdated", Q_ARG(QString, sharePath)));
     QTRY_VERIFY(victim.isNull());
     QTRY_VERIFY(messages.join('\n').contains("missing.kdbx"));
+}
+
+void TestSharing::testContainerPath_data()
+{
+    QTest::addColumn<QString>("fileName");
+
+    QTest::newRow("ASCII") << "share.kdbx.share";
+    QTest::newRow("Latin-1") << QString::fromUtf8("Jos\xC3\xA9.kdbx.share");
+    QTest::newRow("Non-Latin-1") << QString::fromUtf8("\xD0\xBA\xD0\xBB\xD1\x8E\xD1\x87.kdbx.share");
+}
+
+void TestSharing::testContainerPath()
+{
+    QFETCH(QString, fileName);
+
+    if (QFile::decodeName(QFile::encodeName(fileName)) != fileName) {
+        QSKIP("File name is not supported by the current system locale");
+    }
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(fileName);
+
+    KeeShareSettings::Reference reference;
+    reference.type = KeeShareSettings::SynchronizeWith;
+    reference.path = path;
+    reference.password = "share-password";
+
+    Database source;
+    auto* entry = new Entry();
+    entry->setUuid(QUuid::createUuid());
+    entry->setTitle("Shared entry");
+    entry->setGroup(source.rootGroup());
+    QVERIFY(!ShareExport::intoContainer(path, reference, source.rootGroup()).isError());
+    // The container must be written to exactly the requested file
+    QCOMPARE(QDir(directory.path()).entryList(QDir::Files), QStringList{fileName});
+
+    Database target;
+    QVERIFY(!ShareImport::containerInto(path, reference, target.rootGroup()).isError());
+    QVERIFY(target.rootGroup()->findEntryByUuid(entry->uuid()));
 }
 
 void TestSharing::testSettingsSerialization()
