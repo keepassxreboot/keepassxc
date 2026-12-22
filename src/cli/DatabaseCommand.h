@@ -25,6 +25,10 @@ class DatabaseCommand : public Command
 public:
     DatabaseCommand();
     int execute(const QStringList& arguments) override;
+    bool usesOpenDatabase() const override
+    {
+        return !currentDatabase.isNull();
+    }
     virtual int executeWithDatabase(QSharedPointer<Database> db, QSharedPointer<QCommandLineParser> parser) = 0;
 };
 

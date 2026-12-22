@@ -25,6 +25,11 @@ class Open : public DatabaseCommand
 public:
     Open();
     int execute(const QStringList& arguments) override;
+    // Open always unlocks another database
+    bool usesOpenDatabase() const override
+    {
+        return false;
+    }
     int executeWithDatabase(QSharedPointer<Database> db, QSharedPointer<QCommandLineParser> parser) override;
 };
 

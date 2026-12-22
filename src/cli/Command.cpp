@@ -74,11 +74,19 @@ const QCommandLineOption Command::YubiKeyOption =
 namespace
 {
 
-    QSharedPointer<QCommandLineParser> buildParser(Command* command)
+    bool isUnlockOption(const QCommandLineOption& option)
+    {
+        return option.names() == Command::KeyFileOption.names() || option.names() == Command::NoPasswordOption.names()
+               || option.names() == Command::YubiKeyOption.names();
+    }
+
+    QSharedPointer<QCommandLineParser> buildParser(Command* command, bool hideDatabaseArguments = false)
     {
         auto parser = QSharedPointer<QCommandLineParser>(new QCommandLineParser());
         parser->setApplicationDescription(command->description);
-        for (const CommandLineArgument& positionalArgument : command->positionalArguments) {
+        // The database path is always the first positional argument (see DatabaseCommand)
+        for (const CommandLineArgument& positionalArgument :
+             command->positionalArguments.mid(hideDatabaseArguments ? 1 : 0)) {
             parser->addPositionalArgument(
                 positionalArgument.name, positionalArgument.description, positionalArgument.syntax);
         }
@@ -86,6 +94,9 @@ namespace
             parser->addPositionalArgument(optionalArgument.name, optionalArgument.description, optionalArgument.syntax);
         }
         for (const QCommandLineOption& option : command->options) {
+            if (hideDatabaseArguments && isUnlockOption(option)) {
+                continue;
+            }
             parser->addOption(option);
         }
         parser->addOption(Command::HelpOption);
@@ -115,7 +126,7 @@ QString Command::getDescriptionLine()
 
 QString Command::getHelpText()
 {
-    auto help = buildParser(this)->helpText();
+    auto help = buildParser(this, usesOpenDatabase())->helpText();
     // Fix spacing of options parameter
     help.replace(QStringLiteral("[options]"), name + QStringLiteral(" [options]"));
     // Remove application directory from command line example
