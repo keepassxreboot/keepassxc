@@ -38,6 +38,7 @@ private slots:
     void testReferenceGroupUuid_data();
     void testReferenceValidity();
     void testReferenceValidity_data();
+    void testExportWriteError();
     void testObserverRejectsInvalidReference();
     void testObserverReinitializeReentry();
     void testObserverDeferredImport();
