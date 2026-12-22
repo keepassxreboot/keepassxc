@@ -295,6 +295,7 @@ private slots:
     void reloadDatabaseFile(bool triggeredBySave);
     void restoreGroupEntryFocus(const QUuid& groupUuid, const QUuid& EntryUuid);
     void onConfigChanged(Config::ConfigKey key);
+    void updateSearchButtonsVisibility();
 
 private:
     int addChildWidget(QWidget* w);
@@ -321,6 +322,8 @@ private:
     QPointer<DatabaseOpenWidget> m_databaseOpenWidget;
     QPointer<GroupView> m_groupView;
     QPointer<TagView> m_tagView;
+    QPointer<QLabel> m_tagsTitle;
+    QPointer<QWidget> m_searchButtons;
     QPointer<EntryView> m_entryView;
 
     QScopedPointer<Group> m_newGroup;

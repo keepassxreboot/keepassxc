@@ -51,6 +51,7 @@ private:
     QSharedPointer<Database> m_db;
     QList<QPair<QString, QString>> m_defaultSearches;
     QList<QPair<QString, QString>> m_tagList;
+    int m_defaultSearchCount = 0;
     int m_tagListStart = 0;
 };
 

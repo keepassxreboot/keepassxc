@@ -30,6 +30,7 @@
 #include <QSplitter>
 #include <QTextDocumentFragment>
 #include <QTextEdit>
+#include <QToolButton>
 
 #include "autotype/AutoType.h"
 #include "core/AsyncTask.h"
@@ -43,6 +44,7 @@
 #include "gui/EntryPreviewWidget.h"
 #include "gui/FileDialog.h"
 #include "gui/GuiTools.h"
+#include "gui/Icons.h"
 #include "gui/MainWindow.h"
 #include "gui/MergeDialog.h"
 #include "gui/MessageBox.h"
@@ -119,11 +121,44 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
 
     auto tagsWidget = new QWidget();
     auto tagsLayout = new QVBoxLayout();
-    auto tagsTitle = new QLabel(tr("Searches and Tags"));
-    tagsTitle->setProperty("title", true);
+    m_tagsTitle = new QLabel(tr("Searches and Tags"));
+    m_tagsTitle->setProperty("title", true);
+
+    // Optional compact row of buttons that replaces the title and the built-in search rows.
+    // The labels reuse the translations of the built-in search rows in TagModel.
+    m_searchButtons = new QWidget();
+    m_searchButtons->setObjectName("tagSearchButtons");
+    auto searchButtonsLayout = new QHBoxLayout(m_searchButtons);
+    searchButtonsLayout->setContentsMargins(0, 0, 0, 0);
+    searchButtonsLayout->setSpacing(2);
+    auto addSearchButton = [&](const QString& name, const QString& icon, const char* label, const QString& search) {
+        const auto text = QCoreApplication::translate("TagModel", label);
+        auto button = new QToolButton();
+        button->setObjectName(name);
+        button->setIcon(icons()->icon(icon));
+        button->setIconSize({16, 16});
+        button->setAutoRaise(true);
+        button->setToolTip(text);
+        button->setAccessibleName(text);
+        connect(button, &QToolButton::clicked, this, [this, search] {
+            m_tagView->selectionModel()->clear();
+            emit requestSearch(search);
+        });
+        searchButtonsLayout->addWidget(button);
+    };
+    addSearchButton(
+        "tagClearSearchButton", "edit-clear-locationbar-rtl", QT_TRANSLATE_NOOP("TagModel", "Clear Search"), "");
+    addSearchButton("tagAllEntriesButton", "database-search", QT_TRANSLATE_NOOP("TagModel", "All Entries"), "*");
+    addSearchButton("tagExpiredButton", "entry-expire", QT_TRANSLATE_NOOP("TagModel", "Expired"), "is:expired");
+    addSearchButton(
+        "tagWeakPasswordsButton", "lock-open-alert", QT_TRANSLATE_NOOP("TagModel", "Weak Passwords"), "is:weak");
+    addSearchButton("tagTotpButton", "totp", QT_TRANSLATE_NOOP("TagModel", "TOTP Entries"), "has:totp");
+    searchButtonsLayout->addStretch();
+
     tagsWidget->setObjectName("tagWidget");
     tagsWidget->setLayout(tagsLayout);
-    tagsLayout->addWidget(tagsTitle);
+    tagsLayout->addWidget(m_tagsTitle);
+    tagsLayout->addWidget(m_searchButtons);
     tagsLayout->addWidget(m_tagView);
     tagsLayout->setContentsMargins(0, 0, 0, 0);
 
@@ -136,6 +171,7 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     m_groupSplitter->setSizes({1, 1});
     // Initial visibility based on config value
     m_groupSplitter->setVisible(!config()->get(Config::GUI_HideGroupPanel).toBool());
+    updateSearchButtonsVisibility();
 
     auto rightHandSideWidget = new QWidget(m_mainSplitter);
     auto rightHandSideVBox = new QVBoxLayout();
@@ -418,7 +454,16 @@ void DatabaseWidget::onConfigChanged(Config::ConfigKey key)
         // Toggle the group splitter visibility and reset the size
         m_groupSplitter->setVisible(!config()->get(Config::GUI_HideGroupPanel).toBool());
         setSplitterSizes({{Config::GUI_SplitterState, QList<int>({})}});
+    } else if (key == Config::GUI_CompactSearches) {
+        updateSearchButtonsVisibility();
     }
+}
+
+void DatabaseWidget::updateSearchButtonsVisibility()
+{
+    const bool compact = config()->get(Config::GUI_CompactSearches).toBool();
+    m_tagsTitle->setVisible(!compact);
+    m_searchButtons->setVisible(compact);
 }
 
 void DatabaseWidget::setSearchStringForAutoType(const QString& search)
@@ -2190,14 +2235,14 @@ void DatabaseWidget::reloadDatabaseFile(bool triggeredBySave)
     // Lock out interactions
     m_entryView->setDisabled(true);
     m_groupView->setDisabled(true);
-    m_tagView->setDisabled(true);
+    m_tagView->parentWidget()->setDisabled(true);
     QApplication::processEvents();
 
     auto reloadFinish = [this](bool hideMsg = true) {
         // Return control
         m_entryView->setDisabled(false);
         m_groupView->setDisabled(false);
-        m_tagView->setDisabled(false);
+        m_tagView->parentWidget()->setDisabled(false);
 
         m_reloading = false;
 

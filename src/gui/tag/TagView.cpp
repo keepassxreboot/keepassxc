@@ -67,7 +67,11 @@ void TagView::setDatabase(QSharedPointer<Database> db)
 {
     m_db = db;
     m_model->setDatabase(db);
-    setCurrentIndex(m_model->index(0));
+    // Select "Clear Search" if it is shown, but never preselect a saved search or tag
+    auto first = m_model->index(0);
+    if (first.isValid() && m_model->itemType(first) == TagModel::DEFAULT_SEARCH) {
+        setCurrentIndex(first);
+    }
 }
 
 void TagView::contextMenuRequested(const QPoint& pos)

@@ -17,6 +17,7 @@
 
 #include "TagModel.h"
 
+#include "core/Config.h"
 #include "core/Database.h"
 #include "core/Metadata.h"
 #include "gui/Icons.h"
@@ -32,6 +33,13 @@ TagModel::TagModel(QObject* parent)
                       << qMakePair(tr("Expired"), QString("is:expired"))
                       << qMakePair(tr("Weak Passwords"), QString("is:weak"))
                       << qMakePair(tr("TOTP Entries"), QString("has:totp"));
+
+    // The built-in searches are shown as buttons instead when compact searches are enabled
+    connect(config(), &Config::changed, this, [this](Config::ConfigKey key) {
+        if (key == Config::GUI_CompactSearches && m_db) {
+            updateTagList();
+        }
+    });
 }
 
 TagModel::~TagModel() = default;
@@ -59,7 +67,10 @@ void TagModel::updateTagList()
     beginResetModel();
     m_tagList.clear();
 
-    m_tagList << m_defaultSearches;
+    if (!config()->get(Config::GUI_CompactSearches).toBool()) {
+        m_tagList << m_defaultSearches;
+    }
+    m_defaultSearchCount = m_tagList.size();
 
     auto savedSearches = m_db->metadata()->savedSearches();
     for (auto search : savedSearches.keys()) {
@@ -79,7 +90,7 @@ void TagModel::updateTagList()
 TagModel::TagType TagModel::itemType(const QModelIndex& index)
 {
     int row = index.row();
-    if (row < m_defaultSearches.size()) {
+    if (row < m_defaultSearchCount) {
         return TagType::DEFAULT_SEARCH;
     } else if (row < m_tagListStart) {
         return TagType::SAVED_SEARCH;
@@ -111,7 +122,7 @@ QVariant TagModel::data(const QModelIndex& index, int role) const
     case Qt::UserRole:
         return m_tagList.at(row).second;
     case Qt::UserRole + 1:
-        if (row == (m_defaultSearches.size() - 1)) {
+        if (row == (m_defaultSearchCount - 1)) {
             return true;
         }
         return false;
