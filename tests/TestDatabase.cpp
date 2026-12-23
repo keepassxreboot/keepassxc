@@ -23,6 +23,8 @@
 #include <QTest>
 
 #include "config-keepassx-tests.h"
+#include "core/DatabaseStats.h"
+#include "core/Entry.h"
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/Tools.h"
@@ -391,4 +393,17 @@ void TestDatabase::testCustomAttributeKeys()
     };
 
     QCOMPARE(db.customAttributeKeys(), expectedKeys);
+}
+
+void TestDatabase::testExcludedEntriesWithoutPasswords()
+{
+    auto db = QSharedPointer<Database>::create();
+    auto entry = new Entry();
+    entry->setGroup(db->rootGroup());
+    entry->setExcludeFromReports(true);
+
+    QCOMPARE(DatabaseStats(db).excludedEntries, 1);
+
+    entry->setPassword("password");
+    QCOMPARE(DatabaseStats(db).excludedEntries, 1);
 }
