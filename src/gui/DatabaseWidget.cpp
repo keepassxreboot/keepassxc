@@ -2772,30 +2772,8 @@ void DatabaseWidget::processAutoOpen()
             continue;
         }
 
-        // Support ifDevice advanced entry, a comma separated list of computer names
-        // that control whether to perform AutoOpen on this entry or not. Can be
-        // negated using '!'
-        auto ifDevice = entry->attribute("IfDevice");
-        if (!ifDevice.isEmpty()) {
-            bool loadDb = false;
-            auto hostName = QHostInfo::localHostName();
-            for (auto& device : ifDevice.split(",")) {
-                device = device.trimmed();
-                if (device.startsWith("!")) {
-                    if (device.mid(1).compare(hostName, Qt::CaseInsensitive) == 0) {
-                        // Machine name matched an exclusion, don't load this database
-                        loadDb = false;
-                        break;
-                    } else {
-                        // Not matching an exclusion allows loading on all machines
-                        loadDb = true;
-                    }
-                } else if (device.compare(hostName, Qt::CaseInsensitive) == 0) {
-                    // Explicitly named for loading
-                    loadDb = true;
-                }
-            }
-            if (!loadDb) {
+        if (auto ifDevice = entry->attribute("IfDevice"); !ifDevice.isEmpty()) {
+            if (!Tools::deviceListIncludes(ifDevice, QHostInfo::localHostName())) {
                 continue;
             }
         }

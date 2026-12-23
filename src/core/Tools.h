@@ -128,6 +128,13 @@ namespace Tools
     MimeType getMimeType(const QFileInfo& fileInfo);
     bool isTextMimeType(MimeType mimeType);
 
+    /**
+     * Support for ifDevice advanced entry, a comma separated list of computer names that control whether to perform
+     * automatic actions (like AutoOpen or automatically adding identities to the SSH agent) on this entry. List entries
+     * can be negated using '!'.
+     */
+    bool deviceListIncludes(const QString& deviceList, const QString& hostName);
+
 } // namespace Tools
 
 #endif // KEEPASSX_TOOLS_H

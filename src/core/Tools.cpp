@@ -544,4 +544,28 @@ namespace Tools
                || mimeType == Tools::MimeType::Markdown;
     }
 
+    bool deviceListIncludes(const QString& deviceList, const QString& hostName)
+    {
+        // Whether any list entry matched hostName. We don't return immediately, so that an exclusion can overrule an
+        // earlier inclusion.
+        bool found = false;
+
+        for (auto& device : deviceList.split(",")) {
+            device = device.trimmed();
+            if (device.startsWith("!")) {
+                if (device.mid(1).compare(hostName, Qt::CaseInsensitive) == 0) {
+                    return false;
+                } else {
+                    // Not matching an exclusion implies inclusion
+                    found = true;
+                }
+            } else if (device.compare(hostName, Qt::CaseInsensitive) == 0) {
+                // Explicitly included
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
 } // namespace Tools
