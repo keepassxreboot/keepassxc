@@ -133,7 +133,7 @@ namespace Tools
      * automatic actions (like AutoOpen or automatically adding identities to the SSH agent) on this entry. List entries
      * can be negated using '!'.
      */
-    bool deviceListIncludes(const QString& deviceList, const QString& hostName);
+    bool deviceListIncludes(QStringView deviceList, QStringView hostName);
 
 } // namespace Tools
 
