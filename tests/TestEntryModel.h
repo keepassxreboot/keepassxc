@@ -34,6 +34,13 @@ private slots:
     void testAutoTypeAssociationsModel();
     void testProxyModel();
     void testDatabaseDelete();
+    void testTagsColumn();
+    void testDefaultTagsPlacement();
+    void testHeaderMenuColumnOrder();
+    void testViewStateMigrationFrom17Columns();
+    void testViewStateRestoresCurrentSchema();
+    void testViewStateRestoresAutoResizeSchema();
+    void testInvalidViewStateFallsBackToDefaults();
 };
 
 #endif // KEEPASSX_TESTENTRYMODEL_H
