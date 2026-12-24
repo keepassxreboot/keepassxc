@@ -578,7 +578,14 @@ QJsonObject BrowserAction::handlePasskeysRegister(const QJsonObject& json, const
         return getErrorReply(action, ERROR_PASSKEYS_INVALID_URL_PROVIDED);
     }
 
+    const auto username = publicKey["user"].toObject()["name"].toString();
+    const auto displayName = publicKey["user"].toObject()["displayName"].toString();
     const auto groupName = browserRequest.getString("groupName");
+    if (EntryPlaceholders::containsPlaceholder(origin) || EntryPlaceholders::containsPlaceholder(groupName)
+        || EntryPlaceholders::containsPlaceholder(username) || EntryPlaceholders::containsPlaceholder(displayName)) {
+        return getErrorReply(action, ERROR_KEEPASS_CANNOT_USE_REFERENCES);
+    }
+
     const auto keyList = getConnectionKeys(browserRequest);
     const auto response = browserService()->showPasskeysRegisterPrompt(publicKey, origin, groupName, keyList);
 
