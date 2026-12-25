@@ -1033,9 +1033,9 @@ void MainWindow::updateMenuActionState()
 
     m_ui->actionGroupNavigateBack->setEnabled(inDatabase && dbWidget->canNavigateBack());
     m_ui->actionGroupNavigateForward->setEnabled(inDatabase && dbWidget->canNavigateForward());
-    m_ui->actionGroupClearHistory->setEnabled(inDatabase
-                                              && (dbWidget->canNavigateBack() || dbWidget->canNavigateForward()
-                                                  || !dbWidget->recentGroups().isEmpty()));
+    m_ui->actionGroupClearHistory->setEnabled(
+        inDatabase
+        && (dbWidget->canNavigateBack() || dbWidget->canNavigateForward() || !dbWidget->recentGroups().isEmpty()));
     m_ui->actionGroupNew->setEnabled(groupSelected && !inRecycleBin);
     m_ui->actionGroupEdit->setEnabled(groupSelected);
     m_ui->actionGroupClone->setEnabled(groupSelected && dbWidget->canCloneCurrentGroup());
@@ -2254,8 +2254,7 @@ void MainWindow::initActionCollection()
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
     const auto type = event->type();
-    if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonDblClick
-        && type != QEvent::MouseButtonRelease) {
+    if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonDblClick && type != QEvent::MouseButtonRelease) {
         return QMainWindow::eventFilter(watched, event);
     }
 

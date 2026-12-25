@@ -2686,8 +2686,7 @@ void TestGui::testGroupNavigationMenu()
     groupView->setCurrentGroup(windowsGroup);
     groupView->setCurrentGroup(generalGroup);
     groupView->setCurrentGroup(internetGroup);
-    QCOMPARE(recentGroupNames(),
-             QStringList({root + " / General", root + " / Windows", root}));
+    QCOMPARE(recentGroupNames(), QStringList({root + " / General", root + " / Windows", root}));
     QVERIFY(clearAction->isEnabled());
 
     // Groups reached with Back count as visited too
