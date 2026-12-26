@@ -77,14 +77,38 @@
      </widget>
     </item>
     <item row="2" column="1">
-     <widget class="PasswordWidget" name="passwordEdit" native="true">
-      <property name="focusPolicy">
-       <enum>Qt::StrongFocus</enum>
-      </property>
-      <property name="accessibleName">
-       <string>Password field</string>
-      </property>
-     </widget>
+     <layout class="QHBoxLayout" name="passwordLayout">
+      <item>
+       <widget class="PasswordWidget" name="passwordEdit" native="true">
+        <property name="focusPolicy">
+         <enum>Qt::StrongFocus</enum>
+        </property>
+        <property name="accessibleName">
+         <string>Password field</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="secretTypeComboBox">
+        <property name="toolTip">
+         <string>Select whether this secret is a Password or a PIN (PINs are excluded from weak-password warnings)</string>
+        </property>
+        <property name="accessibleName">
+         <string>Secret type</string>
+        </property>
+        <item>
+         <property name="text">
+          <string>Password</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>PIN</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+     </layout>
     </item>
     <item row="8" column="1">
      <layout class="QVBoxLayout" name="verticalLayout_2">
@@ -136,14 +160,37 @@
      </widget>
     </item>
     <item row="1" column="1">
-     <widget class="QComboBox" name="usernameComboBox">
-      <property name="focusPolicy">
-       <enum>Qt::StrongFocus</enum>
-      </property>
-      <property name="accessibleName">
-       <string>Username field</string>
-      </property>
-     </widget>
+     <layout class="QHBoxLayout" name="usernameLayout">
+      <item>
+       <widget class="QComboBox" name="usernameComboBox">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="focusPolicy">
+         <enum>Qt::StrongFocus</enum>
+        </property>
+        <property name="accessibleName">
+         <string>Username field</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QToolButton" name="generateUsernameButton">
+        <property name="toolTip">
+         <string>Generate username</string>
+        </property>
+        <property name="text">
+         <string>Generate</string>
+        </property>
+        <property name="popupMode">
+         <enum>QToolButton::InstantPopup</enum>
+        </property>
+       </widget>
+      </item>
+     </layout>
     </item>
     <item row="5" column="1">
      <widget class="TagsEdit" name="tagsList" native="true">

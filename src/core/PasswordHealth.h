@@ -33,9 +33,14 @@ class PasswordHealth
 {
 public:
     explicit PasswordHealth(double entropy);
-    explicit PasswordHealth(const QString& pwd);
+    explicit PasswordHealth(const QString& pwd, bool isPin = false);
 
     void init(double entropy);
+
+    bool isPin() const
+    {
+        return m_isPin;
+    }
 
     /*
      * The password score is defined to be the greater the better
@@ -93,6 +98,7 @@ public:
 private:
     int m_score = 0;
     double m_entropy = 0.0;
+    bool m_isPin = false;
     QStringList m_scoreReasons;
     QStringList m_scoreDetails;
 };

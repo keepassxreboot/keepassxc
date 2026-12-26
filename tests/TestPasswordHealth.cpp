@@ -17,6 +17,10 @@
 
 #include "TestPasswordHealth.h"
 
+#include "core/Database.h"
+#include "core/Entry.h"
+#include "core/EntryAttributes.h"
+#include "core/Group.h"
 #include "core/PasswordHealth.h"
 
 #include <QTest>
@@ -64,4 +68,26 @@ void TestPasswordHealth::testNoDb()
     QCOMPARE(excellent.quality(), PasswordHealth::Quality::Excellent);
     QVERIFY(excellent.scoreReason().isEmpty());
     QVERIFY(excellent.scoreDetails().isEmpty());
+}
+
+void TestPasswordHealth::testPinEntry()
+{
+    auto db = QSharedPointer<Database>::create();
+    auto* entry = new Entry();
+    entry->setTitle("Govt Portal");
+    entry->setPassword("123456");
+    entry->setGroup(db->rootGroup());
+
+    HealthChecker checkerBefore(db);
+    auto normalHealth = checkerBefore.evaluate(entry);
+    QCOMPARE(normalHealth->isPin(), false);
+    QCOMPARE(normalHealth->quality(), PasswordHealth::Quality::Bad);
+    QVERIFY(!normalHealth->scoreReason().isEmpty());
+
+    entry->attributes()->set(EntryAttributes::SecretTypeAttribute, EntryAttributes::SecretTypePin);
+    HealthChecker checkerAfter(db);
+    auto pinHealth = checkerAfter.evaluate(entry);
+    QCOMPARE(pinHealth->isPin(), true);
+    QCOMPARE(pinHealth->quality(), PasswordHealth::Quality::Good);
+    QVERIFY(pinHealth->scoreReason().isEmpty());
 }

@@ -62,6 +62,10 @@ public:
     static const QStringList DefaultAttributes;
     static const QString RememberCmdExecAttr;
     static const QString AdditionalUrlAttribute;
+    static const QString SecretTypeAttribute;
+    static const QString SecretTypePassword;
+    static const QString SecretTypePin;
+    static const QString EntryTypeAttribute;
 
     static const QString PasskeyAttribute;
     static const QString KPXC_PASSKEY_USERNAME;

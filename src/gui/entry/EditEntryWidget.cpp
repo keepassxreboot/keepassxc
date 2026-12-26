@@ -29,6 +29,7 @@
 #include <QColorDialog>
 #include <QDesktopServices>
 #include <QLineEdit>
+#include <QMenu>
 #include <QSortFilterProxyModel>
 #include <QStringListModel>
 #include <QStyledItemDelegate>
@@ -43,6 +44,7 @@
 #include "core/Group.h"
 #include "core/Metadata.h"
 #include "core/PasswordGenerator.h"
+#include "core/UsernameGenerator.h"
 #include "core/TimeDelta.h"
 #include "gui/PasswordWidget.h"
 #ifdef KPXC_FEATURE_SSHAGENT
@@ -568,6 +570,40 @@ void EditEntryWidget::setupEntryUpdate()
     connect(m_mainUi->titleEdit, SIGNAL(textChanged(QString)), this, SLOT(setModified()));
     connect(m_mainUi->usernameComboBox->lineEdit(), SIGNAL(textChanged(QString)), this, SLOT(setModified()));
     connect(m_mainUi->passwordEdit, SIGNAL(textChanged(QString)), this, SLOT(setModified()));
+    connect(m_mainUi->secretTypeComboBox,
+            QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this,
+            &EditEntryWidget::setModified);
+
+    auto* usernameGenMenu = new QMenu(m_mainUi->generateUsernameButton);
+    usernameGenMenu->addAction(tr("Random word"), this, [this]() {
+        UsernameGenerator gen;
+        gen.setType(UsernameGenerator::Type::RandomWord);
+        m_mainUi->usernameComboBox->lineEdit()->setText(gen.generateUsername());
+    });
+    usernameGenMenu->addAction(tr("Random word (Capitalized + Number)"), this, [this]() {
+        UsernameGenerator gen;
+        gen.setType(UsernameGenerator::Type::RandomWord);
+        gen.setCapitalize(true);
+        gen.setIncludeNumber(true);
+        m_mainUi->usernameComboBox->lineEdit()->setText(gen.generateUsername());
+    });
+    usernameGenMenu->addAction(tr("Plus-addressed email (from current)"), this, [this]() {
+        const QString current = m_mainUi->usernameComboBox->lineEdit()->text().trimmed();
+        UsernameGenerator gen;
+        gen.setType(UsernameGenerator::Type::PlusAddressedEmail);
+        gen.setEmail(current.contains('@') ? current : QStringLiteral("user@example.com"));
+        m_mainUi->usernameComboBox->lineEdit()->setText(gen.generateUsername());
+    });
+    usernameGenMenu->addAction(tr("Catch-all email (from URL/domain)"), this, [this]() {
+        QUrl url = QUrl::fromUserInput(m_mainUi->urlEdit->text().trimmed());
+        const QString host = url.host().isEmpty() ? QStringLiteral("example.com") : url.host();
+        UsernameGenerator gen;
+        gen.setType(UsernameGenerator::Type::CatchAllEmail);
+        gen.setCatchAllDomain(host);
+        m_mainUi->usernameComboBox->lineEdit()->setText(gen.generateUsername());
+    });
+    m_mainUi->generateUsernameButton->setMenu(usernameGenMenu);
     connect(m_mainUi->urlEdit, SIGNAL(textChanged(QString)), this, SLOT(setModified()));
 #ifdef KPXC_FEATURE_NETWORK
     connect(m_mainUi->urlEdit, SIGNAL(textChanged(QString)), this, SLOT(updateFaviconButtonEnable(QString)));
@@ -1051,8 +1087,10 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
 
     m_mainUi->titleEdit->setReadOnly(m_history);
     m_mainUi->usernameComboBox->lineEdit()->setReadOnly(m_history);
+    m_mainUi->generateUsernameButton->setEnabled(!m_history);
     m_mainUi->urlEdit->setReadOnly(m_history);
     m_mainUi->passwordEdit->setReadOnly(m_history);
+    m_mainUi->secretTypeComboBox->setEnabled(!m_history);
     m_mainUi->tagsList->tags(entry->tagList());
     m_mainUi->tagsList->completion(m_db->tagList());
     m_mainUi->expireCheck->setEnabled(!m_history);
@@ -1098,6 +1136,11 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
     m_mainUi->urlEdit->setText(entry->url());
     m_mainUi->passwordEdit->setText(entry->password());
     m_mainUi->passwordEdit->setShowPassword(!config()->get(Config::Security_PasswordsHidden).toBool());
+    const bool isPin =
+        entry->attributes()->value(EntryAttributes::SecretTypeAttribute) == EntryAttributes::SecretTypePin;
+    m_mainUi->secretTypeComboBox->blockSignals(true);
+    m_mainUi->secretTypeComboBox->setCurrentIndex(isPin ? 1 : 0);
+    m_mainUi->secretTypeComboBox->blockSignals(false);
     if (!m_history) {
         m_mainUi->passwordEdit->enablePasswordGenerator();
     }
@@ -1348,6 +1391,12 @@ void EditEntryWidget::updateEntryData(Entry* entry) const
         if (spacesMessageBox == MessageBox::Remove) {
             m_mainUi->passwordEdit->setText(trimmed_password);
         }
+    }
+
+    if (m_mainUi->secretTypeComboBox->currentIndex() == 1) {
+        m_entryAttributes->set(EntryAttributes::SecretTypeAttribute, EntryAttributes::SecretTypePin);
+    } else {
+        m_entryAttributes->remove(EntryAttributes::SecretTypeAttribute);
     }
 
     entry->attributes()->copyCustomKeysFrom(m_entryAttributes);

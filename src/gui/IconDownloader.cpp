@@ -92,6 +92,11 @@ void IconDownloader::setUrl(const QString& entryUrl)
             fallbackUrl.setPath("/ip3/" + QUrl::toPercentEncoding(secondLevelDomain) + ".ico");
             m_urlsToTry.append(fallbackUrl);
         }
+
+        // Fallback to Google's high-resolution favicon service
+        QUrl googleFaviconUrl(QStringLiteral("https://www.google.com/s2/favicons?domain=%1&sz=64")
+                                  .arg(QString::fromUtf8(QUrl::toPercentEncoding(fullyQualifiedDomain))));
+        m_urlsToTry.append(googleFaviconUrl);
     }
 
     // Add a pull that preserves the query if there is one.
@@ -149,6 +154,8 @@ void IconDownloader::fetchFavicon(const QUrl& url)
     m_fetchUrl = url;
 
     QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64) KeePassXC"));
     m_reply = getNetMgr()->get(request);
 
     connect(m_reply, &QNetworkReply::finished, this, &IconDownloader::fetchFinished);

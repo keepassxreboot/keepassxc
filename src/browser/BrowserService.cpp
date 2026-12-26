@@ -28,6 +28,7 @@
 #include "BrowserPasskeysConfirmationDialog.h"
 #include "BrowserSettings.h"
 #include "PasskeyUtils.h"
+#include "core/DomainRules.h"
 #include "core/EntryAttributes.h"
 #include "core/Tools.h"
 #include "gui/MainWindow.h"
@@ -1603,10 +1604,10 @@ bool BrowserService::handleURL(const QString& entryUrl,
         return handleURLWithWildcards(entryQUrl, siteUrl);
     }
 
-    // Match the base domain
+    // Match the base domain or equivalent domain rules
     const auto siteUrlHost = siteQUrl.host();
     if (UrlTools::getBaseDomainFromUrl(siteUrlHost) != UrlTools::getBaseDomainFromUrl(entryUrlHost)) {
-        return false;
+        return DomainRules::areEquivalent(siteUrlHost, entryUrlHost);
     }
 
     // Match the subdomains with the limited wildcard

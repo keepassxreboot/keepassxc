@@ -41,6 +41,10 @@ const QString EntryAttributes::SearchTextGroupName = "SearchText";
 // would leak information. Vulnerability reports regarding _EXEC_CMD being user-writable will be closed.
 const QString EntryAttributes::RememberCmdExecAttr = "_EXEC_CMD";
 const QString EntryAttributes::AdditionalUrlAttribute = "KP2A_URL";
+const QString EntryAttributes::SecretTypeAttribute = QStringLiteral("KPXC_SecretType");
+const QString EntryAttributes::SecretTypePassword = QStringLiteral("Password");
+const QString EntryAttributes::SecretTypePin = QStringLiteral("PIN");
+const QString EntryAttributes::EntryTypeAttribute = QStringLiteral("KPXC_EntryType");
 
 // Passkey related attributes
 const QString EntryAttributes::PasskeyAttribute = "KPEX_PASSKEY";

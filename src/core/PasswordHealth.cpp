@@ -18,6 +18,8 @@
 #include <QString>
 
 #include "Clock.h"
+#include "Entry.h"
+#include "EntryAttributes.h"
 #include "Group.h"
 #include "PasswordHealth.h"
 #include "zxcvbn.h"
@@ -32,7 +34,8 @@ PasswordHealth::PasswordHealth(double entropy)
     init(entropy);
 }
 
-PasswordHealth::PasswordHealth(const QString& pwd)
+PasswordHealth::PasswordHealth(const QString& pwd, bool isPin)
+    : m_isPin(isPin)
 {
     auto entropy = 0.0;
     entropy += ZxcvbnMatch(pwd.left(ZXCVBN_ESTIMATE_THRESHOLD).toUtf8(), nullptr, nullptr);
@@ -40,6 +43,12 @@ PasswordHealth::PasswordHealth(const QString& pwd)
         // Add the average entropy per character for any characters above the estimate threshold
         auto average = entropy / ZXCVBN_ESTIMATE_THRESHOLD;
         entropy += average * (pwd.length() - ZXCVBN_ESTIMATE_THRESHOLD);
+    }
+    if (m_isPin) {
+        // PINs are intentionally short numeric codes (e.g., 6-digit PINs) and should not be flagged as weak passwords.
+        m_entropy = entropy;
+        m_score = 75;
+        return;
     }
     init(entropy);
 }
@@ -140,13 +149,15 @@ QSharedPointer<PasswordHealth> HealthChecker::evaluate(const Entry* entry) const
 
     // First analyse the password itself
     const auto pwd = entry->password();
-    auto health = QSharedPointer<PasswordHealth>(new PasswordHealth(pwd));
+    const bool isPin =
+        entry->attributes()->value(EntryAttributes::SecretTypeAttribute) == EntryAttributes::SecretTypePin;
+    auto health = QSharedPointer<PasswordHealth>(new PasswordHealth(pwd, isPin));
 
     // Second, if the password is in the database more than once,
-    // reduce the score accordingly
+    // reduce the score accordingly (skip for PINs which are short numeric codes)
     const auto& used = m_reuse[pwd];
     const auto count = used.size();
-    if (count > 1) {
+    if (!isPin && count > 1) {
         constexpr auto penalty = 15;
         health->adjustScore(-penalty * (count - 1));
         health->addScoreReason(QObject::tr("Password is used %1 time(s)", "", count).arg(QString::number(count)));

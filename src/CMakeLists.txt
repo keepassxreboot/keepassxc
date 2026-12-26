@@ -26,6 +26,7 @@ set(core_SOURCES
         core/CustomData.cpp
         core/Database.cpp
         core/DatabaseStats.cpp
+        core/DomainRules.cpp
         core/Entry.cpp
         core/EntryAttachments.cpp
         core/EntryAttributes.cpp
@@ -41,6 +42,7 @@ set(core_SOURCES
         core/PasswordGenerator.cpp
         core/PasswordHealth.cpp
         core/PassphraseGenerator.cpp
+        core/UsernameGenerator.cpp
         core/Resources.cpp
         core/SignalMultiplexer.cpp
         core/TimeDelta.cpp
