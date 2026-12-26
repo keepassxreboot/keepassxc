@@ -22,6 +22,7 @@
 #include "core/Metadata.h"
 #include "crypto/Crypto.h"
 
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -1451,6 +1452,35 @@ void TestMerge::testMergeModified()
     Merger merger(dbSource.data(), dbDestination.data());
     merger.merge();
     QTRY_VERIFY(!modifiedSignalSpy.empty());
+}
+
+/**
+ * Comparing the histories of unchanged entries must stop after the longest history,
+ * not run up to the history limit: with the largest limit the settings allow
+ * (2,000,000,000) every unchanged entry took over a second and Remote Sync froze.
+ */
+void TestMerge::testMergeLargeHistoryLimit()
+{
+    QScopedPointer<Database> dbDestination(createTestDatabase());
+    QScopedPointer<Database> dbSource(
+        createTestDatabaseStructureClone(dbDestination.data(), Entry::CloneNoFlags, Group::CloneIncludeEntries));
+    dbDestination->metadata()->setHistoryMaxItems(2000000000);
+
+    QElapsedTimer timer;
+    timer.start();
+    Merger merger(dbSource.data(), dbDestination.data());
+    QVERIFY(merger.merge().isEmpty());
+    QVERIFY2(timer.elapsed() < 500, qPrintable(QString("merge took %1 ms").arg(timer.elapsed())));
+
+    // A changed entry is still merged with its history
+    m_clock->advanceSecond(1);
+    Entry* entry = dbSource->rootGroup()->findEntryByPath("entry1");
+    entry->beginUpdate();
+    entry->setTitle("new title");
+    entry->endUpdate();
+    Merger merger2(dbSource.data(), dbDestination.data());
+    QVERIFY(!merger2.merge().isEmpty());
+    QCOMPARE(dbDestination->rootGroup()->findEntryByPath("new title")->historyItems().size(), 2);
 }
 
 Database* TestMerge::createTestDatabase()

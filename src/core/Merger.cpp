@@ -567,7 +567,10 @@ bool Merger::mergeHistory(const Entry* sourceEntry,
 
     bool changed = false;
     const auto updatedHistoryItems = merged.values();
-    for (int i = 0; i < maxItems; ++i) {
+    // Stop after the longest history: for unchanged entries the loop never breaks early,
+    // and maxItems can be up to 2,000,000,000 (spin box maximum)
+    const auto itemCount = qMax(targetHistoryItems.count(), updatedHistoryItems.count());
+    for (int i = 0; i < maxItems && i <= itemCount; ++i) {
         const Entry* oldEntry = targetHistoryItems.value(targetHistoryItems.count() - i);
         const Entry* newEntry = updatedHistoryItems.value(updatedHistoryItems.count() - i);
         if (!oldEntry && !newEntry) {
