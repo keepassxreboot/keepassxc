@@ -668,6 +668,18 @@
         <source>Show autocomplete suggestions for username and additional attributes</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Ask before main window Auto-Type if KeePassXC has been active for longer than:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Main window Auto-Type confirmation timeout seconds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ApplicationSettingsWidgetSecurity</name>

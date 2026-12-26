@@ -54,6 +54,7 @@ public:
     QList<DatabaseWidget*> getOpenDatabases();
     void restoreConfigState();
     void setAllowScreenCapture(bool state);
+    qint64 msSinceActivation() const;
 
     enum StackedWidgetIndex
     {
@@ -116,6 +117,7 @@ private slots:
     void performUpdateCheck();
     void showUpdateCheckDialog();
     void focusWindowChanged(QWindow* focusWindow);
+    void applicationStateChanged(Qt::ApplicationState state);
     void hasUpdateAvailable(bool hasUpdate, const QString& version, bool isManuallyRequested);
     void openDonateUrl();
     void openBugReportUrl();
@@ -203,6 +205,8 @@ private:
     bool m_allowScreenCapture = false;
     bool m_minimizedToSystemTray = false;
     qint64 m_lastFocusOutTime = 0;
+    qint64 m_activatedTime = 0;
+    qint64 m_deactivatedTime = 0;
     qint64 m_lastShowTime = 0;
     QTimer m_updateCheckTimer;
     QTimer m_trayIconTriggerTimer;

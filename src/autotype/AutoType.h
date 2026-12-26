@@ -46,6 +46,7 @@ public:
     void performAutoTypeWithSequence(const Entry* entry, const QString& sequence);
 
     static bool verifyAutoTypeSyntax(const QString& sequence, const Entry* entry, QString& error);
+    static bool isMainWindowConfirmationRequired(qint64 msSinceActivation);
 
     inline bool isAvailable()
     {

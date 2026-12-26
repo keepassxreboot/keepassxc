@@ -591,6 +591,10 @@ MainWindow::MainWindow()
     connect(m_screenLockListener, SIGNAL(screenLocked()), SLOT(handleScreenLock()));
 #endif
 
+    connect(Application::instance(),
+            SIGNAL(applicationStateChanged(Qt::ApplicationState)),
+            SLOT(applicationStateChanged(Qt::ApplicationState)));
+
     // Tray Icon setup
     connect(Application::instance(), SIGNAL(focusWindowChanged(QWindow*)), SLOT(focusWindowChanged(QWindow*)));
     m_trayIconTriggerReason = QSystemTrayIcon::Unknown;
@@ -1710,6 +1714,38 @@ void MainWindow::focusWindowChanged(QWindow* window)
         displayGlobalMessage(QObject::tr("Warning: Failed to block screenshot capture on a top-level window."),
                              MessageWidget::Error);
     }
+}
+
+void MainWindow::applicationStateChanged(Qt::ApplicationState state)
+{
+    const auto now = Clock::currentMilliSecondsSinceEpoch();
+    if (state != Qt::ApplicationActive) {
+        if (m_deactivatedTime == 0) {
+            m_deactivatedTime = now;
+        }
+        return;
+    }
+
+    // Opening or closing one of our own dialogs can make the application inactive for a moment,
+    // this must not count as the user coming back from another window
+    constexpr qint64 ownWindowSwitchTime = 250;
+    if (m_activatedTime == 0 || (m_deactivatedTime != 0 && now - m_deactivatedTime > ownWindowSwitchTime)) {
+        m_activatedTime = now;
+    }
+    m_deactivatedTime = 0;
+}
+
+/**
+ * Milliseconds since the user switched to KeePassXC from another application
+ *
+ * @return elapsed time or -1 if KeePassXC is not the active application
+ */
+qint64 MainWindow::msSinceActivation() const
+{
+    if (m_activatedTime == 0 || m_deactivatedTime != 0) {
+        return -1;
+    }
+    return Clock::currentMilliSecondsSinceEpoch() - m_activatedTime;
 }
 
 void MainWindow::trayIconTriggered(QSystemTrayIcon::ActivationReason reason)

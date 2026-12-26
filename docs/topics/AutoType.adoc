@@ -108,6 +108,8 @@ You can quickly activate the default Auto-Type sequence for a particular entry u
 
 WARNING: Be careful when using Entry-Level Auto-Type as you can inadvertently type into the wrong window. For example, a chat window or email.
 
+TIP: If you turned off the confirmation for Entry-Level Auto-Type, you can still be asked when you switched to KeePassXC a while ago and may no longer remember which window was active before. Set the number of seconds under "Ask before main window Auto-Type if KeePassXC has been active for longer than" in the Auto-Type settings.
+
 .Entry-Level Auto-Type
 image::autotype_entrylevel.png[]
 
