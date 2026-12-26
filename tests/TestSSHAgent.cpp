@@ -293,6 +293,108 @@ void TestSSHAgent::testKeyGenEd25519()
     QVERIFY(agent.checkIdentity(key, keyInAgent) && !keyInAgent);
 }
 
+#ifdef BOTAN_HAS_ML_DSA
+void TestSSHAgent::testKeyGenMLDSA44Ed25519()
+{
+    // ML-DSA-44/Ed25519 keys are only supported starting with OpenSSH 10.6
+    QProcess sshQuery;
+    sshQuery.start("ssh", {"-Q", "key"});
+    if (!sshQuery.waitForFinished()
+        || !QString::fromLatin1(sshQuery.readAllStandardOutput()).split('\n').contains("ssh-mldsa44-ed25519")) {
+        QSKIP("Installed OpenSSH does not support ssh-mldsa44-ed25519 keys");
+    }
+
+    OpenSSHKey key;
+    QVERIFY(OpenSSHKeyGen::generateMLDSA44Ed25519(key));
+    QCOMPARE(key.type(), QString("ssh-mldsa44-ed25519"));
+
+    SSHAgent agent;
+    agent.setEnabled(true);
+    agent.setAuthSockOverride(m_agentSocketFileName);
+    QVERIFY(agent.isAgentRunning());
+
+    KeeAgentSettings settings;
+    bool keyInAgent;
+    QVERIFY(agent.addIdentity(key, settings, m_uuid));
+    QVERIFY(agent.checkIdentity(key, keyInAgent) && keyInAgent);
+    QVERIFY(agent.removeIdentity(key));
+    QVERIFY(agent.checkIdentity(key, keyInAgent) && !keyInAgent);
+
+    struct CmdResult
+    {
+        int exitCode;
+        QByteArray stdout;
+        QByteArray stderr;
+    };
+    // Runs a command to completion, optionally feeding `input` on stdin. A non-zero exit
+    // code is also returned if the process did not finish in time.
+    auto runCommand = [](const QString& program, const QStringList& args, const QByteArray& input = {}) {
+        QProcess process;
+        process.start(program, args);
+        if (!input.isEmpty()) {
+            process.write(input);
+        }
+        process.closeWriteChannel();
+        process.waitForFinished(15000);
+        return CmdResult{process.exitCode(), process.readAllStandardOutput(), process.readAllStandardError()};
+    };
+
+    const QByteArray privateKey = key.privateKey().toUtf8();
+    const QByteArray publicKey = key.publicKey().toUtf8();
+    const QByteArray data = "keepassxc mldsa44-ed25519 sign test";
+    TemporaryFile privateKeyFile;
+    TemporaryFile allowedSignersFile;
+    TemporaryFile signatureFile;
+
+    QVERIFY(privateKeyFile.open());
+    QCOMPARE(privateKeyFile.write(privateKey), privateKey.size());
+    // ssh-keygen runs in a separate process, so the data must be flushed to disk first
+    QVERIFY(privateKeyFile.flush());
+    // ssh-keygen refuses to load a private key that is readable by group or others
+    QVERIFY(privateKeyFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
+
+    // ssh-keygen must be able to read our private key and derive the same public key
+    CmdResult extract = runCommand("ssh-keygen", {"-y", "-f", privateKeyFile.fileName()});
+    QVERIFY2(extract.exitCode == 0, qPrintable(extract.stderr));
+    QCOMPARE(extract.stdout.trimmed(), publicKey.trimmed());
+
+    // Sign the data; ssh-keygen reads the data from stdin and writes the signature to stdout
+    const QString namespaceId = "keepassxc-test";
+    CmdResult sign =
+        runCommand("ssh-keygen", {"-Y", "sign", "-f", privateKeyFile.fileName(), "-n", namespaceId, "-"}, data);
+    QVERIFY2(sign.exitCode == 0, qPrintable(sign.stderr));
+    QVERIFY(signatureFile.open());
+    QCOMPARE(signatureFile.write(sign.stdout), sign.stdout.size());
+    QVERIFY(signatureFile.flush());
+
+    // Verify the signature. The allowed signers file holds the user id and the public
+    // key; the signed data itself is fed on stdin.
+    const QString signerId = "keepassxc-test-signer";
+    const QByteArray allowedSigners = QString("%1 %2\n").arg(signerId, QString::fromUtf8(publicKey.trimmed())).toUtf8();
+    QVERIFY(allowedSignersFile.open());
+    QCOMPARE(allowedSignersFile.write(allowedSigners), allowedSigners.size());
+    QVERIFY(allowedSignersFile.flush());
+
+    const QStringList verifyArgs = {"-Y",
+                                    "verify",
+                                    "-f",
+                                    allowedSignersFile.fileName(),
+                                    "-I",
+                                    signerId,
+                                    "-n",
+                                    namespaceId,
+                                    "-s",
+                                    signatureFile.fileName(),
+                                    "-"};
+    CmdResult verify = runCommand("ssh-keygen", verifyArgs, data);
+    QVERIFY2(verify.exitCode == 0, qPrintable(verify.stderr));
+
+    // Negative control: the signature must not verify for different data
+    CmdResult tamperedVerify = runCommand("ssh-keygen", verifyArgs, data + "tampered");
+    QVERIFY(tamperedVerify.exitCode != 0);
+}
+#endif
+
 void TestSSHAgent::cleanupTestCase()
 {
     if (m_agentProcess.state() != QProcess::NotRunning) {
