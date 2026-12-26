@@ -88,6 +88,10 @@ void DatabaseStats::gatherStats(const QList<Group*>& groups)
                 ++expiredEntries;
             }
 
+            if (entry->excludeFromReports()) {
+                ++excludedEntries;
+            }
+
             // Get password statistics
             const auto pwd = entry->password();
             if (!pwd.isEmpty()) {
@@ -105,10 +109,6 @@ void DatabaseStats::gatherStats(const QList<Group*>& groups)
                 if (pwd.size() < PasswordHealth::Length::Long
                     && checker.evaluate(entry)->quality() <= PasswordHealth::Quality::Weak) {
                     ++weakPasswords;
-                }
-
-                if (entry->excludeFromReports()) {
-                    ++excludedEntries;
                 }
 
                 totalPasswordLength += pwd.size();
