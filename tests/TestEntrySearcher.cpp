@@ -41,6 +41,21 @@ void TestEntrySearcher::cleanup()
     delete m_rootGroup;
 }
 
+void TestEntrySearcher::testNullGroup()
+{
+    auto entry = new Entry();
+    entry->setTitle("test");
+    entry->setGroup(m_rootGroup);
+
+    QVERIFY(m_entrySearcher.search(QStringLiteral("test"), nullptr).isEmpty());
+    QCOMPARE(m_entrySearcher.repeat(m_rootGroup).size(), 1);
+    QVERIFY(m_entrySearcher.repeat(nullptr, true).isEmpty());
+
+    const QList<EntrySearcher::SearchTerm> terms;
+    QVERIFY(m_entrySearcher.search(terms, nullptr, true).isEmpty());
+    QCOMPARE(m_entrySearcher.repeat(m_rootGroup).size(), 1);
+}
+
 void TestEntrySearcher::testSearch()
 {
     /**
