@@ -41,6 +41,7 @@
 #include <QUrl>
 #include <QUuid>
 #include <cmath>
+#include <utility>
 
 #ifdef Q_OS_WIN
 #include <windows.h> // for Sleep()
@@ -185,8 +186,8 @@ namespace Tools
         if (readResult == -1) {
             return false;
         } else {
-            result.resize(static_cast<int>(readBytes));
-            data = result;
+            result.resize(static_cast<qsizetype>(readBytes));
+            data = std::move(result);
             return true;
         }
     }
