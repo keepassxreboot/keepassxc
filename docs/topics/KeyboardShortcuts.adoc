@@ -45,13 +45,14 @@ kbd:[Ctrl + E]
 |Sort Groups Z-A                 | kbd:[Ctrl + Up]
 |Minimize Window                 | kbd:[Ctrl + M]
 |Hide Window                     | kbd:[Ctrl + Shift + M]
-|Select Next Database Tab        | kbd:[Ctrl + Tab] +
+|Select Next Database Tab        | kbd:[Ctrl + Tab] (kbd:[Option + Tab] on macOS) +
 _or_ +
 kbd:[Ctrl + PgDn]
-|Select Previous Database Tab    | kbd:[Ctrl + Shift + Tab] +
+|Select Previous Database Tab    | kbd:[Ctrl + Shift + Tab] (kbd:[Option + Shift + Tab] on macOS) +
 _or_ +
 kbd:[Ctrl + PgUp]
-|Select the nth database         | kbd:[Ctrl + &lt;n&gt;], where kbd:[&lt;n&gt;] is the number of the database tab
+|Select Database Tab 1–8         | kbd:[Ctrl + number] (kbd:[Alt + number] on Linux)
+|Select Last Database Tab        | kbd:[Ctrl + 9] (kbd:[Alt + 9] on Linux)
 |Toggle Passwords Hidden         | kbd:[Ctrl + Shift + C]
 |Toggle Usernames Hidden         | kbd:[Ctrl + Shift + B]
 |Focus Groups (edit if focused)  | kbd:[F1]
