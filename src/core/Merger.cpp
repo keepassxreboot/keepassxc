@@ -165,6 +165,22 @@ void Merger::setSkipDatabaseCustomData(bool state)
     m_skipCustomData = state;
 }
 
+namespace
+{
+    /**
+     * @return true if moving the group into the target would make it its own ancestor
+     */
+    bool wouldCreateCycle(const Group* group, const Group* targetGroup)
+    {
+        for (; targetGroup; targetGroup = targetGroup->parentGroup()) {
+            if (targetGroup == group) {
+                return true;
+            }
+        }
+        return false;
+    }
+} // namespace
+
 Merger::ChangeList Merger::merge(bool dryRun)
 {
     m_dryRun = dryRun;
@@ -234,7 +250,13 @@ Merger::ChangeList Merger::mergeGroup(const MergeContext& context)
         } else {
             bool locationChanged =
                 targetChildGroup->timeInfo().locationChanged() < sourceChildGroup->timeInfo().locationChanged();
-            if (locationChanged && targetChildGroup->parent() != context.m_targetGroup) {
+            if (locationChanged && wouldCreateCycle(targetChildGroup, context.m_targetGroup)) {
+                // Both sides moved groups into each other. Keep the local hierarchy, otherwise
+                // the groups would be cut off from the root group.
+                qWarning("Merger: not moving group %s[%s] into its own subgroup",
+                         qPrintable(targetChildGroup->name()),
+                         qPrintable(targetChildGroup->uuidToHex()));
+            } else if (locationChanged && targetChildGroup->parent() != context.m_targetGroup) {
                 changes << Change(
                     Change::Type::Moved, *sourceChildGroup, tr("Previous location: %1").arg(targetChildGroup->name()));
                 if (!m_dryRun) {

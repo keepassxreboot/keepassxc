@@ -1022,6 +1022,48 @@ void TestMerge::testUpdateGroupLocation()
 }
 
 /**
+ * One side moves group1 into group2 while the other side moves group2 into group1.
+ * Applying both moves would detach the two groups from the root and make them each
+ * other's parent, so the move that closes the loop must be skipped.
+ */
+void TestMerge::testMergeOppositeGroupMoves()
+{
+    QScopedPointer<Database> dbDestination(createTestDatabase());
+    QScopedPointer<Database> dbSource(
+        createTestDatabaseStructureClone(dbDestination.data(), Entry::CloneNoFlags, Group::CloneIncludeEntries));
+
+    const auto entryCount = dbDestination->rootGroup()->entriesRecursive().size();
+    const auto groupCount = dbDestination->rootGroup()->groupsRecursive(true).size();
+
+    m_clock->advanceSecond(1);
+    QPointer<Group> group1 = dbDestination->rootGroup()->findChildByName("group1");
+    QPointer<Group> group2 = dbDestination->rootGroup()->findChildByName("group2");
+    QVERIFY(group1);
+    QVERIFY(group2);
+    group1->setParent(group2);
+
+    m_clock->advanceSecond(1);
+    auto* sourceGroup1 = dbSource->rootGroup()->findChildByName("group1");
+    auto* sourceGroup2 = dbSource->rootGroup()->findChildByName("group2");
+    QVERIFY(sourceGroup1);
+    QVERIFY(sourceGroup2);
+    sourceGroup2->setParent(sourceGroup1);
+
+    m_clock->advanceSecond(1);
+
+    // Merging repeatedly must neither loop nor lose anything
+    for (int i = 0; i < 2; ++i) {
+        Merger merger(dbSource.data(), dbDestination.data());
+        merger.merge();
+
+        QCOMPARE(group1->parentGroup(), group2.data());
+        QCOMPARE(group2->parentGroup(), dbDestination->rootGroup());
+        QCOMPARE(dbDestination->rootGroup()->entriesRecursive().size(), entryCount);
+        QCOMPARE(dbDestination->rootGroup()->groupsRecursive(true).size(), groupCount);
+    }
+}
+
+/**
  * The first merge should create new entries, the
  * second should only sync them, since they have
  * been created with the same UUIDs.
