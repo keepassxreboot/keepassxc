@@ -1337,33 +1337,58 @@ class I18N(Command):
             with request.urlopen(req) as resp:
                 return json.load(resp)
 
-        logger.info('Fetching languages...',)
-        languages_json = get_url(f'https://rest.api.transifex.com/projects/{project}/languages')
+        def get_paginated(url):
+            data = []
+            included = []
+            while url:
+                resp = get_url(url)
+                data.extend(resp.get('data', []))
+                included.extend(resp.get('included', []))
+                url = (resp.get('links') or {}).get('next')
+            return data, included
+
+        logger.info('Fetching languages...')
+        languages_data, _ = get_paginated(f'https://rest.api.transifex.com/projects/{project}/languages')
         languages = {}
-        for lang in languages_json['data']:
+        for lang in languages_data:
             languages[lang['id']] = lang['attributes']['name']
 
         logger.info('Fetching language stats...')
-        language_stats_json = get_url('https://rest.api.transifex.com/resource_language_stats?'
-                                      f'filter[project]={project}&filter[resource]={resource}')
-        for s in language_stats_json['data']:
-            completion = s['attributes']['translated_strings'] / s['attributes']['total_strings']
+        language_stats_data, _ = get_paginated(
+            'https://rest.api.transifex.com/resource_language_stats?'
+            f'filter[project]={project}&filter[resource]={resource}'
+        )
+        for s in language_stats_data:
+            total = s['attributes']['total_strings']
+            completion = (s['attributes']['translated_strings'] / total) if total else 0
             if completion < .6:
-                languages.pop(s['relationships']['language']['data']['id'])
+                languages.pop(s['relationships']['language']['data']['id'], None)
 
         logger.info('Fetching language members...')
-        members_json = get_url(f'https://rest.api.transifex.com/team_memberships?filter[organization]={org}')
+        members_data, included_data = get_paginated(
+            f'https://rest.api.transifex.com/team_memberships?filter[organization]={org}&include=user'
+        )
+        users = {
+            item['id']: item['attributes']['username']
+            for item in included_data
+            if item.get('type') == 'users'
+        }
         members = defaultdict(set)
-        for member in members_json['data']:
+        for member in members_data:
             print('.', end='', file=sys.stderr)
             sys.stderr.flush()
-            if member['relationships']['user']['data']['id'] in member_blacklist:
+            uid = member['relationships']['user']['data']['id']
+            if uid in member_blacklist:
                 continue
-            lid = member['relationships']['language']['data']['id']
+            lang_data = (member['relationships'].get('language') or {}).get('data')
+            if not lang_data:
+                continue
+            lid = lang_data['id']
             if lid not in languages:
                 continue
-            user = get_url(member['relationships']['user']['links']['related'])['data']['attributes']['username']
-            members[lid].add(user)
+            if uid not in users:
+                users[uid] = get_url(member['relationships']['user']['links']['related'])['data']['attributes']['username']
+            members[lid].add(users[uid])
         print(file=sys.stderr, flush=True)
 
         print('<ul>')
