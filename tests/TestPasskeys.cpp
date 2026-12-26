@@ -578,6 +578,13 @@ void TestPasskeys::testEntry()
                                         QString("privateKey"));
 
     QVERIFY(entry->hasPasskey());
+
+    // Removing the passkey must keep the old state in the entry history
+    const auto historyCount = entry->historyItems().count();
+    entry->removePasskey();
+    QVERIFY(!entry->hasPasskey());
+    QCOMPARE(entry->historyItems().count(), historyCount + 1);
+    QVERIFY(entry->historyItems().last()->hasPasskey());
 }
 
 void TestPasskeys::testIsDomain()
