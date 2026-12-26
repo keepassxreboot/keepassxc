@@ -294,8 +294,8 @@ bool Kdbx4Reader::readInnerHeaderField(QIODevice* device)
             raiseError(tr("Invalid inner header binary size"));
             return false;
         }
-        auto data = fieldData.mid(1);
-        m_binaryPool.insert(QString::number(m_binaryPool.size()), data);
+        fieldData.remove(0, 1); // Discard the flags byte without copying the payload.
+        m_binaryPool.insert(QString::number(m_binaryPool.size()), fieldData);
         break;
     }
     }

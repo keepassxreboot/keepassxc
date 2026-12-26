@@ -18,6 +18,7 @@
 #include "Kdbx4Writer.h"
 
 #include <QBuffer>
+#include <limits>
 
 #include "config-keepassx.h"
 #include "crypto/CryptoHash.h"
@@ -156,7 +157,8 @@ bool Kdbx4Writer::writeDatabase(QIODevice* device, Database* db)
         writeInnerHeaderField(outputDevice, KeePass2::InnerHeaderFieldID::InnerRandomStreamKey, protectedStreamKey));
 
     // Write attachments to the inner header
-    auto idxMap = writeAttachments(outputDevice, db);
+    KdbxXmlWriter::BinaryIdxMap idxMap;
+    CHECK_RETURN_FALSE(writeAttachments(outputDevice, db, idxMap));
 
     CHECK_RETURN_FALSE(writeInnerHeaderField(outputDevice, KeePass2::InnerHeaderFieldID::End, QByteArray()));
 
@@ -197,32 +199,43 @@ bool Kdbx4Writer::writeDatabase(QIODevice* device, Database* db)
  * @param device output device
  * @param fieldId field identifier
  * @param data header payload
+ * @param prefix optional bytes preceding the payload in the same field
  * @return true on success
  */
-bool Kdbx4Writer::writeInnerHeaderField(QIODevice* device, KeePass2::InnerHeaderFieldID fieldId, const QByteArray& data)
+bool Kdbx4Writer::writeInnerHeaderField(QIODevice* device,
+                                        KeePass2::InnerHeaderFieldID fieldId,
+                                        const QByteArray& data,
+                                        const QByteArray& prefix)
 {
+    const auto size = static_cast<quint64>(prefix.size()) + data.size();
+    if (size > std::numeric_limits<quint32>::max()) {
+        raiseError(tr("Inner header field is too large."));
+        return false;
+    }
+
     QByteArray fieldIdArr;
     fieldIdArr.append(static_cast<char>(fieldId));
     CHECK_RETURN_FALSE(writeData(device, fieldIdArr));
-    CHECK_RETURN_FALSE(
-        writeData(device, Endian::sizedIntToBytes(static_cast<quint32>(data.size()), KeePass2::BYTEORDER)));
+    CHECK_RETURN_FALSE(writeData(device, Endian::sizedIntToBytes(static_cast<quint32>(size), KeePass2::BYTEORDER)));
+    if (!prefix.isEmpty()) {
+        CHECK_RETURN_FALSE(writeData(device, prefix));
+    }
     CHECK_RETURN_FALSE(writeData(device, data));
 
     return true;
 }
 
-KdbxXmlWriter::BinaryIdxMap Kdbx4Writer::writeAttachments(QIODevice* device, Database* db)
+bool Kdbx4Writer::writeAttachments(QIODevice* device, Database* db, KdbxXmlWriter::BinaryIdxMap& idxMap)
 {
     const QList<Entry*> allEntries = db->rootGroup()->entriesRecursive(true);
     QHash<QByteArray, qint64> writtenAttachments;
-    KdbxXmlWriter::BinaryIdxMap idxMap;
+    const QByteArray flags(1, '\x01');
     qint64 nextIdx = 0;
 
     for (const Entry* entry : allEntries) {
         const QList<QString> attachmentKeys = entry->attachments()->keys();
         for (const QString& key : attachmentKeys) {
-            QByteArray data("\x01");
-            data.append(entry->attachments()->value(key));
+            const auto data = entry->attachments()->value(key);
 
             CryptoHash hash(CryptoHash::Sha256);
             // Namespace KeeShare attachments so they don't get deduplicated together with attachments
@@ -236,19 +249,20 @@ KdbxXmlWriter::BinaryIdxMap Kdbx4Writer::writeAttachments(QIODevice* device, Dat
             } else {
                 hash.addData(db->uuid().toByteArray());
             }
+            hash.addData(flags);
             hash.addData(data);
 
             // Deduplicate attachments with the same hash
             const auto hashResult = hash.result();
             if (!writtenAttachments.contains(hashResult)) {
-                writeInnerHeaderField(device, KeePass2::InnerHeaderFieldID::Binary, data);
+                CHECK_RETURN_FALSE(writeInnerHeaderField(device, KeePass2::InnerHeaderFieldID::Binary, data, flags));
                 writtenAttachments.insert(hashResult, nextIdx++);
             }
             idxMap.insert(qMakePair(entry, key), writtenAttachments[hashResult]);
         }
     }
 
-    return idxMap;
+    return true;
 }
 
 /**

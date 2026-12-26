@@ -32,8 +32,11 @@ public:
     bool writeDatabase(QIODevice* device, Database* db) override;
 
 private:
-    bool writeInnerHeaderField(QIODevice* device, KeePass2::InnerHeaderFieldID fieldId, const QByteArray& data);
-    KdbxXmlWriter::BinaryIdxMap writeAttachments(QIODevice* device, Database* db);
+    bool writeInnerHeaderField(QIODevice* device,
+                               KeePass2::InnerHeaderFieldID fieldId,
+                               const QByteArray& data,
+                               const QByteArray& prefix = {});
+    bool writeAttachments(QIODevice* device, Database* db, KdbxXmlWriter::BinaryIdxMap& idxMap);
     static bool serializeVariantMap(const QVariantMap& map, QByteArray& outputBytes);
 };
 
