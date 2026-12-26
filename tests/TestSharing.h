@@ -41,6 +41,8 @@ private slots:
     void testObserverRejectsInvalidReference();
     void testObserverReinitializeReentry();
     void testObserverDeferredImport();
+    void testContainerPath_data();
+    void testContainerPath();
     void testSettingsSerialization();
     void testSettingsSerialization_data();
 

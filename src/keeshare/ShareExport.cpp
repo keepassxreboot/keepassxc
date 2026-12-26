@@ -28,6 +28,7 @@
 
 #include <../minizip/zip.h>
 #include <QBuffer>
+#include <QFile>
 #include <botan/pubkey.h>
 
 // Compatibility with minizip-ng
@@ -224,7 +225,7 @@ ShareObserver::Result ShareExport::intoContainer(const QString& resolvedPath,
 
         signatureData = KeeShareSettings::Sign::serialize(sign).toLatin1();
 
-        auto zf = zipOpen64(resolvedPath.toLatin1().data(), 0);
+        auto zf = zipOpen64(QFile::encodeName(resolvedPath).constData(), 0);
         if (!zf) {
             return {reference.path, ShareObserver::Result::Error, ShareExport::tr("Could not write export container.")};
         }
