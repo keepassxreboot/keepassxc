@@ -17,6 +17,8 @@
 
 #include "GuiTools.h"
 
+#include "gui/Application.h"
+
 #include "core/Config.h"
 #include "core/Group.h"
 #include "gui/MessageBox.h"
@@ -158,5 +160,20 @@ namespace GuiTools
         auto frameGeometry = widget->frameGeometry();
         frameGeometry.moveCenter(screenGeometry.center());
         widget->move(frameGeometry.topLeft());
+    }
+
+    QColor passwordCharacterColor(uint codePoint)
+    {
+        const auto dark = kpxcApp->isDarkTheme();
+        if (QChar::isDigit(codePoint)) {
+            return {dark ? "lightblue" : "blue"};
+        }
+        if (QChar::isUpper(codePoint)) {
+            return {dark ? "lightgreen" : "darkgreen"};
+        }
+        if (QChar::isLower(codePoint)) {
+            return {dark ? "yellow" : "red"};
+        }
+        return {dark ? "white" : "black"};
     }
 } // namespace GuiTools

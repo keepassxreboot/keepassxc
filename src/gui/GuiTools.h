@@ -18,6 +18,7 @@
 #ifndef KEEPASSXC_GUITOOLS_H
 #define KEEPASSXC_GUITOOLS_H
 
+#include <QColor>
 #include <QEvent>
 #include <QList>
 #include <QWidget>
@@ -30,6 +31,7 @@ namespace GuiTools
     bool confirmDeletePluginData(QWidget* parent, const QList<Entry*>& entries);
     size_t deleteEntriesResolveReferences(QWidget* parent, const QList<Entry*>& entries, bool permanent);
     void centerWidgetOnActiveScreen(QWidget* widget);
+    QColor passwordCharacterColor(uint codePoint);
 } // namespace GuiTools
 
 /**

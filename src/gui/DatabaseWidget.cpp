@@ -46,6 +46,7 @@
 #include "gui/MainWindow.h"
 #include "gui/MergeDialog.h"
 #include "gui/MessageBox.h"
+#include "gui/PasswordCharactersDialog.h"
 #include "gui/TotpDialog.h"
 #include "gui/TotpExportSettingsDialog.h"
 #include "gui/TotpSetupDialog.h"
@@ -206,6 +207,12 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     connect(this, SIGNAL(currentModeChanged(DatabaseWidget::Mode)), m_previewView, SLOT(setDatabaseMode(DatabaseWidget::Mode)));
     connect(m_previewView, SIGNAL(entryUrlActivated(Entry*)), SLOT(openUrlForEntry(Entry*)));
     connect(m_previewView, SIGNAL(copyTextRequested(const QString&)), SLOT(setClipboardTextAndMinimize(const QString&)));
+    connect(m_previewView, &EntryPreviewWidget::passwordCharactersRequested, this, &DatabaseWidget::showPasswordCharacters);
+    connect(m_editEntryWidget, &EditEntryWidget::passwordCharactersRequested, this, &DatabaseWidget::showPasswordCharacters);
+    connect(m_historyEditEntryWidget,
+            &EditEntryWidget::passwordCharactersRequested,
+            this,
+            &DatabaseWidget::showPasswordCharacters);
     connect(m_entryView, SIGNAL(viewStateChanged()), SIGNAL(entryViewStateChanged()));
     connect(m_groupView, SIGNAL(groupSelectionChanged()), SLOT(onGroupChanged()));
     connect(m_groupView, &GroupView::groupFocused, this, [this] { m_previewView->setGroup(currentGroup()); });
@@ -535,6 +542,18 @@ void DatabaseWidget::showTotp()
     auto totpDialog = new TotpDialog(this, currentEntry);
     connect(this, &DatabaseWidget::databaseLockRequested, totpDialog, &TotpDialog::close);
     totpDialog->open();
+}
+
+void DatabaseWidget::showPasswordCharacters(const QString& password)
+{
+    if (password.isEmpty()) {
+        return;
+    }
+
+    auto dialog = new PasswordCharactersDialog(password, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(this, &DatabaseWidget::databaseLockRequested, dialog, &PasswordCharactersDialog::close);
+    dialog->open();
 }
 
 void DatabaseWidget::copyTotp()

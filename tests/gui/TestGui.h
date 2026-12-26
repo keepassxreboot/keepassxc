@@ -53,6 +53,7 @@ private slots:
     void testPasswordEntryEntropy_data();
     void testDicewareEntryEntropy();
     void testTotp();
+    void testPasswordCharacters();
     void testSearch();
     void testDeleteEntry();
     void testCloneEntry();
