@@ -1453,6 +1453,57 @@ void TestMerge::testMergeModified()
     QTRY_VERIFY(!modifiedSignalSpy.empty());
 }
 
+void TestMerge::testMergeHistoryWithHistoryLimit_data()
+{
+    QTest::addColumn<int>("maxItems");
+    QTest::addColumn<bool>("mergeIntoNewer");
+
+    for (const int maxItems : {10, 2, 1, -1}) {
+        QTest::addRow("maxItems=%d, into newer", maxItems) << maxItems << true;
+        QTest::addRow("maxItems=%d, into older", maxItems) << maxItems << false;
+    }
+}
+
+/**
+ * When an entry is modified in both databases, the older version must end up
+ * in the history of the merged entry, whatever the history item limit is.
+ */
+void TestMerge::testMergeHistoryWithHistoryLimit()
+{
+    QFETCH(int, maxItems);
+    QFETCH(bool, mergeIntoNewer);
+
+    QScopedPointer<Database> dbOlder(createTestDatabase());
+    dbOlder->metadata()->setHistoryMaxItems(maxItems);
+    QScopedPointer<Database> dbNewer(
+        createTestDatabaseStructureClone(dbOlder.data(), Entry::CloneIncludeHistory, Group::CloneIncludeEntries));
+    dbNewer->metadata()->setHistoryMaxItems(maxItems);
+
+    m_clock->advanceSecond(1);
+    Entry* olderEntry = dbOlder->rootGroup()->findEntryByPath("entry1");
+    olderEntry->beginUpdate();
+    olderEntry->setPassword("changed in older");
+    olderEntry->endUpdate();
+
+    m_clock->advanceSecond(1);
+    Entry* newerEntry = dbNewer->rootGroup()->findEntryByPath("entry1");
+    newerEntry->beginUpdate();
+    newerEntry->setNotes("changed in newer");
+    newerEntry->endUpdate();
+
+    m_clock->advanceSecond(1);
+    Database* target = mergeIntoNewer ? dbNewer.data() : dbOlder.data();
+    Merger merger(mergeIntoNewer ? dbOlder.data() : dbNewer.data(), target);
+    merger.merge();
+
+    Entry* merged = target->rootGroup()->findEntryByPath("entry1");
+    QVERIFY(merged);
+    QCOMPARE(merged->notes(), QString("changed in newer"));
+    QCOMPARE(merged->password(), QString());
+    QVERIFY(!merged->historyItems().isEmpty());
+    QCOMPARE(merged->historyItems().last()->password(), QString("changed in older"));
+}
+
 Database* TestMerge::createTestDatabase()
 {
     auto db = new Database();
