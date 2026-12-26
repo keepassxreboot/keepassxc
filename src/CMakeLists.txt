@@ -214,6 +214,12 @@ set(gui_SOURCES
         ../share/icons/icons.qrc
         ../share/wizard/wizard.qrc)
 
+if(KPXC_FEATURE_FIDO2)
+    list(APPEND gui_SOURCES
+            gui/Fido2KeyDialog.cpp
+            quickunlock/Fido2QuickUnlock.cpp)
+endif()
+
 if(APPLE)
     list(APPEND gui_SOURCES
             gui/osutils/macutils/DeviceListenerMac.cpp
@@ -400,6 +406,9 @@ if(WIN32)
     if (WINSDK)
         target_link_libraries(keepassxc_gui WindowsApp.lib)
     endif()
+endif()
+if(KPXC_FEATURE_FIDO2)
+    target_link_libraries(keepassxc_gui ${FIDO2_LIBRARIES})
 endif()
 
 # Main Executable Definition

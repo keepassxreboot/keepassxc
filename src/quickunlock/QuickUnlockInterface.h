@@ -18,15 +18,26 @@
 #ifndef KEEPASSXC_QUICKUNLOCKINTERFACE_H
 #define KEEPASSXC_QUICKUNLOCKINTERFACE_H
 
+#include <QObject>
 #include <QUuid>
 
-class QuickUnlockInterface
+enum class QuickUnlockProvider
 {
+    Platform,
+    Fido2,
+};
+
+class QuickUnlockInterface : public QObject
+{
+    Q_OBJECT
     Q_DISABLE_COPY(QuickUnlockInterface)
 
 public:
-    QuickUnlockInterface() = default;
-    virtual ~QuickUnlockInterface() = default;
+    explicit QuickUnlockInterface(QObject* parent = nullptr)
+        : QObject(parent)
+    {
+    }
+    ~QuickUnlockInterface() override = default;
 
     virtual bool isAvailable() const = 0;
     virtual QString errorString() const = 0;
@@ -37,6 +48,10 @@ public:
 
     virtual void reset(const QUuid& dbUuid) = 0;
     virtual void reset() = 0;
+
+signals:
+    void userInteractionRequest(const QString& message);
+    void userInteractionCompleted();
 };
 
 class NoQuickUnlock : public QuickUnlockInterface
@@ -54,5 +69,13 @@ public:
 };
 
 QuickUnlockInterface* getQuickUnlock();
+QuickUnlockInterface* getQuickUnlock(QuickUnlockProvider provider);
+QuickUnlockProvider activeQuickUnlockProvider();
+void setQuickUnlockProvider(QuickUnlockProvider provider);
+bool isQuickUnlockProviderAvailable(QuickUnlockProvider provider);
+bool isAnyQuickUnlockAvailable();
+QString quickUnlockProviderId(QuickUnlockProvider provider);
+QuickUnlockProvider quickUnlockProviderFromId(const QString& id);
+QString quickUnlockProviderDisplayName(QuickUnlockProvider provider);
 
 #endif // KEEPASSXC_QUICKUNLOCKINTERFACE_H

@@ -178,6 +178,11 @@ if(KPXC_FEATURE_FDOSECRETS)
         LIBS testsupport fdosecrets ${TEST_LIBRARIES})
 endif()
 
+if(KPXC_FEATURE_FIDO2)
+    add_unit_test(NAME testfido2quickunlock SOURCES TestFido2QuickUnlock.cpp
+        LIBS testsupport ${TEST_LIBRARIES})
+endif()
+
 if(KPXC_FEATURE_BROWSER)
     add_unit_test(NAME testbrowser SOURCES TestBrowser.cpp
         LIBS browser ${TEST_LIBRARIES})
