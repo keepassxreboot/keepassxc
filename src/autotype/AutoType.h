@@ -100,7 +100,8 @@ private:
     parseSequence(const QString& entrySequence, const Entry* entry, QString& error, bool syntaxOnly = false);
 
     QMutex m_inAutoType;
-    QMutex m_inGlobalAutoTypeDialog;
+    // The global selection dialog outlives performGlobalAutoType and runs on the GUI thread.
+    bool m_inGlobalAutoTypeDialog = false;
     AutoTypePlatformInterface* m_platform;
     static AutoType* m_instance;
 

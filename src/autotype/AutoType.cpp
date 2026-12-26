@@ -21,6 +21,7 @@
 #include <QApplication>
 #include <QDebug>
 #include <QRegularExpression>
+#include <QScopeGuard>
 
 #include "config-keepassx.h"
 
@@ -288,6 +289,14 @@ void AutoType::executeAutoTypeActions(const Entry* entry,
         return;
     }
 
+    if (!m_inAutoType.tryLock()) {
+        return;
+    }
+    auto finished = qScopeGuard([this] {
+        m_inAutoType.unlock();
+        emit autotypeFinished();
+    });
+
     QString error;
     auto actions = parseSequence(sequence, entry, error);
 
@@ -298,11 +307,6 @@ void AutoType::executeAutoTypeActions(const Entry* entry,
             MessageBox::critical(getMainWindow(), tr("Auto-Type Error"), errorMsg);
         }
         qWarning() << errorMsg;
-        emit autotypeFinished();
-        return;
-    }
-
-    if (!m_inAutoType.tryLock()) {
         return;
     }
 
@@ -379,9 +383,6 @@ void AutoType::executeAutoTypeActions(const Entry* entry,
             break;
         }
     }
-
-    m_inAutoType.unlock();
-    emit autotypeFinished();
 }
 
 /**
@@ -390,7 +391,7 @@ void AutoType::executeAutoTypeActions(const Entry* entry,
  */
 void AutoType::performAutoType(const Entry* entry)
 {
-    if (!m_platform) {
+    if (!m_platform || m_inGlobalAutoTypeDialog) {
         return;
     }
 
@@ -406,7 +407,7 @@ void AutoType::performAutoType(const Entry* entry)
  */
 void AutoType::performAutoTypeWithSequence(const Entry* entry, const QString& sequence)
 {
-    if (!m_platform) {
+    if (!m_platform || m_inGlobalAutoTypeDialog) {
         return;
     }
 
@@ -415,9 +416,10 @@ void AutoType::performAutoTypeWithSequence(const Entry* entry, const QString& se
 
 void AutoType::startGlobalAutoType(const QString& search)
 {
-    if (!m_platform) {
+    if (!m_platform || m_inGlobalAutoTypeDialog || !m_inAutoType.tryLock()) {
         return;
     }
+    m_inAutoType.unlock();
 
     // Never Auto-Type into KeePassXC itself
     if (getMainWindow() && (qApp->activeWindow() || qApp->activeModalWidget())) {
@@ -464,9 +466,11 @@ void AutoType::startGlobalAutoType(const QString& search)
  */
 void AutoType::performGlobalAutoType(const QList<QSharedPointer<Database>>& dbList, const QString& search)
 {
-    if (!m_platform || !m_inGlobalAutoTypeDialog.tryLock()) {
+    if (!m_platform || m_inGlobalAutoTypeDialog || !m_inAutoType.tryLock()) {
         return;
     }
+    m_inAutoType.unlock();
+    m_inGlobalAutoTypeDialog = true;
 
     QList<AutoTypeMatch> matchList;
     // Generate entry/sequence match list if there is a valid window title
@@ -560,8 +564,7 @@ void AutoType::resetAutoTypeState()
 {
     m_windowForGlobal = 0;
     m_windowTitleForGlobal.clear();
-    Q_UNUSED(m_inGlobalAutoTypeDialog.tryLock());
-    m_inGlobalAutoTypeDialog.unlock();
+    m_inGlobalAutoTypeDialog = false;
 }
 
 /**
