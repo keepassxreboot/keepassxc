@@ -40,6 +40,7 @@ public:
 
     void registerCredential(const QString& username,
                             const QString& relyingParty,
+                            const QString& algorithm,
                             const QList<QPointer<Entry>>& existingEntries,
                             int timeout);
     void authenticateCredential(const QList<QPointer<Entry>>& entries, const QString& relyingParty, int timeout);

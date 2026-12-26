@@ -61,6 +61,19 @@
       </widget>
      </item>
      <item>
+      <widget class="QLabel" name="algorithmLabel">
+       <property name="text">
+        <string/>
+       </property>
+       <property name="textFormat">
+        <enum>Qt::PlainText</enum>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QLabel" name="secondLabel">
        <property name="font">
         <font>

@@ -56,12 +56,15 @@ void BrowserPasskeysConfirmationDialog::showEvent(QShowEvent* event)
 
 void BrowserPasskeysConfirmationDialog::registerCredential(const QString& username,
                                                            const QString& relyingParty,
+                                                           const QString& algorithm,
                                                            const QList<QPointer<Entry>>& existingEntries,
                                                            int timeout)
 {
     m_ui->firstLabel->setText(tr("Do you want to register a passkey for:"));
     m_ui->relyingPartyLabel->setText(tr("Relying Party: %1").arg(relyingParty));
     m_ui->usernameLabel->setText(tr("Username: %1").arg(username));
+    m_ui->algorithmLabel->setText(tr("Algorithm: %1").arg(algorithm));
+    m_ui->algorithmLabel->setVisible(true);
     m_ui->updateButton->setVisible(true);
     m_ui->secondLabel->setText("");
 
@@ -88,6 +91,7 @@ void BrowserPasskeysConfirmationDialog::authenticateCredential(const QList<QPoin
     m_ui->firstLabel->setText(tr("Authenticate passkey credentials for:"));
     m_ui->relyingPartyLabel->setText(tr("Relying Party: %1").arg(relyingParty));
     m_ui->usernameLabel->setVisible(false);
+    m_ui->algorithmLabel->setVisible(false);
     m_ui->updateButton->setVisible(false);
     m_ui->secondLabel->setText("");
     updateEntriesToTable(entries);

@@ -357,6 +357,21 @@ void TestPasskeys::testCreatingAttestationObjectWithEC()
     QCOMPARE(publicKey["-3"], predefinedSecond);
 }
 
+void TestPasskeys::testAlgorithmNameFromPublicKey()
+{
+    const QList<QPair<int, QString>> algorithms = {
+        {WebAuthnAlgorithms::ES256, QStringLiteral("ES256")},
+        {WebAuthnAlgorithms::RS256, QStringLiteral("RS256")},
+        {WebAuthnAlgorithms::EDDSA, QStringLiteral("EdDSA")},
+    };
+
+    for (const auto& [algorithm, name] : algorithms) {
+        const QJsonObject credentialCreationOptions{
+            {"credTypesAndPubKeyAlgs", QJsonArray{QJsonObject{{"alg", algorithm}}}}};
+        QCOMPARE(browserPasskeys()->getAlgorithmNameFromPublicKey(credentialCreationOptions), name);
+    }
+}
+
 void TestPasskeys::testCreatingAttestationObjectWithRSA()
 {
     // Predefined values for a desired outcome
