@@ -73,6 +73,7 @@ private slots:
     void testShortcutConfig();
     void testMenuActionStates();
     void testDeleteEntryDuringModalDialog();
+    void testPasswordGeneratorCloseConfirmation();
 
 private:
     void addCannedEntries();
