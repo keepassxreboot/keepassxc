@@ -204,6 +204,10 @@ bool SymmetricCipherStream::writeBlock(bool lastBlock)
 {
     Q_ASSERT(m_streamCipher || lastBlock || (m_buffer.size() == blockSize()));
 
+    if (lastBlock && m_streamCipher && m_buffer.isEmpty()) {
+        return true;
+    }
+
     if (lastBlock && !m_streamCipher) {
         QByteArray end;
         if (!m_cipher->finish(m_buffer)) {

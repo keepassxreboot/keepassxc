@@ -39,6 +39,8 @@ private slots:
     void testChaCha20();
     void testPadding();
     void testStreamReset();
+    void testStreamFinalization_data();
+    void testStreamFinalization();
 };
 
 #endif // KEEPASSX_TESTSYMMETRICCIPHER_H

@@ -456,3 +456,54 @@ void TestSymmetricCipher::testStreamReset()
     writer.close();
     QCOMPARE(buffer.buffer().size(), 16);
 }
+
+void TestSymmetricCipher::testStreamFinalization_data()
+{
+    QTest::addColumn<SymmetricCipher::Mode>("mode");
+    QTest::addColumn<QByteArray>("iv");
+    QTest::addColumn<int>("size");
+    QTest::addColumn<bool>("reset");
+
+    for (int size : {1, 1023, 1024, 1025, 2048}) {
+        for (bool reset : {false, true}) {
+            const auto suffix = QString("%1-%2").arg(size).arg(reset ? "reset" : "close");
+            QTest::newRow(qPrintable("ChaCha20-" + suffix))
+                << SymmetricCipher::ChaCha20 << QByteArray(12, 'i') << size << reset;
+            QTest::newRow(qPrintable("Salsa20-" + suffix))
+                << SymmetricCipher::Salsa20 << QByteArray(8, 'i') << size << reset;
+            QTest::newRow(qPrintable("AES-CBC-" + suffix))
+                << SymmetricCipher::Aes256_CBC << QByteArray(16, 'i') << size << reset;
+        }
+    }
+}
+
+void TestSymmetricCipher::testStreamFinalization()
+{
+    QFETCH(SymmetricCipher::Mode, mode);
+    QFETCH(QByteArray, iv);
+    QFETCH(int, size);
+    QFETCH(bool, reset);
+
+    const QByteArray key(32, 'k');
+    const QByteArray plainText(size, 'x');
+    QBuffer buffer;
+    QVERIFY(buffer.open(QIODevice::ReadWrite));
+
+    SymmetricCipherStream writer(&buffer);
+    QVERIFY(writer.init(mode, SymmetricCipher::Encrypt, key, iv));
+    QVERIFY(writer.open(QIODevice::WriteOnly));
+    QCOMPARE(writer.write(plainText), qint64(size));
+    if (reset) {
+        QVERIFY2(writer.reset(), qPrintable(writer.errorString()));
+    }
+    const auto errorBeforeClose = writer.errorString();
+    writer.close();
+    QCOMPARE(writer.errorString(), errorBeforeClose);
+    QCOMPARE(buffer.size(), qint64(mode == SymmetricCipher::Aes256_CBC ? (size / 16 + 1) * 16 : size));
+
+    QVERIFY(buffer.seek(0));
+    SymmetricCipherStream reader(&buffer);
+    QVERIFY(reader.init(mode, SymmetricCipher::Decrypt, key, iv));
+    QVERIFY(reader.open(QIODevice::ReadOnly));
+    QCOMPARE(reader.readAll(), plainText);
+}
