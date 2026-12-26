@@ -93,6 +93,17 @@ MainWindow::MainWindow()
 
 #ifdef Q_OS_MACOS
     macUtils()->configureWindowAndHelpMenus(this, m_ui->menuHelp);
+
+    // Qt guesses the role of menu items without an explicit one from their translated text and can
+    // move them to the application menu. In Czech, "Expire Entry" matches "Quit" and several other
+    // items match "About".
+    for (const auto* menuAction : m_ui->menubar->actions()) {
+        for (auto* action : menuAction->menu()->actions()) {
+            if (action->menuRole() == QAction::TextHeuristicRole) {
+                action->setMenuRole(QAction::NoRole);
+            }
+        }
+    }
 #endif
 
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS) && !defined(QT_NO_DBUS)
