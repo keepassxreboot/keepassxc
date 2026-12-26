@@ -616,7 +616,17 @@ Group* KdbxXmlReader::parseGroup()
         group->setUuid(QUuid::createUuid());
     }
 
+    if (!group->uuid().isNull() && m_parsedGroupUuids.contains(group->uuid())) {
+        // Reusing the UUID of an earlier group would merge the two groups
+        // and can make a group its own ancestor, so give this one a new UUID
+        if (m_strictMode) {
+            raiseError(tr("Duplicate group uuid found"));
+        }
+        group->setUuid(QUuid::createUuid());
+    }
+
     if (!group->uuid().isNull()) {
+        m_parsedGroupUuids.insert(group->uuid());
         Group* tmpGroup = group;
         group = getGroup(tmpGroup->uuid());
         group->copyDataFrom(tmpGroup);

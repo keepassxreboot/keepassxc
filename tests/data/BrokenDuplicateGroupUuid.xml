@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<KeePassFile>
+	<Root>
+		<Group>
+			<UUID>lmU+9n0aeESKZvcEze+bRg==</UUID>
+			<Name>Root</Name>
+			<Group>
+				<UUID>MTExMTExMTExMTExMTExMQ==</UUID>
+				<Name>Group1</Name>
+				<Group>
+					<UUID>MjIyMjIyMjIyMjIyMjIyMg==</UUID>
+					<Name>Group2</Name>
+					<Group>
+						<UUID>MTExMTExMTExMTExMTExMQ==</UUID>
+						<Name>Group3</Name>
+					</Group>
+				</Group>
+			</Group>
+		</Group>
+	</Root>
+</KeePassFile>
