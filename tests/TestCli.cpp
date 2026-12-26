@@ -2491,4 +2491,59 @@ void TestCli::testHelp()
     List listCmd;
     execCmd(helpCmd, {"help", "ls"});
     QVERIFY(m_stdout->readAll().contains(listCmd.description.toLatin1()));
+
+    const QByteArrayList databaseHelp = {"--key-file <path>", "--no-password ", "--yubikey <", "Path of the database."};
+
+    execCmd(helpCmd, {"help", "show"});
+    auto help = m_stdout->readAll();
+    for (const auto& text : databaseHelp) {
+        QVERIFY2(help.contains(text), text);
+    }
+
+    // With an open database (interactive mode), the arguments used to unlock a database are hidden
+    Open openCmd;
+    setInput("a");
+    execCmd(openCmd, {"open", m_dbFile->fileName()});
+    QVERIFY(openCmd.currentDatabase);
+    helpCmd.currentDatabase = openCmd.currentDatabase;
+
+    execCmd(helpCmd, {"help", "show"});
+    help = m_stdout->readAll();
+    for (const auto& text : databaseHelp) {
+        QVERIFY2(!help.contains(text), text);
+    }
+    QVERIFY(help.contains("show [options] entry"));
+    QVERIFY(help.contains("Name of the entry to show."));
+    QVERIFY(help.contains("--totp"));
+    QVERIFY(!Commands::getCommand("show")->currentDatabase);
+    QVERIFY(helpCmd.currentDatabase);
+
+    // Options for the second database are still needed
+    execCmd(helpCmd, {"help", "merge"});
+    help = m_stdout->readAll();
+    QVERIFY(help.contains("merge [options] database2"));
+    QVERIFY(help.contains("--key-file-from"));
+    QVERIFY(!help.contains("--key-file <path>"));
+
+    // Open unlocks another database
+    execCmd(helpCmd, {"help", "open"});
+    help = m_stdout->readAll();
+    for (const auto& text : databaseHelp) {
+        QVERIFY2(help.contains(text), text);
+    }
+
+    // The database stays open when asking for help about the help command itself
+    auto registeredHelpCmd = Commands::getCommand("help");
+    registeredHelpCmd->currentDatabase = openCmd.currentDatabase;
+    execCmd(*registeredHelpCmd, {"help", "help"});
+    QVERIFY(registeredHelpCmd->currentDatabase);
+
+    // Help printed by the command itself, e.g., "show -h"
+    Show showCmd;
+    showCmd.currentDatabase = openCmd.currentDatabase;
+    help = showCmd.getHelpText().toUtf8();
+    QVERIFY(help.contains("show [options] entry"));
+    for (const auto& text : databaseHelp) {
+        QVERIFY2(!help.contains(text), text);
+    }
 }

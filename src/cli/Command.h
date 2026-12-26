@@ -39,6 +39,11 @@ public:
     Command();
     virtual ~Command();
     virtual int execute(const QStringList& arguments) = 0;
+    // Whether the command works on the already open database, i.e., doesn't need arguments to unlock one.
+    virtual bool usesOpenDatabase() const
+    {
+        return false;
+    }
     QString name;
     QString description;
     QSharedPointer<Database> currentDatabase;
