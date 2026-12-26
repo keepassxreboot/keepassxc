@@ -32,9 +32,11 @@
 #include "format/KeePass2.h"
 #include "format/KeePass2Reader.h"
 #include "format/KeePass2Writer.h"
+#include "keys/ChallengeResponseKey.h"
 #include "keys/CompositeKey.h"
 #include "keys/FileKey.h"
 #include "keys/PasswordKey.h"
+#include "keys/drivers/YubiKey.h"
 #include "mock/MockChallengeResponseKey.h"
 
 QTEST_GUILESS_MAIN(TestKeys)
@@ -369,4 +371,235 @@ void TestKeys::testAesKdfSeedSize_data()
     QTest::newRow("31 bytes") << 31 << false;
     QTest::newRow("32 bytes") << 32 << true;
     QTest::newRow("33 bytes") << 33 << false;
+}
+
+void TestKeys::testBackupSlots()
+{
+    const YubiKeySlot original(1000, 2);
+
+    // The original key itself is never a backup
+    const QList<YubiKeySlot> availableWithOriginal{YubiKeySlot(2000, 2), original};
+    QCOMPARE(YubiKey::backupSlots(original, availableWithOriginal), QList<YubiKeySlot>{YubiKeySlot(2000, 2)});
+
+    // Nothing available
+    QVERIFY(YubiKey::backupSlots(original, {}).isEmpty());
+
+    // Only other slot numbers available
+    const QList<YubiKeySlot> availableOtherSlots{YubiKeySlot(2000, 1), YubiKeySlot(3000, 1), YubiKeySlot(1000, 1)};
+    QVERIFY(YubiKey::backupSlots(original, availableOtherSlots).isEmpty());
+
+    // Mixed: only the same slot number, ordered by serial number
+    const QList<YubiKeySlot> availableMixed{
+        YubiKeySlot(3000, 1), YubiKeySlot(2000, 1), YubiKeySlot(3000, 2), YubiKeySlot(2000, 2)};
+    const QList<YubiKeySlot> expectedMixed{YubiKeySlot(2000, 2), YubiKeySlot(3000, 2)};
+    QCOMPARE(YubiKey::backupSlots(original, availableMixed), expectedMixed);
+
+    // Duplicates are removed
+    const QList<YubiKeySlot> availableDuplicates{YubiKeySlot(2000, 2), YubiKeySlot(2000, 2)};
+    QCOMPARE(YubiKey::backupSlots(original, availableDuplicates), QList<YubiKeySlot>{YubiKeySlot(2000, 2)});
+}
+
+void TestKeys::testChallengeResponseKeySlotUpdate()
+{
+    auto crKey = QSharedPointer<ChallengeResponseKey>::create(YubiKeySlot(1000, 2));
+    crKey->setSlotData(YubiKeySlot(2000, 1));
+    QCOMPARE(crKey->slotData(), YubiKeySlot(2000, 1));
+
+    auto compositeKey = QSharedPointer<CompositeKey>::create();
+    compositeKey->addChallengeResponseKey(crKey);
+    auto data = compositeKey->serialize();
+
+    auto compositeKeyDeserialized = QSharedPointer<CompositeKey>::create();
+    compositeKeyDeserialized->deserialize(data);
+    const auto& crKeys = compositeKeyDeserialized->challengeResponseKeys();
+    QCOMPARE(crKeys.size(), 1);
+    QCOMPARE(crKeys.first()->slotData(), YubiKeySlot(2000, 1));
+}
+
+namespace
+{
+    /**
+     * Challenge-response key with simulated hardware keys, to test unlocking with backup keys.
+     */
+    class FakeHardwareKey : public ChallengeResponseKey
+    {
+    public:
+        using ChallengeResponseKey::ChallengeResponseKey;
+
+        bool challenge(const QByteArray&) override
+        {
+            challenged.append(slotData());
+            if (failing.contains(slotData())) {
+                setLastResult(YubiKey::ChallengeResult::YCR_ERROR);
+                setError("Hardware key error");
+                return false;
+            }
+            if (!connected.contains(slotData())) {
+                setLastResult(YubiKey::ChallengeResult::YCR_KEYNOTFOUND);
+                setError("Hardware key not found");
+                return false;
+            }
+            setLastResult(YubiKey::ChallengeResult::YCR_SUCCESS);
+            return true;
+        }
+
+        /**
+         * Simulate a database unlock: challenge this key and only succeed if its slot holds the right secret.
+         */
+        bool unlock(QString& unlockError)
+        {
+            if (!challenge({})) {
+                unlockError = error();
+                return false;
+            }
+            if (!sameSecret.contains(slotData())) {
+                unlockError = "Invalid credentials";
+                return false;
+            }
+            return true;
+        }
+
+        // Slots holding the secret of the database
+        QList<YubiKeySlot> sameSecret;
+        // Slots of the connected hardware keys
+        QList<YubiKeySlot> connected;
+        // Slots detected by the last scan, they may differ from the connected slots
+        QList<YubiKeySlot> detected;
+        // Connected slots that fail to respond (e.g., touch timeout)
+        QList<YubiKeySlot> failing;
+        // Slots in the order they were challenged
+        QList<YubiKeySlot> challenged;
+        int rescans = 0;
+
+    protected:
+        bool isDetected(const YubiKeySlot& slot) override
+        {
+            return detected.contains(slot);
+        }
+
+        QList<YubiKeySlot> findBackupSlots(const YubiKeySlot& slot, bool rescan) override
+        {
+            if (rescan) {
+                ++rescans;
+                detected = connected;
+            }
+            return YubiKey::backupSlots(slot, detected);
+        }
+    };
+} // namespace
+
+void TestKeys::testBackupKeyUnlockSucceeds()
+{
+    // A successful unlock does not change the key or try the connected backup key
+    FakeHardwareKey crKey(YubiKeySlot(1000, 2));
+    crKey.connected = {YubiKeySlot(1000, 2), YubiKeySlot(2000, 2)};
+    crKey.detected = crKey.connected;
+    int unlockCalls = 0;
+    QString error = "Original error";
+    QVERIFY(crKey.unlockWithBackupKeys(
+        [&] {
+            ++unlockCalls;
+            return true;
+        },
+        error));
+    QCOMPARE(unlockCalls, 1);
+    QCOMPARE(error, QString("Original error"));
+    QCOMPARE(crKey.slotData(), YubiKeySlot(1000, 2));
+}
+
+void TestKeys::testBackupKeyNoRetryWithoutMissingKey()
+{
+    // The key was never challenged, so the failure is unrelated to a missing hardware key
+    FakeHardwareKey crKey(YubiKeySlot(1000, 2));
+    crKey.connected = {YubiKeySlot(1000, 2), YubiKeySlot(2000, 2)};
+    crKey.detected = crKey.connected;
+    int unlockCalls = 0;
+    QString error = "Original error";
+    QVERIFY(!crKey.unlockWithBackupKeys(
+        [&] {
+            ++unlockCalls;
+            return false;
+        },
+        error));
+    QCOMPARE(unlockCalls, 1);
+    QCOMPARE(error, QString("Original error"));
+    QCOMPARE(crKey.slotData(), YubiKeySlot(1000, 2));
+}
+
+void TestKeys::testBackupKeyFallback()
+{
+    QFETCH(QList<YubiKeySlot>, detected);
+    QFETCH(QList<YubiKeySlot>, connected);
+    QFETCH(QList<YubiKeySlot>, failing);
+    QFETCH(bool, unlocked);
+    QFETCH(QList<YubiKeySlot>, challenged);
+    QFETCH(YubiKeySlot, slot);
+    QFETCH(int, rescans);
+    QFETCH(QString, error);
+
+    FakeHardwareKey crKey(YubiKeySlot(1000, 2));
+    crKey.sameSecret = {YubiKeySlot(1000, 2), YubiKeySlot(2000, 2)};
+    crKey.detected = detected;
+    crKey.connected = connected;
+    crKey.failing = failing;
+
+    QString unlockError;
+    QCOMPARE(crKey.unlockWithBackupKeys([&] { return crKey.unlock(unlockError); }, unlockError), unlocked);
+    QCOMPARE(crKey.challenged, challenged);
+    QCOMPARE(crKey.slotData(), slot);
+    QCOMPARE(crKey.rescans, rescans);
+    if (!unlocked) {
+        QCOMPARE(unlockError, error);
+    }
+}
+
+void TestKeys::testBackupKeyFallback_data()
+{
+    const YubiKeySlot original(1000, 2);
+    const YubiKeySlot backup(2000, 2); // Same secret as the original
+    const YubiKeySlot other(3000, 2); // Different secret
+    const YubiKeySlot otherFirst(1500, 2); // Different secret, tried before the backup
+    const QString wrongResponse("Could not unlock with any connected hardware key. Connect the hardware key with "
+                                "serial number 1000 or unlock with your full credentials.");
+    using Slots = QList<YubiKeySlot>;
+
+    QTest::addColumn<Slots>("detected");
+    QTest::addColumn<Slots>("connected");
+    QTest::addColumn<Slots>("failing");
+    QTest::addColumn<bool>("unlocked");
+    QTest::addColumn<Slots>("challenged");
+    QTest::addColumn<YubiKeySlot>("slot");
+    QTest::addColumn<int>("rescans");
+    QTest::addColumn<QString>("error");
+
+    // clang-format off
+    QTest::newRow("Backup found by rescan after missing original")
+        << Slots{} << Slots{backup} << Slots{} << true << Slots{original, backup} << backup << 1 << QString();
+    QTest::newRow("Detected backup tried first")
+        << Slots{backup} << Slots{backup} << Slots{} << true << Slots{backup} << backup << 0 << QString();
+    QTest::newRow("Backup disconnected after scan")
+        << Slots{other} << Slots{backup} << Slots{} << true << Slots{other, backup} << backup << 1 << QString();
+    QTest::newRow("No backup connected")
+        << Slots{} << Slots{} << Slots{} << false << Slots{original} << original << 1
+        << QString("Hardware key not found");
+    QTest::newRow("Wrong backup after missing original")
+        << Slots{} << Slots{other} << Slots{} << false << Slots{original, other} << original << 1 << wrongResponse;
+    QTest::newRow("Wrong backup tried first")
+        << Slots{other} << Slots{other} << Slots{} << false << Slots{other, original} << original << 0 << wrongResponse;
+    QTest::newRow("Stop at backup error")
+        << Slots{backup, other} << Slots{backup, other} << Slots{backup} << false << Slots{backup} << original << 0
+        << QString("Hardware key error");
+    QTest::newRow("No backups after original error")
+        << Slots{original, backup} << Slots{original, backup} << Slots{original} << false << Slots{original}
+        << original << 0 << QString("Hardware key error");
+    QTest::newRow("Original disconnected after scan")
+        << Slots{original, backup} << Slots{backup} << Slots{} << true << Slots{original, backup} << backup << 0
+        << QString();
+    QTest::newRow("Wrong backup tried before right backup")
+        << Slots{otherFirst, backup} << Slots{otherFirst, backup} << Slots{} << true << Slots{otherFirst, backup}
+        << backup << 0 << QString();
+    QTest::newRow("Right backup not detected yet")
+        << Slots{other} << Slots{other, backup} << Slots{} << false << Slots{other, original} << original << 0
+        << wrongResponse;
+    // clang-format on
 }
