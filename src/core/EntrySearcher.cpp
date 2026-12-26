@@ -21,6 +21,7 @@
 #include "PasswordHealth.h"
 #include "core/Group.h"
 #include "core/Tools.h"
+#include <optional>
 
 EntrySearcher::EntrySearcher(bool caseSensitive, bool skipProtected)
     : m_caseSensitive(caseSensitive)
@@ -143,15 +144,9 @@ bool EntrySearcher::isCaseSensitive() const
 
 bool EntrySearcher::searchEntryImpl(const Entry* entry)
 {
-    // Pre-load in case they are needed
-    auto attributes_keys = entry->attributes()->customKeys();
-    auto attributes = QStringList(attributes_keys + entry->attributes()->values(attributes_keys));
-    auto attachments = QStringList(entry->attachments()->keys());
-    // Build a group hierarchy to allow searching for e.g. /group1/subgroup*
+    std::optional<QStringList> attributes;
+    std::optional<QStringList> attachments;
     QString hierarchy;
-    if (entry->group()) {
-        hierarchy = entry->group()->hierarchy().join('/').prepend("/");
-    }
 
     // By default, empty term matches every entry.
     // However when skipping protected fields, we will reject everything instead
@@ -177,10 +172,17 @@ bool EntrySearcher::searchEntryImpl(const Entry* entry)
             found = term.regex.match(entry->notes()).hasMatch();
             break;
         case Field::AttributeKV:
-            found = !attributes.filter(term.regex).empty();
+            if (!attributes) {
+                const auto keys = entry->attributes()->customKeys();
+                attributes = keys + entry->attributes()->values(keys);
+            }
+            found = !attributes->filter(term.regex).empty();
             break;
         case Field::Attachment:
-            found = !attachments.filter(term.regex).empty();
+            if (!attachments) {
+                attachments = entry->attachments()->keys();
+            }
+            found = !attachments->filter(term.regex).empty();
             break;
         case Field::AttributeValue:
             if (m_skipProtected && entry->attributes()->isProtected(term.word)) {
@@ -192,6 +194,9 @@ bool EntrySearcher::searchEntryImpl(const Entry* entry)
         case Field::Group:
             // Match against the full hierarchy if the word contains a '/' otherwise just the group name
             if (term.word.contains('/')) {
+                if (hierarchy.isNull() && entry->group()) {
+                    hierarchy = entry->group()->hierarchy().join('/').prepend("/");
+                }
                 found = term.regex.match(hierarchy).hasMatch();
             } else if (entry->group()) {
                 found = term.regex.match(entry->group()->name()).hasMatch();

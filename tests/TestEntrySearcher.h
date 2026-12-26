@@ -32,6 +32,7 @@ private slots:
     void init();
     void cleanup();
 
+    void testFieldSearch();
     void testAndConcatenationInSearch();
     void testSearch();
     void testAllAttributesAreSearched();
