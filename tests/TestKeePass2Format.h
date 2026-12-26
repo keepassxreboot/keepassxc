@@ -48,6 +48,8 @@ private slots:
     void testXmlBroken_data();
     void testXmlEmptyUuids();
     void testXmlInvalidXmlChars();
+    void testAttributeNameCollisions();
+    void testDuplicateAttributes();
     void testXmlRepairUuidHistoryItem();
 
     /**

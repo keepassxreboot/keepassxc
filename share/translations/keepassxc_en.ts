@@ -5363,10 +5363,6 @@ Line %2, column %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Duplicate custom attribute found</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Entry string key or value missing</source>
         <translation type="unfinished"></translation>
     </message>

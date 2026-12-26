@@ -23,6 +23,7 @@
 
 #include <QCoreApplication>
 #include <QMultiHash>
+#include <QSet>
 #include <QStringView>
 #include <QXmlStreamReader>
 
@@ -72,7 +73,7 @@ protected:
     virtual void parseDeletedObjects();
     virtual void parseDeletedObject();
     virtual Entry* parseEntry(bool history);
-    virtual void parseEntryString(Entry* entry);
+    virtual void parseEntryString(Entry* entry, QSet<QString>& seenKeys);
     virtual QPair<QString, QString> parseEntryBinary(Entry* entry);
     virtual void parseAutoType(Entry* entry);
     virtual void parseAutoTypeAssoc(Entry* entry);
