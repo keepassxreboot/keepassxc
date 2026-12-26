@@ -319,7 +319,9 @@ bool Database::saveAs(const QString& filePath, SaveAction action, const QString&
 
     // Add random data to prevent side-channel data deduplication attacks
     int length = Random::instance()->randomUIntRange(64, 512);
-    m_metadata->customData()->set(CustomData::RandomSlug, Random::instance()->randomArray(length).toHex());
+    // Leave the slug untimestamped, so it won't force version 4.1
+    m_metadata->customData()->setItem(
+        CustomData::RandomSlug, CustomData::CustomDataItem{Random::instance()->randomArray(length).toHex(), {}});
 
     // Prevent destructive operations while saving
     QMutexLocker locker(&m_saveMutex);
