@@ -21,6 +21,7 @@
 
 #include "core/Bootstrap.h"
 #include "core/Tools.h"
+#include "gui/Icons.h"
 #include "gui/MainWindow.h"
 #include "gui/MessageBox.h"
 #include "gui/osutils/OSUtils.h"
@@ -32,9 +33,11 @@
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QPixmapCache>
+#include <QProxyStyle>
 #include <QRegularExpression>
 #include <QSocketNotifier>
 #include <QStandardPaths>
+#include <QStyleOption>
 
 #if defined(Q_OS_UNIX)
 #include <csignal>
@@ -47,6 +50,27 @@ namespace
     constexpr int WaitTimeoutMSec = 150;
     const char BlockSizeProperty[] = "blockSize";
     int g_OriginalFontSize = 0;
+
+    /**
+     * Thin wrapper around the system style used in "classic" mode.
+     *
+     * KeePassXC replaces the application icon theme with its bundled "application" theme, so the
+     * system style resolves the QLineEdit clear button to our plain (black) SVG without recolouring,
+     * which makes it invisible on dark colour schemes. Serve the recoloured icon instead, the same
+     * way BaseStyle does for the light/dark themes. Everything else is left to the system style.
+     */
+    class ClassicStyle : public QProxyStyle
+    {
+    public:
+        QIcon standardIcon(StandardPixmap sp, const QStyleOption* opt, const QWidget* widget) const override
+        {
+            if (sp == SP_LineEditClearButton) {
+                const bool ltr = !opt || opt->direction == Qt::LeftToRight;
+                return icons()->icon(ltr ? "edit-clear-locationbar-rtl" : "edit-clear-locationbar-ltr");
+            }
+            return QProxyStyle::standardIcon(sp, opt, widget);
+        }
+    };
 } // namespace
 
 Application::Application(int& argc, char** argv)
@@ -193,6 +217,7 @@ void Application::applyTheme()
 #else
         m_darkTheme = osUtils->isDarkMode();
 #endif
+        setStyle(new ClassicStyle);
         QFile stylesheetFile(":/styles/base/classicstyle.qss");
         if (stylesheetFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
             setStyleSheet(stylesheetFile.readAll());
