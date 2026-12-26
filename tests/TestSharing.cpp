@@ -31,6 +31,7 @@
 #include "crypto/kdf/AesKdf.h"
 #include "keeshare/KeeShare.h"
 #include "keeshare/KeeShareSettings.h"
+#include "keeshare/ShareExport.h"
 #include "keeshare/ShareObserver.h"
 #include "keys/CompositeKey.h"
 #include "keys/PasswordKey.h"
@@ -204,6 +205,28 @@ void TestSharing::testReferenceValidity()
     reference.path = path;
     reference.uuid = uuid;
     QCOMPARE(reference.isValid(), valid);
+}
+
+void TestSharing::testExportWriteError()
+{
+    if (!QFile::exists("/dev/full")) {
+        QSKIP("/dev/full is required to simulate a full disk");
+    }
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("share.kdbx.share");
+    QVERIFY(QFile::link("/dev/full", path));
+
+    KeeShareSettings::Reference reference;
+    reference.type = KeeShareSettings::ExportTo;
+    reference.path = path;
+    reference.password = "share-password";
+
+    Database source;
+    const auto result = ShareExport::intoContainer(path, reference, source.rootGroup());
+    QVERIFY(result.isError());
+    QVERIFY(!result.message.isEmpty());
 }
 
 void TestSharing::testObserverRejectsInvalidReference()
