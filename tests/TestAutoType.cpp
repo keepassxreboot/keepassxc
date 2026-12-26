@@ -509,3 +509,49 @@ void TestAutoType::testAutoTypeTotp()
     // Verify that the typedchars are all numbers
     QVERIFY(re.match(typedChars).hasMatch());
 }
+
+void TestAutoType::testMainWindowConfirmation()
+{
+    QFETCH(bool, ask);
+    QFETCH(bool, skipMainWindow);
+    QFETCH(int, timeout);
+    QFETCH(qint64, msSinceActivation);
+    QFETCH(bool, expected);
+
+    config()->set(Config::Security_AutoTypeAsk, ask);
+    config()->set(Config::Security_AutoTypeSkipMainWindowConfirmation, skipMainWindow);
+    config()->set(Config::Security_AutoTypeConfirmTimeout, timeout);
+    const auto required = AutoType::isMainWindowConfirmationRequired(msSinceActivation);
+
+    config()->set(Config::Security_AutoTypeAsk, false);
+    config()->remove(Config::Security_AutoTypeSkipMainWindowConfirmation);
+    config()->remove(Config::Security_AutoTypeConfirmTimeout);
+
+    QCOMPARE(required, expected);
+}
+
+void TestAutoType::testMainWindowConfirmation_data()
+{
+    QTest::addColumn<bool>("ask");
+    QTest::addColumn<bool>("skipMainWindow");
+    QTest::addColumn<int>("timeout");
+    QTest::addColumn<qint64>("msSinceActivation");
+    QTest::addColumn<bool>("expected");
+
+    // Without a timeout only the two checkboxes count
+    QTest::newRow("ask, no timeout") << true << false << 0 << qint64(3600000) << true;
+    QTest::newRow("skip, no timeout") << true << true << 0 << qint64(3600000) << false;
+    QTest::newRow("don't ask, no timeout") << false << false << 0 << qint64(3600000) << false;
+    QTest::newRow("don't ask, no timeout, unknown") << false << false << 0 << qint64(-1) << false;
+
+    // Always asking wins over the timeout
+    QTest::newRow("ask, recent") << true << false << 10 << qint64(0) << true;
+
+    QTest::newRow("skip, recent") << true << true << 10 << qint64(9999) << false;
+    QTest::newRow("skip, at timeout") << true << true << 10 << qint64(10000) << false;
+    QTest::newRow("skip, over timeout") << true << true << 10 << qint64(10001) << true;
+    QTest::newRow("skip, unknown") << true << true << 10 << qint64(-1) << true;
+    QTest::newRow("don't ask, recent") << false << false << 10 << qint64(9999) << false;
+    QTest::newRow("don't ask, over timeout") << false << false << 10 << qint64(10001) << true;
+    QTest::newRow("don't ask, unknown") << false << false << 10 << qint64(-1) << true;
+}

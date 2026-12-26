@@ -69,6 +69,8 @@ private slots:
     void testDragAndDropKdbxFiles();
     void testSortGroups();
     void testAutoType();
+    void testAutoTypeConfirmTimeout();
+    void testAutoTypeConfirmTimeoutSetting();
     void testTrayRestoreHide();
     void testShortcutConfig();
     void testMenuActionStates();

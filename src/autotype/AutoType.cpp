@@ -779,6 +779,23 @@ AutoType::parseSequence(const QString& entrySequence, const Entry* entry, QStrin
 }
 
 /**
+ * Check if Auto-Type from the main window has to be confirmed by the user first
+ *
+ * @param msSinceActivation milliseconds since the user switched to KeePassXC, negative if unknown
+ */
+bool AutoType::isMainWindowConfirmationRequired(qint64 msSinceActivation)
+{
+    if (config()->get(Config::Security_AutoTypeAsk).toBool()
+        && !config()->get(Config::Security_AutoTypeSkipMainWindowConfirmation).toBool()) {
+        return true;
+    }
+
+    // The longer ago the switch, the less likely the user remembers which window will be typed into
+    const auto timeout = config()->get(Config::Security_AutoTypeConfirmTimeout).toInt();
+    return timeout > 0 && (msSinceActivation < 0 || msSinceActivation > timeout * 1000LL);
+}
+
+/**
  * Verify if the syntax of an autotype sequence is correct and doesn't have invalid parameters
  */
 bool AutoType::verifyAutoTypeSyntax(const QString& sequence, const Entry* entry, QString& error)

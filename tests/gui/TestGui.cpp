@@ -25,6 +25,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -66,6 +67,7 @@
 #include "gui/tag/TagsEdit.h"
 #include "gui/wizard/NewDatabaseWizard.h"
 #include "keys/FileKey.h"
+#include "mock/MockClock.h"
 #include "mock/MockRemoteProcess.h"
 
 #define TEST_MODAL_NO_WAIT(TEST_CODE)                                                                                  \
@@ -2120,6 +2122,99 @@ void TestGui::testSortGroups()
     QCOMPARE(subChildren[1]->name(), QString("Facebook"));
     QCOMPARE(subChildren[2]->name(), QString("eBay"));
     QCOMPARE(subChildren[3]->name(), QString("Amazon"));
+}
+
+void TestGui::testAutoTypeConfirmTimeout()
+{
+    config()->set(Config::Security_AutoTypeAsk, false);
+
+    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
+    clickIndex(entryView->model()->index(0, 1), entryView, Qt::LeftButton);
+    QVERIFY(m_dbWidget->currentSelectedEntry());
+
+    auto* clock = new MockClock();
+    MockClock::setup(clock);
+    const auto clockGuard = qScopeGuard([] { MockClock::teardown(); });
+
+    auto switchAway = [] { emit qApp->applicationStateChanged(Qt::ApplicationInactive); };
+    auto switchBack = [] { emit qApp->applicationStateChanged(Qt::ApplicationActive); };
+    auto isAsked = [this] {
+        bool asked = false;
+        QTimer timer;
+        connect(&timer, &QTimer::timeout, this, [&asked] {
+            if (auto* msgBox = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                asked |= msgBox->windowTitle() == "Confirm Auto-Type";
+                msgBox->reject();
+            }
+        });
+        timer.start(10);
+        // Use an invalid sequence to never type anything or hide the main window
+        m_dbWidget->performAutoType("{INVALID");
+        return asked;
+    };
+
+    switchAway();
+    clock->advanceSecond(60);
+    switchBack();
+    clock->advanceSecond(11);
+
+    // Disabled by default
+    QVERIFY(!isAsked());
+
+    // Asks again and again, our own dialog does not count as a window switch
+    config()->set(Config::Security_AutoTypeConfirmTimeout, 10);
+    QVERIFY(isAsked());
+    QVERIFY(isAsked());
+    switchAway();
+    switchBack();
+    QVERIFY(isAsked());
+
+    // Does not ask right after coming back from another window
+    switchAway();
+    clock->advanceSecond(1);
+    QVERIFY(isAsked());
+    switchBack();
+    QVERIFY(!isAsked());
+    clock->advanceSecond(10);
+    QVERIFY(!isAsked());
+    clock->advanceSecond(1);
+    QVERIFY(isAsked());
+
+    // Same if only the main window is excluded from the confirmation
+    config()->set(Config::Security_AutoTypeAsk, true);
+    config()->set(Config::Security_AutoTypeSkipMainWindowConfirmation, true);
+    QVERIFY(isAsked());
+    switchAway();
+    clock->advanceSecond(1);
+    switchBack();
+    QVERIFY(!isAsked());
+}
+
+void TestGui::testAutoTypeConfirmTimeoutSetting()
+{
+    triggerAction("actionSettings");
+    auto* settingsWidget = m_mainWindow->findChild<ApplicationSettingsWidget*>();
+    auto* ask = settingsWidget->findChild<QCheckBox*>("autoTypeAskCheckBox");
+    auto* skip = settingsWidget->findChild<QCheckBox*>("autoTypeSkipMainWindowConfirmationCheckBox");
+    auto* timeout = settingsWidget->findChild<QSpinBox*>("autoTypeConfirmTimeoutSpinBox");
+    QVERIFY(ask && skip && timeout);
+    QCOMPARE(timeout->value(), 0);
+
+    // Only available if main window Auto-Type is not always confirmed
+    ask->setChecked(true);
+    skip->setChecked(false);
+    QVERIFY(!timeout->isEnabledTo(settingsWidget));
+    skip->setChecked(true);
+    QVERIFY(timeout->isEnabledTo(settingsWidget));
+    skip->setChecked(false);
+    ask->setChecked(false);
+    QVERIFY(timeout->isEnabledTo(settingsWidget));
+
+    timeout->setValue(30);
+    auto* buttonBox = settingsWidget->findChild<QDialogButtonBox*>("buttonBox");
+    QVERIFY(buttonBox);
+    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    QCOMPARE(config()->get(Config::Security_AutoTypeConfirmTimeout).toInt(), 30);
 }
 
 void TestGui::testTrayRestoreHide()
