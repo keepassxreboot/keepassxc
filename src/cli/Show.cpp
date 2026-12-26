@@ -68,7 +68,7 @@ int Show::executeWithDatabase(QSharedPointer<Database> database, QSharedPointer<
     bool showAllAttributes = parser->isSet(Show::AllAttributesOption);
     QStringList attributes = parser->values(Show::AttributesOption);
 
-    Entry* entry = database->rootGroup()->findEntryByPath(entryPath);
+    Entry* entry = Utils::findEntry(database->rootGroup(), entryPath);
     if (!entry) {
         err << QObject::tr("Could not find entry with path %1.").arg(entryPath) << Qt::endl;
         return EXIT_FAILURE;

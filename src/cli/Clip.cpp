@@ -93,7 +93,7 @@ int Clip::executeWithDatabase(QSharedPointer<Database> database, QSharedPointer<
         entryPath = args.at(1);
     }
 
-    auto* entry = database->rootGroup()->findEntryByPath(entryPath);
+    auto* entry = Utils::findEntry(database->rootGroup(), entryPath);
     if (!entry) {
         err << QObject::tr("Entry %1 not found.").arg(entryPath) << Qt::endl;
         return EXIT_FAILURE;
