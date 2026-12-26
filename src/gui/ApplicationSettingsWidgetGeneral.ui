@@ -949,6 +949,16 @@
                </widget>
               </item>
               <item>
+               <widget class="QCheckBox" name="compactSearchesCheckBox">
+                <property name="toolTip">
+                 <string>Replace the title and the built-in search rows above the tags with a row of icon buttons</string>
+                </property>
+                <property name="text">
+                 <string>Show built-in searches as icons</string>
+                </property>
+               </widget>
+              </item>
+              <item>
                <widget class="QCheckBox" name="minimizeOnCloseCheckBox">
                 <property name="text">
                  <string>Minimize instead of app exit</string>
@@ -1631,6 +1641,7 @@
   <tabstop>menubarShowCheckBox</tabstop>
   <tabstop>colorPasswordsCheckBox</tabstop>
   <tabstop>monospaceNotesCheckBox</tabstop>
+  <tabstop>compactSearchesCheckBox</tabstop>
   <tabstop>minimizeOnCloseCheckBox</tabstop>
   <tabstop>systrayShowCheckBox</tabstop>
   <tabstop>trayIconAppearance</tabstop>

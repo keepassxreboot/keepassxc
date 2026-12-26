@@ -34,6 +34,7 @@
 #include <QTableWidget>
 #include <QTest>
 #include <QToolBar>
+#include <QToolButton>
 
 #include "config-keepassx-tests.h"
 #include "core/PasswordHealth.h"
@@ -63,6 +64,7 @@
 #include "gui/group/GroupModel.h"
 #include "gui/group/GroupView.h"
 #include "gui/remote/RemoteHandler.h"
+#include "gui/tag/TagView.h"
 #include "gui/tag/TagsEdit.h"
 #include "gui/wizard/NewDatabaseWizard.h"
 #include "keys/FileKey.h"
@@ -1395,6 +1397,59 @@ void TestGui::testSearch()
     // Cancel search, should return to normal view
     QTest::keyClick(m_mainWindow.data(), Qt::Key_Escape);
     QTRY_COMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+}
+
+void TestGui::testCompactSearches()
+{
+    addCannedEntries();
+
+    auto* tagView = m_dbWidget->findChild<TagView*>("tagView");
+    auto* buttons = m_dbWidget->findChild<QWidget*>("tagSearchButtons");
+    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
+    QVERIFY(tagView);
+    QVERIFY(buttons);
+    const auto defaultRows = tagView->model()->rowCount();
+
+    // Off by default: built-in searches are rows in the tag view and the buttons are hidden
+    QVERIFY(!config()->get(Config::GUI_CompactSearches).toBool());
+    QVERIFY(buttons->isHidden());
+    QCOMPARE(tagView->model()->index(0, 0).data(Qt::UserRole).toString(), QString(""));
+
+    // Enabling the setting replaces the five built-in rows with buttons
+    config()->set(Config::GUI_CompactSearches, true);
+    QVERIFY(!buttons->isHidden());
+    QCOMPARE(tagView->model()->rowCount(), defaultRows - 5);
+    for (int row = 0; row < tagView->model()->rowCount(); ++row) {
+        QVERIFY(!tagView->model()->index(row, 0).data(Qt::UserRole).toString().startsWith("is:"));
+    }
+
+    auto clickSearch = [this](const QString& name) {
+        auto* button = m_dbWidget->findChild<QToolButton*>(name);
+        QVERIFY(button);
+        QVERIFY(!button->toolTip().isEmpty());
+        QTest::mouseClick(button, Qt::LeftButton);
+    };
+
+    clickSearch("tagAllEntriesButton");
+    QTRY_COMPARE(m_dbWidget->getCurrentSearch(), QString("*"));
+    QTRY_COMPARE(entryView->model()->rowCount(), m_db->rootGroup()->entriesRecursive().size());
+
+    clickSearch("tagExpiredButton");
+    QTRY_COMPARE(m_dbWidget->getCurrentSearch(), QString("is:expired"));
+
+    clickSearch("tagWeakPasswordsButton");
+    QTRY_COMPARE(m_dbWidget->getCurrentSearch(), QString("is:weak"));
+
+    clickSearch("tagTotpButton");
+    QTRY_COMPARE(m_dbWidget->getCurrentSearch(), QString("has:totp"));
+
+    clickSearch("tagClearSearchButton");
+    QTRY_VERIFY(!m_dbWidget->isSearchActive());
+
+    // Disabling it again restores the original rows
+    config()->set(Config::GUI_CompactSearches, false);
+    QVERIFY(buttons->isHidden());
+    QCOMPARE(tagView->model()->rowCount(), defaultRows);
 }
 
 void TestGui::testDeleteEntry()

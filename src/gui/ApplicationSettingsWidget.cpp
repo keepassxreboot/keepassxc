@@ -120,6 +120,7 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
         {Config::AutoGeneratePasswordForNewEntries, m_generalUi->autoGeneratePasswordForNewEntriesCheckBox},
         {Config::GUI_MovableToolbar, m_generalUi->toolbarMovableCheckBox},
         {Config::GUI_MonospaceNotes, m_generalUi->monospaceNotesCheckBox},
+        {Config::GUI_CompactSearches, m_generalUi->compactSearchesCheckBox},
         {Config::GUI_ColorPasswords, m_generalUi->colorPasswordsCheckBox},
         {Config::GUI_ShowTrayIcon, m_generalUi->systrayShowCheckBox},
         {Config::GUI_MinimizeToTray, m_generalUi->systrayMinimizeToTrayCheckBox},

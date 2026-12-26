@@ -668,6 +668,14 @@
         <source>Show autocomplete suggestions for username and additional attributes</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Replace the title and the built-in search rows above the tags with a row of icon buttons</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show built-in searches as icons</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ApplicationSettingsWidgetSecurity</name>

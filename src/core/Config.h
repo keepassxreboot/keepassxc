@@ -102,6 +102,7 @@ public:
         GUI_HidePasswords,
         GUI_ColorPasswords,
         GUI_MonospaceNotes,
+        GUI_CompactSearches,
         GUI_ApplicationTheme,
         GUI_CompactMode,
         GUI_CheckForUpdates,
