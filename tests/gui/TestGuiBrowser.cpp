@@ -29,8 +29,10 @@
 #include <QTest>
 #include <QToolBar>
 
+#include "browser/BrowserPasskeysConfirmationDialog.h"
 #include "browser/BrowserService.h"
 #include "config-keepassx-tests.h"
+#include "core/Entry.h"
 #include "crypto/Crypto.h"
 #include "gui/DatabaseTabWidget.h"
 #include "gui/FileDialog.h"
@@ -132,6 +134,52 @@ void TestGuiBrowser::cleanup()
 void TestGuiBrowser::cleanupTestCase()
 {
     m_dbFile->remove();
+}
+
+void TestGuiBrowser::testPasskeyConfirmationSelection()
+{
+    Entry first;
+    first.setTitle("First");
+    Entry second;
+    second.setTitle("Second");
+    const QList<QPointer<Entry>> entries{&first, &second};
+
+    BrowserPasskeysConfirmationDialog authenticate;
+    authenticate.authenticateCredential(entries, "example.com", 60000);
+    auto* table = authenticate.findChild<QTableWidget*>("credentialsTable");
+    QVERIFY(table);
+    QVERIFY(table->item(0, 0)->isSelected());
+    QCOMPARE(authenticate.getSelectedEntry().data(), &first);
+    authenticate.show();
+    QTest::mouseClick(authenticate.findChild<QPushButton*>("confirmButton"), Qt::LeftButton);
+    QCOMPARE(authenticate.result(), int(QDialog::Accepted));
+    QCOMPARE(authenticate.getSelectedEntry().data(), &first);
+
+    BrowserPasskeysConfirmationDialog chooseAnother;
+    chooseAnother.authenticateCredential(entries, "example.com", 60000);
+    chooseAnother.show();
+    auto* otherTable = chooseAnother.findChild<QTableWidget*>("credentialsTable");
+    QVERIFY(otherTable);
+    QTest::mouseClick(otherTable->viewport(),
+                      Qt::LeftButton,
+                      Qt::NoModifier,
+                      otherTable->visualItemRect(otherTable->item(1, 0)).center());
+    QTest::mouseClick(chooseAnother.findChild<QPushButton*>("confirmButton"), Qt::LeftButton);
+    QCOMPARE(chooseAnother.result(), int(QDialog::Accepted));
+    QCOMPARE(chooseAnother.getSelectedEntry().data(), &second);
+
+    BrowserPasskeysConfirmationDialog update;
+    update.registerCredential("user", "example.com", entries, 60000);
+    QCOMPARE(update.getSelectedEntry().data(), &first);
+    update.show();
+    QTest::mouseClick(update.findChild<QPushButton*>("updateButton"), Qt::LeftButton);
+    QCOMPARE(update.result(), int(QDialog::Accepted));
+    QVERIFY(update.isPasskeyUpdated());
+    QCOMPARE(update.getSelectedEntry().data(), &first);
+
+    BrowserPasskeysConfirmationDialog empty;
+    empty.authenticateCredential({}, "example.com", 60000);
+    QVERIFY(!empty.getSelectedEntry());
 }
 
 void TestGuiBrowser::testEntrySettings()

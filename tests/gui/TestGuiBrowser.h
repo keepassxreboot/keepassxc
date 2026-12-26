@@ -41,6 +41,7 @@ private slots:
     void testAdditionalURLs();
     void testGetDatabaseGroups();
     void testAccessConfirmDialogRejection();
+    void testPasskeyConfirmationSelection();
 
 private:
     void triggerAction(const QString& name);
