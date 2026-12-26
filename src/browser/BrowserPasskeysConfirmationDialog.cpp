@@ -155,7 +155,7 @@ void BrowserPasskeysConfirmationDialog::updateEntriesToTable(const QList<QPointe
         m_ui->credentialsTable->setItem(row, 0, item);
 
         if (row == 0) {
-            item->setSelected(true);
+            m_ui->credentialsTable->setCurrentItem(item);
         }
 
         ++row;
