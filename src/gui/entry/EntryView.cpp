@@ -20,13 +20,17 @@
 
 #include <QAccessible>
 #include <QActionGroup>
+#include <QBitArray>
+#include <QDataStream>
 #include <QDrag>
 #include <QGuiApplication>
+#include <QHash>
 #include <QHeaderView>
 #include <QListWidget>
 #include <QMenu>
 #include <QPainter>
 #include <QShortcut>
+#include <QStandardItemModel>
 #include <QStyledItemDelegate>
 #include <QWindow>
 
@@ -34,6 +38,59 @@
 #include "gui/SortFilterHideProxyModel.h"
 
 #define ICON_ONLY_SECTION_SIZE 26
+#define DEFAULT_TAGS_SECTION_SIZE 140
+
+namespace
+{
+constexpr int HEADER_STATE_VERSION_MARKER = 0xff;
+
+// Reads the section count stored in a QHeaderView state blob. QHeaderViewPrivate::read()
+// ignores this field for compatibility, but it is the only reliable way to distinguish a
+// state saved with fewer sections from a currently compatible one.
+bool readSavedSectionCount(const QByteArray& state, int& sectionCount)
+{
+    if (state.isEmpty()) {
+        return false;
+    }
+
+    for (const auto dataStreamVersion : {QDataStream::Qt_5_0, QDataStream::Qt_6_0}) {
+        QByteArray data = state;
+        QDataStream stream(&data, QIODevice::ReadOnly);
+        stream.setVersion(dataStreamVersion);
+
+        int marker = 0;
+        int version = 0;
+        stream >> marker >> version;
+        if (stream.status() != QDataStream::Ok || marker != HEADER_STATE_VERSION_MARKER || version != 0) {
+            continue;
+        }
+
+        int orientation = 0;
+        int sortIndicatorOrder = 0;
+        int sortIndicatorSection = 0;
+        bool sortIndicatorShown = false;
+        QList<int> visualIndices;
+        QList<int> logicalIndices;
+        QBitArray hiddenSections;
+        QHash<int, int> hiddenSectionSizes;
+        int length = 0;
+        int count = 0;
+
+        stream >> orientation >> sortIndicatorOrder >> sortIndicatorSection >> sortIndicatorShown;
+        stream >> visualIndices >> logicalIndices;
+        stream >> hiddenSections >> hiddenSectionSizes;
+        stream >> length >> count;
+
+        if (stream.status() == QDataStream::Ok && length >= 0 && count > 0) {
+            sectionCount = count;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+} // namespace
 
 class PasswordStrengthItemDelegate : public QStyledItemDelegate
 {
@@ -103,6 +160,8 @@ EntryView::EntryView(QWidget* parent)
     // column index as data
     m_columnActions = new QActionGroup(this);
     m_columnActions->setExclusive(false);
+    QAction* urlAction = nullptr;
+    QAction* tagsAction = nullptr;
     for (int visualIndex = 0; visualIndex < header()->count(); ++visualIndex) {
         int logicalIndex = header()->logicalIndex(visualIndex);
         auto caption = m_model->headerData(logicalIndex, Qt::Horizontal, Qt::DisplayRole);
@@ -118,6 +177,29 @@ EntryView::EntryView(QWidget* parent)
         action->setCheckable(true);
         action->setData(logicalIndex);
         m_columnActions->addAction(action);
+        if (logicalIndex == EntryModel::Url) {
+            urlAction = action;
+        } else if (logicalIndex == EntryModel::Tags) {
+            tagsAction = action;
+        }
+    }
+
+    // Keep Tags immediately after Url and before Notes in the header menu, matching the
+    // default/migrated column placement without changing logical column indices.
+    if (urlAction && tagsAction) {
+        const auto menuActions = m_headerMenu->actions();
+        const int urlPosition = menuActions.indexOf(urlAction);
+        QAction* nextAction = urlPosition >= 0 && urlPosition + 1 < menuActions.size()
+                                  ? menuActions.at(urlPosition + 1)
+                                  : nullptr;
+        if (nextAction != tagsAction) {
+            m_headerMenu->removeAction(tagsAction);
+            if (nextAction) {
+                m_headerMenu->insertAction(nextAction, tagsAction);
+            } else {
+                m_headerMenu->addAction(tagsAction);
+            }
+        }
     }
     connect(m_columnActions, SIGNAL(triggered(QAction*)), this, SLOT(toggleColumnVisibility(QAction*)));
 
@@ -127,15 +209,7 @@ EntryView::EntryView(QWidget* parent)
     m_headerMenu->addSeparator();
     m_headerMenu->addAction(tr("Reset to defaults"), this, SLOT(resetViewToDefaults()));
 
-    header()->setDefaultSectionSize(100);
-    header()->setStretchLastSection(false);
-    header()->setContextMenuPolicy(Qt::CustomContextMenu);
-
-    connect(header(), SIGNAL(customContextMenuRequested(QPoint)), SLOT(showHeaderMenu(QPoint)));
-    connect(header(), SIGNAL(sectionCountChanged(int, int)), SIGNAL(viewStateChanged()));
-    connect(header(), SIGNAL(sectionMoved(int, int, int)), SIGNAL(viewStateChanged()));
-    connect(header(), SIGNAL(sectionResized(int, int, int)), SIGNAL(viewStateChanged()));
-    connect(header(), SIGNAL(sortIndicatorChanged(int, Qt::SortOrder)), SLOT(sortIndicatorChanged(int, Qt::SortOrder)));
+    configureHeader();
 }
 
 void EntryView::contextMenuShortcutPressed()
@@ -336,13 +410,184 @@ QByteArray EntryView::viewState() const
  */
 bool EntryView::setViewState(const QByteArray& state)
 {
+    const int currentSectionCount = header()->count();
+    int savedSectionCount = 0;
+    if (!readSavedSectionCount(state, savedSectionCount) || savedSectionCount > currentSectionCount) {
+        // Empty, malformed or newer states cannot be restored safely; fall back to clean defaults.
+        resetHeaderToDefaults();
+        return false;
+    }
+
+    if (savedSectionCount < currentSectionCount) {
+        if (!migrateHeaderState(state, savedSectionCount)) {
+            resetHeaderToDefaults();
+            return false;
+        }
+        return true;
+    }
+
     // Reset to unsorted first (https://bugreports.qt.io/browse/QTBUG-86694)
     header()->setSortIndicator(-1, Qt::AscendingOrder);
     bool status = header()->restoreState(state);
+    if (!status) {
+        resetHeaderToDefaults();
+        return false;
+    }
     resetFixedColumns();
-    m_columnsNeedRelayout = state.isEmpty();
+    m_columnsNeedRelayout = false;
     onHeaderChanged();
     return status;
+}
+
+void EntryView::configureHeader()
+{
+    auto* headerView = header();
+    headerView->setDefaultSectionSize(100);
+    headerView->setStretchLastSection(false);
+    headerView->setContextMenuPolicy(Qt::CustomContextMenu);
+
+    connect(headerView, SIGNAL(customContextMenuRequested(QPoint)), SLOT(showHeaderMenu(QPoint)));
+    connect(headerView, SIGNAL(sectionCountChanged(int, int)), SIGNAL(viewStateChanged()));
+    connect(headerView, SIGNAL(sectionMoved(int, int, int)), SIGNAL(viewStateChanged()));
+    connect(headerView, SIGNAL(sectionResized(int, int, int)), SIGNAL(viewStateChanged()));
+    connect(headerView,
+            SIGNAL(sortIndicatorChanged(int, Qt::SortOrder)),
+            SLOT(sortIndicatorChanged(int, Qt::SortOrder)));
+}
+
+void EntryView::recreateHeader()
+{
+    auto* oldHeader = header();
+    const auto alignment = oldHeader ? oldHeader->defaultAlignment() : (Qt::AlignLeft | Qt::AlignVCenter);
+    auto* newHeader = new QHeaderView(Qt::Horizontal, this);
+    newHeader->setDefaultAlignment(alignment);
+    newHeader->setSectionsMovable(true);
+    // Install an unsorted indicator before QTreeView::setSortingEnabled() runs on the new header.
+    newHeader->setSortIndicator(-1, Qt::AscendingOrder);
+
+    m_lastIndex = -1;
+    m_lastOrder = Qt::AscendingOrder;
+    QTreeView::setHeader(newHeader);
+    configureHeader();
+}
+
+void EntryView::resetHeaderToDefaults()
+{
+    recreateHeader();
+    resetViewToDefaults();
+    resetFixedColumns();
+    m_columnsNeedRelayout = true;
+}
+
+bool EntryView::applyDecodedHeaderState(QHeaderView& decodedHeader, int decodedSectionCount)
+{
+    if (decodedSectionCount <= 0 || decodedSectionCount > header()->count()) {
+        return false;
+    }
+
+    // Force pending auto-resize layout before reading section widths and modes.
+    decodedHeader.length();
+
+    QList<int> visualToLogical;
+    QList<int> widths;
+    QList<QHeaderView::ResizeMode> modes;
+    QList<bool> hidden;
+    QBitArray seen(decodedSectionCount);
+    for (int visual = 0; visual < decodedSectionCount; ++visual) {
+        const int logical = decodedHeader.logicalIndex(visual);
+        if (logical < 0 || logical >= decodedSectionCount || seen.testBit(logical)) {
+            return false;
+        }
+        seen.setBit(logical);
+        visualToLogical.append(logical);
+    }
+
+    int sortSection = decodedHeader.sortIndicatorSection();
+    const Qt::SortOrder sortOrder = decodedHeader.sortIndicatorOrder();
+    for (int logical = 0; logical < decodedSectionCount; ++logical) {
+        const bool sectionHidden = decodedHeader.isSectionHidden(logical);
+        if (sectionHidden) {
+            decodedHeader.showSection(logical);
+        }
+        widths.append(decodedHeader.sectionSize(logical));
+        modes.append(decodedHeader.sectionResizeMode(logical));
+        hidden.append(sectionHidden);
+        if (sectionHidden) {
+            decodedHeader.hideSection(logical);
+        }
+    }
+
+    recreateHeader();
+    auto* headerView = header();
+    headerView->setMinimumSectionSize(1);
+
+    for (int visual = 0; visual < decodedSectionCount; ++visual) {
+        const int logical = visualToLogical.at(visual);
+        const int currentVisual = headerView->visualIndex(logical);
+        if (currentVisual != visual) {
+            headerView->moveSection(currentVisual, visual);
+        }
+    }
+
+    for (int logical = 0; logical < decodedSectionCount; ++logical) {
+        headerView->setSectionResizeMode(logical, modes.at(logical));
+        if (widths.at(logical) > 0) {
+            headerView->resizeSection(logical, widths.at(logical));
+        }
+        headerView->setSectionHidden(logical, hidden.at(logical));
+    }
+
+    // Columns absent from the saved state are hidden by default. A newly introduced Tags
+    // column is placed right after Url in the saved visual order (falling back to the end
+    // if Url itself is absent), with a moderate width so showing it makes it visible.
+    // For a current-schema state this loop is empty, so Tags keeps its saved visibility,
+    // position and width.
+    const bool tagsAppended = decodedSectionCount <= EntryModel::Tags && EntryModel::Tags < headerView->count();
+    for (int logical = decodedSectionCount; logical < headerView->count(); ++logical) {
+        headerView->hideSection(logical);
+    }
+    if (tagsAppended) {
+        if (EntryModel::Url < decodedSectionCount) {
+            const int urlVisual = headerView->visualIndex(EntryModel::Url);
+            const int tagsVisual = headerView->visualIndex(EntryModel::Tags);
+            if (urlVisual >= 0 && tagsVisual >= 0) {
+                headerView->moveSection(tagsVisual, urlVisual + 1);
+            }
+        }
+        headerView->resizeSection(EntryModel::Tags, DEFAULT_TAGS_SECTION_SIZE);
+    }
+
+    if (sortSection >= 0 && sortSection < decodedSectionCount) {
+        headerView->setSortIndicator(sortSection, sortOrder);
+    }
+
+    resetFixedColumns();
+    m_columnsNeedRelayout = false;
+    onHeaderChanged();
+    headerView->length();
+    return true;
+}
+
+bool EntryView::migrateHeaderState(const QByteArray& state, int savedSectionCount)
+{
+    if (savedSectionCount <= 0 || savedSectionCount >= header()->count()) {
+        return false;
+    }
+
+    // QHeaderViewPrivate::read() appends missing sections when restoring an older state with
+    // fewer sections than the model, but it fails to update length and section positions for
+    // the appended sections. Decode the saved state against a matching temporary header,
+    // then apply the compatible layout to a freshly created header for the current model.
+    QHeaderView decodedHeader(Qt::Horizontal);
+    QStandardItemModel decodedModel(0, savedSectionCount, &decodedHeader);
+    decodedHeader.setModel(&decodedModel);
+    decodedHeader.setStretchLastSection(false);
+    decodedHeader.setSectionsMovable(true);
+    if (!decodedHeader.restoreState(state)) {
+        return false;
+    }
+
+    return applyDecodedHeaderState(decodedHeader, savedSectionCount);
 }
 
 /**
@@ -487,6 +732,7 @@ void EntryView::resetViewToDefaults()
     header()->hideSection(EntryModel::PasswordStrength);
     header()->hideSection(EntryModel::Color);
     header()->hideSection(EntryModel::ParentGroupPath);
+    header()->hideSection(EntryModel::Tags);
     onHeaderChanged();
 
     // Reset column order to logical indices
@@ -497,6 +743,11 @@ void EntryView::resetViewToDefaults()
     // Reorder some columns
     header()->moveSection(header()->visualIndex(EntryModel::Paperclip), 1);
     header()->moveSection(header()->visualIndex(EntryModel::Totp), 2);
+
+    // Place hidden Tags right after Url (same order as the entry edit form) with a moderate
+    // width so showing it from the header menu makes it visible without excessive scrolling.
+    header()->moveSection(header()->visualIndex(EntryModel::Tags), header()->visualIndex(EntryModel::Url) + 1);
+    header()->resizeSection(EntryModel::Tags, DEFAULT_TAGS_SECTION_SIZE);
 
     // Sort by title or group (depending on the mode)
     m_sortModel->sort(EntryModel::Title, Qt::AscendingOrder);

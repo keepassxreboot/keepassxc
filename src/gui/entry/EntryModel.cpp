@@ -117,7 +117,7 @@ int EntryModel::columnCount(const QModelIndex& parent) const
         return 0;
     }
 
-    return 17;
+    return 18;
 }
 
 QVariant EntryModel::data(const QModelIndex& index, int role) const
@@ -232,13 +232,17 @@ QVariant EntryModel::data(const QModelIndex& index, int role) const
 
             return result;
         }
-        case Color:
+        case Color: {
             QColor backgroundColor;
             backgroundColor.setNamedColor(entry->backgroundColor());
             if (backgroundColor.isValid()) {
                 result = "▍";
                 return result;
             }
+            break;
+        }
+        case Tags:
+            return entry->tagList().join(", ");
         }
     } else if (role == Qt::UserRole) { // Qt::UserRole is used as sort role, see EntryView::EntryView()
         switch (index.column()) {
@@ -358,7 +362,9 @@ QVariant EntryModel::data(const QModelIndex& index, int role) const
             }
         }
     } else if (role == Qt::ToolTipRole) {
-        if (index.column() == PasswordStrength && !entry->password().isEmpty() && !entry->excludeFromReports()) {
+        if (index.column() == Tags) {
+            return entry->tagList().join(", ");
+        } else if (index.column() == PasswordStrength && !entry->password().isEmpty() && !entry->excludeFromReports()) {
             return entry->passwordHealth()->scoreReason();
         }
     }
@@ -396,6 +402,8 @@ QVariant EntryModel::headerData(int section, Qt::Orientation orientation, int ro
             return tr("Attachments");
         case Size:
             return tr("Size");
+        case Tags:
+            return tr("Tags");
         }
 
     } else if (role == Qt::DecorationRole) {
@@ -435,6 +443,8 @@ QVariant EntryModel::headerData(int section, Qt::Orientation orientation, int ro
             return tr("Attached files");
         case Size:
             return tr("Entry size");
+        case Tags:
+            return tr("Entry tags");
         case Paperclip:
             return tr("Has attachments");
         case Totp:

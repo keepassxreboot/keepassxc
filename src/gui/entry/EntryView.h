@@ -26,6 +26,7 @@
 class Entry;
 class EntryModel;
 class Group;
+class QHeaderView;
 class SortFilterHideProxyModel;
 class QActionGroup;
 
@@ -75,6 +76,11 @@ private slots:
     void jumpToGroupShortcut();
 
 private:
+    void configureHeader();
+    void recreateHeader();
+    void resetHeaderToDefaults();
+    bool applyDecodedHeaderState(QHeaderView& decodedHeader, int decodedSectionCount);
+    bool migrateHeaderState(const QByteArray& state, int savedSectionCount);
     void resetFixedColumns();
     bool isColumnHidden(int logicalIndex);
     void onHeaderChanged();
