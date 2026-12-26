@@ -22,6 +22,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QDialog>
+#include <QListView>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
@@ -1395,6 +1396,60 @@ void TestGui::testSearch()
     // Cancel search, should return to normal view
     QTest::keyClick(m_mainWindow.data(), Qt::Key_Escape);
     QTRY_COMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+}
+
+void TestGui::testNewEntryFromTag()
+{
+    // Adds an entry tagged with "testTag"
+    addCannedEntries();
+
+    auto* toolBar = m_mainWindow->findChild<QToolBar*>("toolBar");
+    auto* entryNewWidget = toolBar->widgetForAction(m_mainWindow->findChild<QAction*>("actionEntryNew"));
+    auto* searchTextEdit = toolBar->findChild<SearchWidget*>("SearchWidget")->findChild<QLineEdit*>("searchEdit");
+    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
+    auto* tagView = m_dbWidget->findChild<QListView*>("tagView");
+    auto* editEntryWidget = m_dbWidget->findChild<EditEntryWidget*>("editEntryWidget");
+    auto* titleEdit = editEntryWidget->findChild<QLineEdit*>("titleEdit");
+    auto* tagsEdit = editEntryWidget->findChild<TagsEdit*>("tagsList");
+    auto* buttonBox = editEntryWidget->findChild<QDialogButtonBox*>("buttonBox");
+
+    // The tag list is refreshed shortly after the database is modified
+    auto findTag = [tagView] {
+        return tagView->model()->match(tagView->model()->index(0, 0), Qt::DisplayRole, "testTag");
+    };
+    QTRY_COMPARE(findTag().size(), 1);
+    const auto tagIndex = findTag().first();
+
+    // Filter by the tag
+    tagView->scrollTo(tagIndex);
+    QTest::mouseClick(tagView->viewport(), Qt::LeftButton, Qt::NoModifier, tagView->visualRect(tagIndex).center());
+    QTRY_VERIFY(m_dbWidget->isSearchActive());
+    QTRY_COMPARE(entryView->model()->rowCount(), 1);
+
+    // Adding entries in a row keeps prefilling the tag and keeps it selected
+    for (int i = 1; i <= 2; ++i) {
+        QTest::mouseClick(entryNewWidget, Qt::LeftButton);
+        QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+        QCOMPARE(tagsEdit->tags(), QStringList("testTag"));
+        QTest::keyClicks(titleEdit, QString("tagged %1").arg(i));
+        QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+
+        QTRY_COMPARE(entryView->model()->rowCount(), 1 + i);
+        auto selected = tagView->selectionModel()->selectedIndexes();
+        QCOMPARE(selected.size(), 1);
+        QCOMPARE(selected.first().data().toString(), QString("testTag"));
+    }
+
+    // No tag is prefilled for other searches or without a search
+    for (const auto& search : {QString("something"), QString()}) {
+        searchTextEdit->setText(search);
+        QTRY_COMPARE(m_dbWidget->getCurrentSearch(), search);
+        QTest::mouseClick(entryNewWidget, Qt::LeftButton);
+        QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+        QVERIFY(tagsEdit->tags().isEmpty());
+        QTest::mouseClick(buttonBox->button(QDialogButtonBox::Cancel), Qt::LeftButton);
+        QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+    }
 }
 
 void TestGui::testDeleteEntry()

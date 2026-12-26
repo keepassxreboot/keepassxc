@@ -42,6 +42,7 @@ private slots:
 private:
     QSharedPointer<Database> m_db;
     QPointer<TagModel> m_model;
+    QStringList m_selectedSearches;
 };
 
 #endif // KEEPASSX_ENTRYVIEW_H
