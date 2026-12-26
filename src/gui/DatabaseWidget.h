@@ -30,6 +30,7 @@
 
 class DatabaseOpenDialog;
 class DatabaseOpenWidget;
+class DatabaseSaver;
 class DatabaseSettingsDialog;
 class ReportsDialog;
 class FileWatcher;
@@ -281,7 +282,8 @@ private slots:
     void onGroupChanged();
     void onDatabaseModified();
     void onDatabaseNonDataChanged();
-    void onAutosaveDelayTimeout();
+    void onWriteStarted();
+    void onWriteFinished();
     void connectDatabaseSignals();
     void loadDatabase(bool accepted);
     void unlockDatabase(bool accepted);
@@ -301,7 +303,6 @@ private:
     void processAutoOpen();
     void openDatabaseFromEntry(const Entry* entry, bool inBackground = true);
     void performIconDownloads(const QList<Entry*>& entries, bool force = false, bool downloadInBackground = false);
-    bool performSave(QString& errorMessage, const QString& fileName = {});
 
     QSharedPointer<Database> m_db;
 
@@ -330,7 +331,6 @@ private:
     QUuid m_groupBeforeLock;
     QUuid m_entryBeforeLock;
 
-    int m_saveAttempts;
     bool m_attemptingLock = false;
 
     QScopedPointer<RemoteSettings> m_remoteSettings;
@@ -342,11 +342,11 @@ private:
     bool m_searchLimitGroup;
 
     // Autoreload
-    bool m_blockAutoSave;
     bool m_reloading;
 
-    // Autosave delay
-    QPointer<QTimer> m_autosaveTimer;
+    // Saving and autosave
+    QPointer<DatabaseSaver> m_saver;
+    QPointer<QWidget> m_focusBeforeWrite;
 
     // Auto-Type related
     QString m_searchStringForAutoType;
