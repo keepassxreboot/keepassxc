@@ -131,8 +131,13 @@ const QString OpenSSHKey::publicKey() const
     return m_type + " " + QString::fromLatin1(publicKey.toBase64()) + " " + m_comment;
 }
 
-const QString OpenSSHKey::privateKey()
+const QString OpenSSHKey::privateKey(const QString& passphrase)
 {
+    const bool encrypt = !passphrase.isEmpty();
+    const auto cipherMode = SymmetricCipher::Aes256_CTR;
+    const quint32 rounds = 32;
+    QByteArray salt;
+
     QByteArray sshKey;
     BinaryStream stream(&sshKey);
 
@@ -141,13 +146,20 @@ const QString OpenSSHKey::privateKey()
     stream.write(static_cast<quint8>(0));
 
     // cipher name
-    stream.writeString(QString("none"));
+    stream.writeString(encrypt ? QString("aes256-ctr") : QString("none"));
 
     // kdf name
-    stream.writeString(QString("none"));
+    stream.writeString(encrypt ? QString("bcrypt") : QString("none"));
 
     // kdf options
-    stream.writeString(QString(""));
+    QByteArray kdfOptions;
+    if (encrypt) {
+        salt = randomGen()->randomArray(16);
+        BinaryStream optionStream(&kdfOptions);
+        optionStream.writeString(salt);
+        optionStream.write(rounds);
+    }
+    stream.writeString(kdfOptions);
 
     // number of keys
     stream.write(static_cast<quint32>(1));
@@ -168,9 +180,33 @@ const QString OpenSSHKey::privateKey()
 
     writePrivate(privateStream);
 
-    // padding for unencrypted key
-    for (quint8 i = 1; i <= privateKey.size() % 8; i++) {
-        privateStream.write(i);
+    if (encrypt) {
+        // pad to the AES block size (OpenSSH does this even for the CTR mode) and encrypt
+        for (quint8 i = 1; privateKey.size() % 16 != 0; i++) {
+            privateStream.write(i);
+        }
+
+        QByteArray keyData, ivData;
+        if (!deriveBcryptKey(passphrase,
+                             salt,
+                             rounds,
+                             SymmetricCipher::keySize(cipherMode),
+                             SymmetricCipher::ivSize(cipherMode),
+                             keyData,
+                             ivData)) {
+            return {};
+        }
+
+        SymmetricCipher cipher;
+        if (!cipher.init(cipherMode, SymmetricCipher::Encrypt, keyData, ivData) || !cipher.process(privateKey)) {
+            m_error = tr("Encryption failed: %1").arg(cipher.errorString());
+            return {};
+        }
+    } else {
+        // padding for unencrypted key
+        for (quint8 i = 1; i <= privateKey.size() % 8; i++) {
+            privateStream.write(i);
+        }
     }
 
     stream.writeString(privateKey);
@@ -187,6 +223,34 @@ const QString OpenSSHKey::privateKey()
 
     out += "-----END OPENSSH PRIVATE KEY-----\n";
     return out;
+}
+
+bool OpenSSHKey::deriveBcryptKey(const QString& passphrase,
+                                 const QByteArray& salt,
+                                 quint32 rounds,
+                                 int keySize,
+                                 int ivSize,
+                                 QByteArray& keyData,
+                                 QByteArray& ivData)
+{
+    QByteArray derived(keySize + ivSize, '\0');
+    try {
+        auto baPass = passphrase.toUtf8();
+        auto pwhash = Botan::PasswordHashFamily::create_or_throw("Bcrypt-PBKDF")->from_iterations(rounds);
+        pwhash->derive_key(reinterpret_cast<uint8_t*>(derived.data()),
+                           derived.size(),
+                           baPass.constData(),
+                           baPass.size(),
+                           reinterpret_cast<const uint8_t*>(salt.constData()),
+                           salt.size());
+    } catch (std::exception& e) {
+        m_error = tr("Key derivation failed: %1").arg(e.what());
+        return false;
+    }
+
+    keyData = derived.left(keySize);
+    ivData = derived.right(ivSize);
+    return true;
 }
 
 const QString OpenSSHKey::errorString() const
@@ -414,23 +478,9 @@ bool OpenSSHKey::openKey(const QString& passphrase)
             optionStream.readString(salt);
             optionStream.read(rounds);
 
-            QByteArray decryptKey(keySize + ivSize, '\0');
-            try {
-                auto baPass = passphrase.toUtf8();
-                auto pwhash = Botan::PasswordHashFamily::create_or_throw("Bcrypt-PBKDF")->from_iterations(rounds);
-                pwhash->derive_key(reinterpret_cast<uint8_t*>(decryptKey.data()),
-                                   decryptKey.size(),
-                                   baPass.constData(),
-                                   baPass.size(),
-                                   reinterpret_cast<const uint8_t*>(salt.constData()),
-                                   salt.size());
-            } catch (std::exception& e) {
-                m_error = tr("Key derivation failed: %1").arg(e.what());
+            if (!deriveBcryptKey(passphrase, salt, rounds, keySize, ivSize, keyData, ivData)) {
                 return false;
             }
-
-            keyData = decryptKey.left(keySize);
-            ivData = decryptKey.right(ivSize);
         } else if (m_kdfName == "md5") {
             if (m_cipherIV.length() < 8) {
                 m_error = tr("Cipher IV is too short for MD5 kdf");
