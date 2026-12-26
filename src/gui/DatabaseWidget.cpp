@@ -31,6 +31,8 @@
 #include <QTextDocumentFragment>
 #include <QTextEdit>
 
+#include <numeric>
+
 #include "autotype/AutoType.h"
 #include "core/AsyncTask.h"
 #include "core/EntrySearcher.h"
@@ -110,6 +112,7 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     mainLayout->addLayout(hbox);
     hbox->addWidget(m_mainSplitter);
     m_mainWidget->setLayout(mainLayout);
+    m_mainWidget->installEventFilter(this);
 
     // Setup searches and tags view and place under groups
     m_tagView->setObjectName("tagView");
@@ -377,6 +380,10 @@ QString DatabaseWidget::displayFilePath() const
 
 QHash<Config::ConfigKey, QList<int>> DatabaseWidget::splitterSizes() const
 {
+    // Splitters have no layout and report bogus sizes until the main view is shown with a size
+    if (!m_mainWidgetShown) {
+        return {};
+    }
     return {{Config::GUI_SplitterState, m_mainSplitter->sizes()},
             {Config::GUI_PreviewSplitterState, m_previewSplitter->sizes()},
             {Config::GUI_GroupSplitterState, m_groupSplitter->sizes()}};
@@ -384,9 +391,18 @@ QHash<Config::ConfigKey, QList<int>> DatabaseWidget::splitterSizes() const
 
 void DatabaseWidget::setSplitterSizes(const QHash<Config::ConfigKey, QList<int>>& sizes)
 {
-    // Set the splitter sizes, if the size is invalid set a default ratio based on this widget size
+    // The default ratio needs the size of this widget, which is unknown until the main view is shown with a size
+    if (!m_mainWidgetShown) {
+        m_pendingSplitterSizes.insert(sizes);
+        return;
+    }
+
+    // Set the splitter sizes, if the size is invalid or fully collapsed set a default ratio based on this widget size
     for (auto itr = sizes.constBegin(); itr != sizes.constEnd(); ++itr) {
         auto value = itr.value();
+        if (std::accumulate(value.cbegin(), value.cend(), 0) <= 0) {
+            value.clear();
+        }
         switch (itr.key()) {
         case Config::GUI_SplitterState:
             if (value.size() < 2) {
@@ -1974,6 +1990,20 @@ void DatabaseWidget::closeEvent(QCloseEvent* event)
 
     m_databaseOpenWidget->resetQuickUnlock();
     event->accept();
+}
+
+bool DatabaseWidget::eventFilter(QObject* watched, QEvent* event)
+{
+    // A window that was never shown shows the main view before it has a size
+    if (watched == m_mainWidget && !m_mainWidgetShown
+        && (event->type() == QEvent::Show || event->type() == QEvent::Resize) && m_mainWidget->isVisible()
+        && !m_mainWidget->size().isEmpty()) {
+        m_mainWidgetShown = true;
+        setSplitterSizes(m_pendingSplitterSizes);
+        m_pendingSplitterSizes.clear();
+    }
+
+    return QStackedWidget::eventFilter(watched, event);
 }
 
 void DatabaseWidget::showEvent(QShowEvent* event)
