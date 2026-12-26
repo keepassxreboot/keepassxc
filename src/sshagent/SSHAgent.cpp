@@ -21,11 +21,13 @@
 #include "core/Config.h"
 #include "core/Group.h"
 #include "core/Metadata.h"
+#include "core/Tools.h"
 #include "crypto/Random.h"
 #include "sshagent/BinaryStream.h"
 #include "sshagent/KeeAgentSettings.h"
 
 #include <QFileInfo>
+#include <QHostInfo>
 #include <QLocalSocket>
 
 #ifdef Q_OS_WIN
@@ -568,6 +570,12 @@ void SSHAgent::databaseUnlocked(const QSharedPointer<Database>& db)
 
         if (!settings.allowUseOfSshKey() || !settings.addAtDatabaseOpen()) {
             continue;
+        }
+
+        if (const auto ifDevice = entry->attribute("IfDevice"); !ifDevice.isEmpty()) {
+            if (!Tools::deviceListIncludes(ifDevice, QHostInfo::localHostName())) {
+                continue;
+            }
         }
 
         OpenSSHKey key;
