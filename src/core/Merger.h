@@ -87,6 +87,7 @@ private:
         QPointer<Group> m_targetGroup;
     };
 
+    static bool existsOutsideScope(const MergeContext& context, const QUuid& uuid);
     ChangeList mergeGroup(const MergeContext& context);
     ChangeList mergeDeletions(const MergeContext& context);
     ChangeList mergeMetadata(const MergeContext& context);
