@@ -17,6 +17,7 @@
 
 #include "TestSharing.h"
 
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QXmlStreamReader>
@@ -24,13 +25,17 @@
 #include "core/Config.h"
 #include "core/CustomData.h"
 #include "core/Database.h"
+#include "core/Entry.h"
 #include "core/FileWatcher.h"
 #include "core/Group.h"
 #include "crypto/Crypto.h"
 #include "crypto/Random.h"
 #include "crypto/kdf/AesKdf.h"
+#include "format/KeePass2Reader.h"
 #include "keeshare/KeeShare.h"
 #include "keeshare/KeeShareSettings.h"
+#include "keeshare/ShareExport.h"
+#include "keeshare/ShareImport.h"
 #include "keeshare/ShareObserver.h"
 #include "keys/CompositeKey.h"
 #include "keys/PasswordKey.h"
@@ -369,4 +374,149 @@ const QSharedPointer<Botan::RSA_PrivateKey> TestSharing::stubkey(int index)
                     QSharedPointer<Botan::RSA_PrivateKey>(new Botan::RSA_PrivateKey(*randomGen()->getRng(), 2048)));
     }
     return keys[index];
+}
+
+namespace
+{
+    QSharedPointer<CompositeKey> shareKey(const QString& password)
+    {
+        auto key = QSharedPointer<CompositeKey>::create();
+        key->addKey(QSharedPointer<PasswordKey>::create(password));
+        return key;
+    }
+
+    Entry* addEntry(Group* group, const QString& title, const QString& username, const QString& password)
+    {
+        auto* entry = new Entry();
+        entry->setUuid(QUuid::createUuid());
+        entry->setTitle(title);
+        entry->setUsername(username);
+        entry->setPassword(password);
+        entry->setGroup(group);
+        return entry;
+    }
+
+    struct ShareFixture
+    {
+        QSharedPointer<Database> db = QSharedPointer<Database>::create();
+        Group* privateGroup = new Group();
+        Group* sharedGroup = new Group();
+        KeeShareSettings::Reference reference;
+
+        ShareFixture()
+        {
+            privateGroup->setName("Private");
+            privateGroup->setParent(db->rootGroup());
+            sharedGroup->setName("Shared");
+            sharedGroup->setParent(db->rootGroup());
+            reference.type = KeeShareSettings::SynchronizeWith;
+            reference.uuid = QUuid::createUuid();
+            reference.password = "share-password";
+        }
+    };
+} // namespace
+
+void TestSharing::testImportNeutralizesForeignReferences()
+{
+    QTemporaryDir directory;
+    ShareFixture fixture;
+    addEntry(fixture.privateGroup, "PayPal", "victim@example.org", "private-secret");
+
+    // Share container written by another participant
+    {
+        Database container;
+        container.setKey(shareKey(fixture.reference.password));
+        auto* target = addEntry(container.rootGroup(), "Team account", "team", "team-password");
+        addEntry(container.rootGroup(), "Lure", "{REF:U@T:PayPal}", "x{REF:P@T:PayPal}y");
+        addEntry(
+            container.rootGroup(), "Alias", QString("{REF:U@I:%1}").arg(target->uuidToHex()), "{REF:P@T:Team account}");
+        QString error;
+        QVERIFY2(container.saveAs(directory.filePath("in.kdbx"), Database::Atomic, {}, &error), qPrintable(error));
+    }
+
+    auto result = ShareImport::containerInto(directory.filePath("in.kdbx"), fixture.reference, fixture.sharedGroup);
+    QVERIFY(!result.isError());
+
+    Entry* lure = nullptr;
+    Entry* alias = nullptr;
+    for (auto* entry : fixture.sharedGroup->entriesRecursive()) {
+        if (entry->title() == "Lure") {
+            lure = entry;
+        } else if (entry->title() == "Alias") {
+            alias = entry;
+        }
+    }
+    QVERIFY(lure);
+    QVERIFY(alias);
+
+    // References into the importing database are removed ...
+    QCOMPARE(lure->username(), QString());
+    QCOMPARE(lure->password(), QString("xy"));
+    QVERIFY(!lure->resolveMultiplePlaceholders(lure->password()).contains("private-secret"));
+    // ... references within the share container are resolved to the container values
+    QCOMPARE(alias->username(), QString("team"));
+    QCOMPARE(alias->password(), QString("team-password"));
+
+    // A re-export must not leak private entries
+    const auto exportPath = directory.filePath("out.kdbx");
+    auto exportResult = ShareExport::intoContainer(exportPath, fixture.reference, fixture.sharedGroup);
+    QVERIFY(!exportResult.isError());
+    QFile file(exportPath);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    Database exported;
+    KeePass2Reader reader;
+    QVERIFY2(reader.readDatabase(&file, shareKey(fixture.reference.password), &exported),
+             qPrintable(reader.errorString()));
+    for (auto* entry : exported.rootGroup()->entriesRecursive(true)) {
+        for (const auto& key : entry->attributes()->keys()) {
+            QVERIFY(!entry->attributes()->value(key).contains("private-secret"));
+            QVERIFY(!entry->attributes()->value(key).contains("victim@example.org"));
+        }
+    }
+}
+
+void TestSharing::testExportOnlySharesKnownDeletions()
+{
+    QTemporaryDir directory;
+    ShareFixture fixture;
+    const auto path = directory.filePath("share.kdbx");
+
+    // Deletion history of private entries
+    const QUuid privateDeleted = QUuid::createUuid();
+    fixture.db->addDeletedObject({privateDeleted, QDateTime::currentDateTimeUtc()});
+
+    auto readExport = [&]() {
+        auto exported = QSharedPointer<Database>::create();
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            return exported;
+        }
+        KeePass2Reader reader;
+        reader.readDatabase(&file, shareKey(fixture.reference.password), exported.data());
+        return exported;
+    };
+    auto exportedDeletions = [&]() {
+        QSet<QUuid> uuids;
+        for (const auto& object : readExport()->deletedObjects()) {
+            uuids.insert(object.uuid);
+        }
+        return uuids;
+    };
+
+    // First export: the share does not exist yet, no deletions are exported
+    auto* shared = addEntry(fixture.sharedGroup, "Shared", "user", "pass");
+    const QUuid sharedUuid = shared->uuid();
+    QVERIFY(!ShareExport::intoContainer(path, fixture.reference, fixture.sharedGroup).isError());
+    QVERIFY(exportedDeletions().isEmpty());
+
+    // Deleting a shared entry propagates, the private deletion history does not
+    delete shared;
+    QVERIFY(!ShareExport::intoContainer(path, fixture.reference, fixture.sharedGroup).isError());
+    const auto deletions = exportedDeletions();
+    QVERIFY(deletions.contains(sharedUuid));
+    QVERIFY(!deletions.contains(privateDeleted));
+
+    // Known deletions stay in the share on later exports
+    QVERIFY(!ShareExport::intoContainer(path, fixture.reference, fixture.sharedGroup).isError());
+    QVERIFY(exportedDeletions().contains(sharedUuid));
 }
