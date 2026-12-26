@@ -33,6 +33,9 @@ private slots:
     void unityLocked();
     void freedesktopScreenSaver(bool status);
     void login1SessionObjectReceived(QDBusMessage);
+    void login1SessionPropertiesChanged(const QString& interface,
+                                        const QVariantMap& changedProperties,
+                                        const QStringList& invalidatedProperties);
 };
 
 #endif // SCREENLOCKLISTENERDBUS_H
