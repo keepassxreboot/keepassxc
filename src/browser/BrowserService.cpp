@@ -1607,7 +1607,8 @@ bool BrowserService::handleURL(const QString& entryUrl,
     // Match the base domain or equivalent domain rules
     const auto siteUrlHost = siteQUrl.host();
     if (UrlTools::getBaseDomainFromUrl(siteUrlHost) != UrlTools::getBaseDomainFromUrl(entryUrlHost)) {
-        return DomainRules::areEquivalent(siteUrlHost, entryUrlHost);
+        const auto customRules = DomainRules::parseCustomRules(browserSettings()->customDomainRules());
+        return DomainRules::areEquivalent(siteUrlHost, entryUrlHost, customRules);
     }
 
     // Match the subdomains with the limited wildcard

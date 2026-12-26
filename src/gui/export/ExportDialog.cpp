@@ -18,6 +18,7 @@
 #include "ExportDialog.h"
 #include "ui_ExportDialog.h"
 
+#include "format/BitwardenWriter.h"
 #include "gui/FileDialog.h"
 #include "gui/HtmlGuiExporter.h"
 
@@ -32,6 +33,9 @@ ExportDialog::ExportDialog(QSharedPointer<const Database> db, DatabaseTabWidget*
 
     connect(m_ui->buttonBox, SIGNAL(rejected()), SLOT(close()));
     connect(m_ui->buttonBox, SIGNAL(accepted()), SLOT(exportDatabase()));
+
+    m_ui->exportFormat->addItem(tr("HTML (.html)"), QStringLiteral("html"));
+    m_ui->exportFormat->addItem(tr("Bitwarden JSON (.json)"), QStringLiteral("json"));
 
     m_ui->sortingStrategy->addItem(getStrategyName(BY_NAME_ASC), BY_NAME_ASC);
     m_ui->sortingStrategy->addItem(getStrategyName(BY_NAME_DESC), BY_NAME_DESC);
@@ -63,6 +67,26 @@ QString ExportDialog::getStrategyName(ExportSortingStrategy strategy)
 
 void ExportDialog::exportDatabase()
 {
+    const QString format = m_ui->exportFormat->currentData().toString();
+    if (format == QLatin1String("json")) {
+        const QString fileName = fileDialog()->getSaveFileName(this,
+                                                               tr("Export database to Bitwarden JSON file"),
+                                                               FileDialog::getLastDir("json"),
+                                                               tr("JSON file").append(" (*.json)"));
+        if (fileName.isEmpty()) {
+            return;
+        }
+        FileDialog::saveLastDir("json", fileName, true);
+        BitwardenWriter writer;
+        if (!writer.exportDatabase(fileName, m_db)) {
+            emit exportFailed(writer.errorString());
+            reject();
+            return;
+        }
+        accept();
+        return;
+    }
+
     auto sortBy = m_ui->sortingStrategy->currentData().toInt();
     bool ascendingOrder = sortBy == ExportSortingStrategy::BY_NAME_ASC;
 

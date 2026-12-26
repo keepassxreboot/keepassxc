@@ -70,6 +70,8 @@ public:
     void setAllowGetDatabaseEntriesRequest(bool enabled);
     bool allowExpiredCredentials();
     void setAllowExpiredCredentials(bool enabled);
+    QStringList customDomainRules();
+    void setCustomDomainRules(const QStringList& rules);
 
     bool browserSupport(BrowserShared::SupportedBrowsers browser);
     void setBrowserSupport(BrowserShared::SupportedBrowsers browser, bool enabled);

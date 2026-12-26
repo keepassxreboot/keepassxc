@@ -217,6 +217,26 @@
         </widget>
        </item>
        <item>
+        <widget class="QLabel" name="customDomainRulesLabel">
+         <property name="text">
+          <string>Custom equivalent domain rules (one comma-separated group per line):</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPlainTextEdit" name="customDomainRulesEdit">
+         <property name="maximumSize">
+          <size>
+           <width>16777215</width>
+           <height>72</height>
+          </size>
+         </property>
+         <property name="placeholderText">
+          <string>example.com, example.net</string>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QCheckBox" name="bestMatchOnly">
          <property name="toolTip">
           <string>Only returns the best matches for a specific URL instead of all entries for the whole domain.</string>

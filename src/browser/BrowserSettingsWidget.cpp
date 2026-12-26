@@ -105,6 +105,7 @@ void BrowserSettingsWidget::loadSettings()
     m_ui->bestMatchOnly->setChecked(settings->bestMatchOnly());
     m_ui->unlockDatabase->setChecked(settings->unlockDatabase());
     m_ui->matchUrlScheme->setChecked(settings->matchUrlScheme());
+    m_ui->customDomainRulesEdit->setPlainText(settings->customDomainRules().join('\n'));
 
     // hide unimplemented options
     // TODO: fix this
@@ -229,6 +230,8 @@ void BrowserSettingsWidget::saveSettings()
     settings->setBestMatchOnly(m_ui->bestMatchOnly->isChecked());
     settings->setUnlockDatabase(m_ui->unlockDatabase->isChecked());
     settings->setMatchUrlScheme(m_ui->matchUrlScheme->isChecked());
+    settings->setCustomDomainRules(
+        m_ui->customDomainRulesEdit->toPlainText().split('\n', Qt::SkipEmptyParts));
 
     settings->setUseCustomProxy(m_ui->useCustomProxy->isChecked());
     settings->setCustomProxyLocation(resolveCustomProxyLocation());

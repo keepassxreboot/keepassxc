@@ -295,3 +295,13 @@ QString BrowserSettings::replaceTildeHomePath(QString location)
 
     return location;
 }
+
+QStringList BrowserSettings::customDomainRules()
+{
+    return config()->get(Config::Browser_CustomDomainRules).toStringList();
+}
+
+void BrowserSettings::setCustomDomainRules(const QStringList& rules)
+{
+    config()->set(Config::Browser_CustomDomainRules, rules);
+}

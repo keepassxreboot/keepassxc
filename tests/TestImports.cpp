@@ -25,6 +25,7 @@
 #include "crypto/CryptoHash.h"
 #include "crypto/SymmetricCipher.h"
 #include "format/BitwardenReader.h"
+#include "format/BitwardenWriter.h"
 #include "format/OPUXReader.h"
 #include "format/OpData01.h"
 #include "format/OpVaultReader.h"
@@ -632,4 +633,41 @@ void TestImports::testBitwardenSshKey()
     QCOMPARE(attr->value("ssh_fingerprint"), QStringLiteral("SHA256:TestFingerprint"));
     QVERIFY(attr->isProtected("ssh_private_key"));
     QVERIFY(attr->value("ssh_private_key").contains("OPENSSH PRIVATE KEY"));
+}
+
+void TestImports::testBitwardenExportRoundTrip()
+{
+    auto db = QSharedPointer<Database>::create();
+    auto* folder = new Group();
+    folder->setName(QStringLiteral("Work"));
+    folder->setParent(db->rootGroup());
+
+    auto* login = new Entry();
+    login->setTitle(QStringLiteral("Corp Portal"));
+    login->setUsername(QStringLiteral("alice"));
+    login->setPassword(QStringLiteral("S3cure!Pass"));
+    login->setUrl(QStringLiteral("https://corp.example.com"));
+    login->attributes()->set(QStringLiteral("PIN"), QStringLiteral("654321"), true);
+    login->setGroup(folder);
+
+    QTemporaryFile tempFile;
+    QVERIFY(tempFile.open());
+    const QString outPath = tempFile.fileName();
+    tempFile.close();
+
+    BitwardenWriter writer;
+    QVERIFY2(writer.exportDatabase(outPath, db), qPrintable(writer.errorString()));
+
+    BitwardenReader reader;
+    auto imported = reader.convert(outPath);
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(imported);
+
+    auto importedEntry = imported->rootGroup()->findEntryByPath(QStringLiteral("/Work/Corp Portal"));
+    QVERIFY(importedEntry);
+    QCOMPARE(importedEntry->username(), QStringLiteral("alice"));
+    QCOMPARE(importedEntry->password(), QStringLiteral("S3cure!Pass"));
+    QCOMPARE(importedEntry->url(), QStringLiteral("https://corp.example.com"));
+    QVERIFY(importedEntry->attributes()->isProtected(QStringLiteral("PIN")));
+    QCOMPARE(importedEntry->attributes()->value(QStringLiteral("PIN")), QStringLiteral("654321"));
 }

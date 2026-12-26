@@ -261,6 +261,12 @@ void EditEntryWidget::setupMain()
 #ifdef KPXC_FEATURE_NETWORK
     connect(m_mainUi->fetchFaviconButton, SIGNAL(clicked()), m_iconsWidget, SLOT(downloadFavicon()));
     connect(m_mainUi->urlEdit, SIGNAL(textChanged(QString)), m_iconsWidget, SLOT(setUrl(QString)));
+    connect(m_mainUi->urlEdit, &QLineEdit::editingFinished, this, [this]() {
+        if (m_create && m_mainUi->fetchFaviconButton->isEnabled()
+            && m_iconsWidget->state().uuid.isNull()) {
+            m_mainUi->fetchFaviconButton->click();
+        }
+    });
     m_mainUi->urlEdit->enableVerifyMode();
 #endif
 #ifdef KPXC_FEATURE_BROWSER
@@ -574,6 +580,38 @@ void EditEntryWidget::setupEntryUpdate()
             QOverload<int>::of(&QComboBox::currentIndexChanged),
             this,
             &EditEntryWidget::setModified);
+    connect(m_mainUi->entryTypeComboBox,
+            QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this,
+            [this](int idx) {
+                setModified();
+                auto ensureAttr = [this](const QString& key, bool protect = false) {
+                    if (!m_entryAttributes->hasKey(key)) {
+                        m_entryAttributes->set(key, QString(), protect);
+                    }
+                };
+                if (idx == 1) { // Card
+                    ensureAttr(QStringLiteral("card_cardholderName"));
+                    ensureAttr(QStringLiteral("card_number"), true);
+                    ensureAttr(QStringLiteral("card_brand"));
+                    ensureAttr(QStringLiteral("card_expMonth"));
+                    ensureAttr(QStringLiteral("card_expYear"));
+                    ensureAttr(QStringLiteral("card_code"), true);
+                } else if (idx == 2) { // Identity
+                    ensureAttr(QStringLiteral("identity_name"));
+                    ensureAttr(QStringLiteral("identity_company"));
+                    ensureAttr(QStringLiteral("identity_email"));
+                    ensureAttr(QStringLiteral("identity_phone"));
+                    ensureAttr(QStringLiteral("identity_address"));
+                    ensureAttr(QStringLiteral("identity_ssn"), true);
+                    ensureAttr(QStringLiteral("identity_passportNumber"), true);
+                    ensureAttr(QStringLiteral("identity_licenseNumber"));
+                } else if (idx == 4) { // SSH Key
+                    ensureAttr(QStringLiteral("ssh_private_key"), true);
+                    ensureAttr(QStringLiteral("ssh_public_key"));
+                    ensureAttr(QStringLiteral("ssh_fingerprint"));
+                }
+            });
 
     auto* usernameGenMenu = new QMenu(m_mainUi->generateUsernameButton);
     usernameGenMenu->addAction(tr("Random word"), this, [this]() {
@@ -1091,6 +1129,7 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
     m_mainUi->urlEdit->setReadOnly(m_history);
     m_mainUi->passwordEdit->setReadOnly(m_history);
     m_mainUi->secretTypeComboBox->setEnabled(!m_history);
+    m_mainUi->entryTypeComboBox->setEnabled(!m_history);
     m_mainUi->tagsList->tags(entry->tagList());
     m_mainUi->tagsList->completion(m_db->tagList());
     m_mainUi->expireCheck->setEnabled(!m_history);
@@ -1141,6 +1180,21 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
     m_mainUi->secretTypeComboBox->blockSignals(true);
     m_mainUi->secretTypeComboBox->setCurrentIndex(isPin ? 1 : 0);
     m_mainUi->secretTypeComboBox->blockSignals(false);
+
+    const QString entryType = entry->attributes()->value(EntryAttributes::EntryTypeAttribute);
+    int entryTypeIdx = 0;
+    if (entryType == QLatin1String("Card")) {
+        entryTypeIdx = 1;
+    } else if (entryType == QLatin1String("Identity")) {
+        entryTypeIdx = 2;
+    } else if (entryType == QLatin1String("Note")) {
+        entryTypeIdx = 3;
+    } else if (entryType == QLatin1String("SSHKey")) {
+        entryTypeIdx = 4;
+    }
+    m_mainUi->entryTypeComboBox->blockSignals(true);
+    m_mainUi->entryTypeComboBox->setCurrentIndex(entryTypeIdx);
+    m_mainUi->entryTypeComboBox->blockSignals(false);
     if (!m_history) {
         m_mainUi->passwordEdit->enablePasswordGenerator();
     }
@@ -1397,6 +1451,18 @@ void EditEntryWidget::updateEntryData(Entry* entry) const
         m_entryAttributes->set(EntryAttributes::SecretTypeAttribute, EntryAttributes::SecretTypePin);
     } else {
         m_entryAttributes->remove(EntryAttributes::SecretTypeAttribute);
+    }
+
+    static const QStringList entryTypeNames = {QStringLiteral("Login"),
+                                               QStringLiteral("Card"),
+                                               QStringLiteral("Identity"),
+                                               QStringLiteral("Note"),
+                                               QStringLiteral("SSHKey")};
+    const int etIdx = m_mainUi->entryTypeComboBox->currentIndex();
+    if (etIdx > 0 && etIdx < entryTypeNames.size()) {
+        m_entryAttributes->set(EntryAttributes::EntryTypeAttribute, entryTypeNames.at(etIdx));
+    } else {
+        m_entryAttributes->remove(EntryAttributes::EntryTypeAttribute);
     }
 
     entry->attributes()->copyCustomKeysFrom(m_entryAttributes);

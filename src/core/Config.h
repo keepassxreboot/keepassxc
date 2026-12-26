@@ -156,6 +156,7 @@ public:
         Browser_UpdateBinaryPath,
         Browser_AllowGetDatabaseEntriesRequest,
         Browser_AllowExpiredCredentials,
+        Browser_CustomDomainRules,
         Browser_AlwaysAllowAccess,
         Browser_AlwaysAllowUpdate,
         Browser_HttpAuthPermission,
