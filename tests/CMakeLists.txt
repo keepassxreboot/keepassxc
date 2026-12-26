@@ -109,6 +109,11 @@ add_unit_test(NAME testautotype SOURCES TestAutoType.cpp
         LIBS testsupport ${TEST_LIBRARIES})
 set_target_properties(testautotype PROPERTIES ENABLE_EXPORTS ON)
 
+if(APPLE)
+    add_unit_test(NAME testmacvirtualkeyboard SOURCES TestMacVirtualKeyboard.cpp
+            LIBS Qt6::Core Qt6::Test)
+endif()
+
 add_unit_test(NAME testentry SOURCES TestEntry.cpp
         LIBS ${TEST_LIBRARIES})
 

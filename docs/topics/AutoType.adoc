@@ -66,7 +66,7 @@ image::autotype_entry_sequences.png[]
 |{DELAY X}     |Pause typing for X milliseconds
 |{CLEARFIELD}  |Clear the input field
 |{PICKCHARS}   |Pick specific password characters from a dialog
-|{MODE=VIRTUAL} |(Experimental) Use virtual key presses on Windows, useful for virtual machines
+|{MODE=VIRTUAL} |(Experimental) Use virtual key presses on Windows or macOS, useful for virtual machines
 |===
 +
 [grid=rows, frame=none, width=90%]
@@ -80,6 +80,16 @@ image::autotype_entry_sequences.png[]
 |===
 
 TIP: Use modifiers to hold down special keys before typing the next character. For example, to type *CTRL+SHIFT+D* use: `^+d`. This is useful if you need to activate certain actions in a program or on your desktop.
+
+=== Virtual Keyboard Auto-Type on macOS
+
+Some virtual machines (such as QEMU) interpret physical key codes instead of the Unicode text attached to macOS keyboard events. To use physical keyboard events, prefix a custom Auto-Type sequence with `{MODE=VIRTUAL}`, for example:
+
+`{MODE=VIRTUAL}{USERNAME}{TAB}{PASSWORD}{ENTER}`
+
+The macOS virtual keyboard mode currently maps the 95 printable ASCII characters (U+0020 through U+007E) to a US ANSI keyboard layout, including Shift for uppercase letters and punctuation. Configure the receiving application or guest operating system to interpret the keys using a US keyboard layout. Other layouts, active Caps Lock, or held modifier keys can produce incorrect characters. Test with non-sensitive sample text before using real credentials.
+
+Characters outside printable ASCII are not supported by this character mapping. If one is encountered during virtual character typing, Auto-Type aborts the remaining sequence; text already typed is not undone. Use normal Auto-Type for Unicode text in applications that support it. Explicit modifier shortcuts and special-key actions continue to use the existing macOS key handling and may not work in every virtual machine.
 
 === Performing Global Auto-Type
 The global Auto-Type keyboard shortcut is used when you have focus on the window you want to type into. To make use of this feature, you must have previously configured an Auto-Type hotkey.
