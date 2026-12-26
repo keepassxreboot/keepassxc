@@ -37,14 +37,12 @@
 #include <QHeaderView>
 #include <QTableWidget>
 
+#include "gui/remote/RemoteHandler.h"
 #include "gui/remote/RemoteSettings.h"
-
-struct RemoteParams;
 
 ImportWizardPageReview::ImportWizardPageReview(QWidget* parent)
     : QWizardPage(parent)
     , m_ui(new Ui::ImportWizardPageReview)
-    , m_remoteHandler(new RemoteHandler(this))
 {
 }
 
@@ -246,14 +244,17 @@ QSharedPointer<Database> ImportWizardPageReview::importRemote(const QString& dow
                                                               const QString& password,
                                                               const QString& keyfile)
 {
-    auto* params = new RemoteParams();
-    params->downloadCommand = downloadCommand;
-    params->downloadInput = downloadInput;
+    RemoteParams params{};
+    params.downloadCommand = downloadCommand;
+    params.downloadInput = downloadInput;
+    params.downloadTimeoutMsec = 10000;
 
-    auto result = m_remoteHandler->download(params);
+    RemoteHandler remoteHandler;
+    auto result = remoteHandler.download(&params);
 
     if (!result.success) {
         m_ui->messageWidget->showMessage(result.errorMessage, KMessageWidget::Error, -1);
+        return {};
     }
 
     auto key = QSharedPointer<CompositeKey>::create();
@@ -267,6 +268,7 @@ QSharedPointer<Database> ImportWizardPageReview::importRemote(const QString& dow
             key->addKey(fileKey);
         } else {
             m_ui->messageWidget->showMessage(tr("Could not load key file."), KMessageWidget::Error, -1);
+            return {};
         }
     }
 
@@ -276,6 +278,7 @@ QSharedPointer<Database> ImportWizardPageReview::importRemote(const QString& dow
     if (!remoteDb->open(result.filePath, key, &error)) {
         m_ui->messageWidget->showMessage(
             tr("Could not open remote database. Password or key file may be incorrect."), KMessageWidget::Error, -1);
+        return {};
     }
 
     return remoteDb;
