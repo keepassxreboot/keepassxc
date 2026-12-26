@@ -207,7 +207,6 @@ bool DatabaseOpenWidget::event(QEvent* event)
 
         if (isVisible()) {
             m_hideTimer.stop();
-            pollHardwareKey();
         }
 
         ret = true;
