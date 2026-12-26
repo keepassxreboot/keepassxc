@@ -24,6 +24,7 @@
 
 #include "core/PassphraseGenerator.h"
 #include "core/PasswordGenerator.h"
+#include "core/UsernameGenerator.h"
 
 namespace Ui
 {
@@ -42,7 +43,8 @@ public:
     enum GeneratorTypes
     {
         Password = 0,
-        Diceware = 1
+        Diceware = 1,
+        Username = 2
     };
 
     explicit PasswordGeneratorWidget(QWidget* parent = nullptr);
@@ -50,6 +52,8 @@ public:
 
     void loadSettings();
     void saveSettings();
+    void setGeneratorType(GeneratorTypes type);
+    void setUsernameContext(const QString& emailOrUrl);
     void setPasswordLength(int length);
     void setStandaloneMode(bool standalone);
     QString getGeneratedPassword();
@@ -95,6 +99,7 @@ private:
 
     const QScopedPointer<PasswordGenerator> m_passwordGenerator;
     const QScopedPointer<PassphraseGenerator> m_dicewareGenerator;
+    const QScopedPointer<UsernameGenerator> m_usernameGenerator;
     const QScopedPointer<Ui::PasswordGeneratorWidget> m_ui;
 };
 

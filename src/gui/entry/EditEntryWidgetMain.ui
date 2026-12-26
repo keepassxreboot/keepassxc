@@ -221,11 +221,8 @@
         <property name="toolTip">
          <string>Generate username</string>
         </property>
-        <property name="text">
-         <string>Generate</string>
-        </property>
-        <property name="popupMode">
-         <enum>QToolButton::InstantPopup</enum>
+        <property name="accessibleName">
+         <string>Generate username</string>
         </property>
        </widget>
       </item>
@@ -331,7 +328,108 @@
         </property>
        </widget>
       </item>
+      <item>
+       <widget class="QToolButton" name="addUrlButton">
+        <property name="toolTip">
+         <string>Add additional website URL</string>
+        </property>
+        <property name="text">
+         <string>+</string>
+        </property>
+        <property name="accessibleName">
+         <string>Add additional website URL</string>
+        </property>
+       </widget>
+      </item>
      </layout>
+    </item>
+    <item row="4" column="0" colspan="2">
+     <widget class="QStackedWidget" name="entryTypeStack">
+      <widget class="QWidget" name="pageEmpty"/>
+      <widget class="QWidget" name="pageCard">
+       <layout class="QFormLayout" name="cardFormLayout">
+        <item row="0" column="0">
+         <widget class="QLabel" name="cardHolderLabel">
+          <property name="text"><string>Cardholder name:</string></property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QLineEdit" name="cardHolderEdit"/>
+        </item>
+        <item row="1" column="0">
+         <widget class="QLabel" name="cardNumberLabel">
+          <property name="text"><string>Card number:</string></property>
+         </widget>
+        </item>
+        <item row="1" column="1">
+         <widget class="QLineEdit" name="cardNumberEdit">
+          <property name="echoMode"><enum>QLineEdit::PasswordEchoOnEdit</enum></property>
+         </widget>
+        </item>
+        <item row="2" column="0">
+         <widget class="QLabel" name="cardBrandLabel">
+          <property name="text"><string>Brand:</string></property>
+         </widget>
+        </item>
+        <item row="2" column="1">
+         <widget class="QLineEdit" name="cardBrandEdit">
+          <property name="placeholderText"><string>Visa, Mastercard, Amex…</string></property>
+         </widget>
+        </item>
+        <item row="3" column="0">
+         <widget class="QLabel" name="cardExpLabel">
+          <property name="text"><string>Expiration (MM / YYYY):</string></property>
+         </widget>
+        </item>
+        <item row="3" column="1">
+         <layout class="QHBoxLayout" name="cardExpLayout">
+          <item><widget class="QLineEdit" name="cardExpMonthEdit"><property name="placeholderText"><string>MM</string></property></widget></item>
+          <item><widget class="QLineEdit" name="cardExpYearEdit"><property name="placeholderText"><string>YYYY</string></property></widget></item>
+         </layout>
+        </item>
+        <item row="4" column="0">
+         <widget class="QLabel" name="cardCodeLabel">
+          <property name="text"><string>Security code (CVV):</string></property>
+         </widget>
+        </item>
+        <item row="4" column="1">
+         <widget class="QLineEdit" name="cardCodeEdit">
+          <property name="echoMode"><enum>QLineEdit::PasswordEchoOnEdit</enum></property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="pageIdentity">
+       <layout class="QFormLayout" name="identityFormLayout">
+        <item row="0" column="0"><widget class="QLabel" name="idNameLabel"><property name="text"><string>Full name:</string></property></widget></item>
+        <item row="0" column="1"><widget class="QLineEdit" name="idNameEdit"/></item>
+        <item row="1" column="0"><widget class="QLabel" name="idCompanyLabel"><property name="text"><string>Company:</string></property></widget></item>
+        <item row="1" column="1"><widget class="QLineEdit" name="idCompanyEdit"/></item>
+        <item row="2" column="0"><widget class="QLabel" name="idEmailLabel"><property name="text"><string>Email:</string></property></widget></item>
+        <item row="2" column="1"><widget class="QLineEdit" name="idEmailEdit"/></item>
+        <item row="3" column="0"><widget class="QLabel" name="idPhoneLabel"><property name="text"><string>Phone:</string></property></widget></item>
+        <item row="3" column="1"><widget class="QLineEdit" name="idPhoneEdit"/></item>
+        <item row="4" column="0"><widget class="QLabel" name="idAddressLabel"><property name="text"><string>Address:</string></property></widget></item>
+        <item row="4" column="1"><widget class="QLineEdit" name="idAddressEdit"/></item>
+        <item row="5" column="0"><widget class="QLabel" name="idSsnLabel"><property name="text"><string>National ID / SSN:</string></property></widget></item>
+        <item row="5" column="1"><widget class="QLineEdit" name="idSsnEdit"><property name="echoMode"><enum>QLineEdit::PasswordEchoOnEdit</enum></property></widget></item>
+        <item row="6" column="0"><widget class="QLabel" name="idPassportLabel"><property name="text"><string>Passport number:</string></property></widget></item>
+        <item row="6" column="1"><widget class="QLineEdit" name="idPassportEdit"><property name="echoMode"><enum>QLineEdit::PasswordEchoOnEdit</enum></property></widget></item>
+        <item row="7" column="0"><widget class="QLabel" name="idLicenseLabel"><property name="text"><string>License number:</string></property></widget></item>
+        <item row="7" column="1"><widget class="QLineEdit" name="idLicenseEdit"/></item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="pageSshKey">
+       <layout class="QFormLayout" name="sshFormLayout">
+        <item row="0" column="0"><widget class="QLabel" name="sshPrivateLabel"><property name="text"><string>Private key:</string></property></widget></item>
+        <item row="0" column="1"><widget class="QLineEdit" name="sshPrivateEdit"><property name="echoMode"><enum>QLineEdit::PasswordEchoOnEdit</enum></property></widget></item>
+        <item row="1" column="0"><widget class="QLabel" name="sshPublicLabel"><property name="text"><string>Public key:</string></property></widget></item>
+        <item row="1" column="1"><widget class="QLineEdit" name="sshPublicEdit"/></item>
+        <item row="2" column="0"><widget class="QLabel" name="sshFingerprintLabel"><property name="text"><string>Fingerprint:</string></property></widget></item>
+        <item row="2" column="1"><widget class="QLineEdit" name="sshFingerprintEdit"/></item>
+       </layout>
+      </widget>
+     </widget>
     </item>
     <item row="8" column="0">
      <layout class="QVBoxLayout" name="verticalLayout">

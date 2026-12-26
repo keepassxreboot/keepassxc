@@ -37,6 +37,7 @@ PasswordGeneratorWidget::PasswordGeneratorWidget(QWidget* parent)
     : QWidget(parent)
     , m_passwordGenerator(new PasswordGenerator())
     , m_dicewareGenerator(new PassphraseGenerator())
+    , m_usernameGenerator(new UsernameGenerator())
     , m_ui(new Ui::PasswordGeneratorWidget())
 {
     m_ui->setupUi(this);
@@ -80,6 +81,10 @@ PasswordGeneratorWidget::PasswordGeneratorWidget(QWidget* parent)
     connect(m_ui->optionButtons, SIGNAL(buttonClicked(QAbstractButton*)), SLOT(updateGenerator()));
     connect(m_ui->tabWidget, SIGNAL(currentChanged(int)), SLOT(updateGenerator()));
     connect(m_ui->wordCaseComboBox, SIGNAL(currentIndexChanged(int)), SLOT(updateGenerator()));
+    connect(m_ui->usernameTypeComboBox, SIGNAL(currentIndexChanged(int)), SLOT(updateGenerator()));
+    connect(m_ui->usernameDomainEdit, SIGNAL(textChanged(QString)), SLOT(updateGenerator()));
+    connect(m_ui->usernameCapitalizeCheck, SIGNAL(toggled(bool)), SLOT(updateGenerator()));
+    connect(m_ui->usernameIncludeNumberCheck, SIGNAL(toggled(bool)), SLOT(updateGenerator()));
 
     // set font size of password quality, characters, and entropy labels dynamically to 80% of
     // the default font size, but make it no smaller than 8pt
@@ -230,6 +235,25 @@ void PasswordGeneratorWidget::saveSettings()
     config()->set(Config::PasswordGenerator_Type, m_ui->tabWidget->currentIndex());
 }
 
+void PasswordGeneratorWidget::setGeneratorType(GeneratorTypes type)
+{
+    m_ui->tabWidget->setCurrentIndex(static_cast<int>(type));
+    if (type == Username) {
+        m_ui->buttonApply->setText(tr("Apply Username"));
+        setPasswordVisible(true);
+    } else {
+        m_ui->buttonApply->setText(tr("Apply Password"));
+    }
+    updateGenerator();
+}
+
+void PasswordGeneratorWidget::setUsernameContext(const QString& emailOrUrl)
+{
+    if (!emailOrUrl.trimmed().isEmpty()) {
+        m_ui->usernameDomainEdit->setText(emailOrUrl.trimmed());
+    }
+}
+
 void PasswordGeneratorWidget::setPasswordLength(int length)
 {
     if (length > 0) {
@@ -261,8 +285,12 @@ void PasswordGeneratorWidget::regeneratePassword()
         if (m_passwordGenerator->isValid()) {
             m_ui->editNewPassword->setText(m_passwordGenerator->generatePassword());
         }
-    } else {
+    } else if (m_ui->tabWidget->currentIndex() == Diceware) {
         m_ui->editNewPassword->setText(m_dicewareGenerator->generatePassphrase());
+    } else if (m_ui->tabWidget->currentIndex() == Username) {
+        if (m_usernameGenerator->isValid()) {
+            m_ui->editNewPassword->setText(m_usernameGenerator->generateUsername());
+        }
     }
 }
 
@@ -588,7 +616,7 @@ void PasswordGeneratorWidget::updateGenerator()
         m_passwordGenerator->setFlags(flags);
 
         m_ui->buttonGenerate->setEnabled(m_passwordGenerator->isValid());
-    } else {
+    } else if (m_ui->tabWidget->currentIndex() == Diceware) {
         m_dicewareGenerator->setWordCase(
             static_cast<PassphraseGenerator::PassphraseWordCase>(m_ui->wordCaseComboBox->currentData().toInt()));
 
@@ -606,6 +634,27 @@ void PasswordGeneratorWidget::updateGenerator()
 
         m_ui->labelWordListWarning->setVisible(!m_dicewareGenerator->isWordListValid());
         m_ui->buttonGenerate->setEnabled(true);
+    } else if (m_ui->tabWidget->currentIndex() == Username) {
+        const auto type = static_cast<UsernameGenerator::Type>(m_ui->usernameTypeComboBox->currentIndex());
+        m_usernameGenerator->setType(type);
+        m_usernameGenerator->setCapitalize(m_ui->usernameCapitalizeCheck->isChecked());
+        m_usernameGenerator->setIncludeNumber(m_ui->usernameIncludeNumberCheck->isChecked());
+        const QString ctx = m_ui->usernameDomainEdit->text().trimmed();
+        m_usernameGenerator->setEmail(ctx.contains('@') ? ctx : QStringLiteral("user@example.com"));
+        QString domain = ctx;
+        if (domain.contains(QStringLiteral("://"))) {
+            domain = QUrl(domain).host();
+        }
+        if (domain.isEmpty()) {
+            domain = QStringLiteral("example.com");
+        }
+        m_usernameGenerator->setCatchAllDomain(domain);
+        m_usernameGenerator->setAliasDomain(domain);
+        const bool isWord = (type == UsernameGenerator::Type::RandomWord);
+        m_ui->usernameCapitalizeCheck->setEnabled(isWord);
+        m_ui->usernameIncludeNumberCheck->setEnabled(isWord);
+        m_ui->usernameDomainEdit->setEnabled(!isWord);
+        m_ui->buttonGenerate->setEnabled(m_usernameGenerator->isValid());
     }
 
     regeneratePassword();

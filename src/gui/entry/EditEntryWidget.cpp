@@ -45,6 +45,7 @@
 #include "core/Metadata.h"
 #include "core/PasswordGenerator.h"
 #include "core/UsernameGenerator.h"
+#include "gui/PasswordGeneratorWidget.h"
 #include "core/TimeDelta.h"
 #include "gui/PasswordWidget.h"
 #ifdef KPXC_FEATURE_SSHAGENT
@@ -580,68 +581,102 @@ void EditEntryWidget::setupEntryUpdate()
             QOverload<int>::of(&QComboBox::currentIndexChanged),
             this,
             &EditEntryWidget::setModified);
+
+    m_mainUi->generateUsernameButton->setIcon(icons()->icon("password-generator"));
+    connect(m_mainUi->generateUsernameButton, &QToolButton::clicked, this, [this]() {
+        auto* gen = PasswordGeneratorWidget::popupGenerator(this);
+        const QString currentUser = m_mainUi->usernameComboBox->lineEdit()->text().trimmed();
+        const QString currentUrl = m_mainUi->urlEdit->text().trimmed();
+        gen->setUsernameContext(currentUser.contains('@') ? currentUser : currentUrl);
+        gen->setGeneratorType(PasswordGeneratorWidget::Username);
+        connect(gen, &PasswordGeneratorWidget::appliedPassword, this, [this](const QString& username) {
+            m_mainUi->usernameComboBox->lineEdit()->setText(username);
+        });
+    });
+
+#ifdef KPXC_FEATURE_BROWSER
+    connect(m_mainUi->addUrlButton, SIGNAL(clicked()), SLOT(insertURL()));
+#else
+    m_mainUi->addUrlButton->setVisible(false);
+#endif
+
+    auto applyEntryTypeUi = [this](int idx) {
+        const bool isLogin = (idx == 0);
+        m_mainUi->usernameLabel->setVisible(isLogin);
+        m_mainUi->usernameComboBox->setVisible(isLogin);
+        m_mainUi->generateUsernameButton->setVisible(isLogin);
+        m_mainUi->passwordLabel->setVisible(isLogin);
+        m_mainUi->passwordEdit->setVisible(isLogin);
+        m_mainUi->secretTypeComboBox->setVisible(isLogin);
+        m_mainUi->urlLabel->setVisible(isLogin);
+        m_mainUi->urlEdit->setVisible(isLogin);
+        m_mainUi->fetchFaviconButton->setVisible(isLogin);
+        m_mainUi->addUrlButton->setVisible(isLogin);
+
+        int stackIdx = 0;
+        if (idx == 1) {
+            stackIdx = 1; // Card
+        } else if (idx == 2) {
+            stackIdx = 2; // Identity
+        } else if (idx == 4) {
+            stackIdx = 3; // SSH Key
+        }
+        m_mainUi->entryTypeStack->setVisible(stackIdx > 0);
+        m_mainUi->entryTypeStack->setCurrentIndex(stackIdx);
+    };
+
     connect(m_mainUi->entryTypeComboBox,
             QOverload<int>::of(&QComboBox::currentIndexChanged),
             this,
-            [this](int idx) {
-                setModified();
-                auto ensureAttr = [this](const QString& key, bool protect = false) {
-                    if (!m_entryAttributes->hasKey(key)) {
-                        m_entryAttributes->set(key, QString(), protect);
-                    }
-                };
-                if (idx == 1) { // Card
-                    ensureAttr(QStringLiteral("card_cardholderName"));
-                    ensureAttr(QStringLiteral("card_number"), true);
-                    ensureAttr(QStringLiteral("card_brand"));
-                    ensureAttr(QStringLiteral("card_expMonth"));
-                    ensureAttr(QStringLiteral("card_expYear"));
-                    ensureAttr(QStringLiteral("card_code"), true);
-                } else if (idx == 2) { // Identity
-                    ensureAttr(QStringLiteral("identity_name"));
-                    ensureAttr(QStringLiteral("identity_company"));
-                    ensureAttr(QStringLiteral("identity_email"));
-                    ensureAttr(QStringLiteral("identity_phone"));
-                    ensureAttr(QStringLiteral("identity_address"));
-                    ensureAttr(QStringLiteral("identity_ssn"), true);
-                    ensureAttr(QStringLiteral("identity_passportNumber"), true);
-                    ensureAttr(QStringLiteral("identity_licenseNumber"));
-                } else if (idx == 4) { // SSH Key
-                    ensureAttr(QStringLiteral("ssh_private_key"), true);
-                    ensureAttr(QStringLiteral("ssh_public_key"));
-                    ensureAttr(QStringLiteral("ssh_fingerprint"));
+            [this, applyEntryTypeUi](int idx) {
+                const QString prevType = m_entryAttributes->value(EntryAttributes::EntryTypeAttribute);
+                int prevIdx = 0;
+                if (prevType == QLatin1String("Card")) {
+                    prevIdx = 1;
+                } else if (prevType == QLatin1String("Identity")) {
+                    prevIdx = 2;
+                } else if (prevType == QLatin1String("Note")) {
+                    prevIdx = 3;
+                } else if (prevType == QLatin1String("SSHKey")) {
+                    prevIdx = 4;
                 }
+                if (isModified() && idx != prevIdx) {
+                    const auto res = MessageBox::question(
+                        this,
+                        tr("Switch Entry Type"),
+                        tr("Switching the entry type will change the form fields and may discard edits from the current type. Continue?"),
+                        MessageBox::Yes | MessageBox::No,
+                        MessageBox::No);
+                    if (res != MessageBox::Yes) {
+                        m_mainUi->entryTypeComboBox->blockSignals(true);
+                        m_mainUi->entryTypeComboBox->setCurrentIndex(prevIdx);
+                        m_mainUi->entryTypeComboBox->blockSignals(false);
+                        return;
+                    }
+                }
+                setModified();
+                applyEntryTypeUi(idx);
             });
 
-    auto* usernameGenMenu = new QMenu(m_mainUi->generateUsernameButton);
-    usernameGenMenu->addAction(tr("Random word"), this, [this]() {
-        UsernameGenerator gen;
-        gen.setType(UsernameGenerator::Type::RandomWord);
-        m_mainUi->usernameComboBox->lineEdit()->setText(gen.generateUsername());
-    });
-    usernameGenMenu->addAction(tr("Random word (Capitalized + Number)"), this, [this]() {
-        UsernameGenerator gen;
-        gen.setType(UsernameGenerator::Type::RandomWord);
-        gen.setCapitalize(true);
-        gen.setIncludeNumber(true);
-        m_mainUi->usernameComboBox->lineEdit()->setText(gen.generateUsername());
-    });
-    usernameGenMenu->addAction(tr("Plus-addressed email (from current)"), this, [this]() {
-        const QString current = m_mainUi->usernameComboBox->lineEdit()->text().trimmed();
-        UsernameGenerator gen;
-        gen.setType(UsernameGenerator::Type::PlusAddressedEmail);
-        gen.setEmail(current.contains('@') ? current : QStringLiteral("user@example.com"));
-        m_mainUi->usernameComboBox->lineEdit()->setText(gen.generateUsername());
-    });
-    usernameGenMenu->addAction(tr("Catch-all email (from URL/domain)"), this, [this]() {
-        QUrl url = QUrl::fromUserInput(m_mainUi->urlEdit->text().trimmed());
-        const QString host = url.host().isEmpty() ? QStringLiteral("example.com") : url.host();
-        UsernameGenerator gen;
-        gen.setType(UsernameGenerator::Type::CatchAllEmail);
-        gen.setCatchAllDomain(host);
-        m_mainUi->usernameComboBox->lineEdit()->setText(gen.generateUsername());
-    });
-    m_mainUi->generateUsernameButton->setMenu(usernameGenMenu);
+    for (QLineEdit* edit : {m_mainUi->cardHolderEdit,
+                            m_mainUi->cardNumberEdit,
+                            m_mainUi->cardBrandEdit,
+                            m_mainUi->cardExpMonthEdit,
+                            m_mainUi->cardExpYearEdit,
+                            m_mainUi->cardCodeEdit,
+                            m_mainUi->idNameEdit,
+                            m_mainUi->idCompanyEdit,
+                            m_mainUi->idEmailEdit,
+                            m_mainUi->idPhoneEdit,
+                            m_mainUi->idAddressEdit,
+                            m_mainUi->idSsnEdit,
+                            m_mainUi->idPassportEdit,
+                            m_mainUi->idLicenseEdit,
+                            m_mainUi->sshPrivateEdit,
+                            m_mainUi->sshPublicEdit,
+                            m_mainUi->sshFingerprintEdit}) {
+        connect(edit, SIGNAL(textChanged(QString)), this, SLOT(setModified()));
+    }
     connect(m_mainUi->urlEdit, SIGNAL(textChanged(QString)), this, SLOT(setModified()));
 #ifdef KPXC_FEATURE_NETWORK
     connect(m_mainUi->urlEdit, SIGNAL(textChanged(QString)), this, SLOT(updateFaviconButtonEnable(QString)));
@@ -1195,6 +1230,50 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
     m_mainUi->entryTypeComboBox->blockSignals(true);
     m_mainUi->entryTypeComboBox->setCurrentIndex(entryTypeIdx);
     m_mainUi->entryTypeComboBox->blockSignals(false);
+
+    const bool isLogin = (entryTypeIdx == 0);
+    m_mainUi->usernameLabel->setVisible(isLogin);
+    m_mainUi->usernameComboBox->setVisible(isLogin);
+    m_mainUi->generateUsernameButton->setVisible(isLogin);
+    m_mainUi->passwordLabel->setVisible(isLogin);
+    m_mainUi->passwordEdit->setVisible(isLogin);
+    m_mainUi->secretTypeComboBox->setVisible(isLogin);
+    m_mainUi->urlLabel->setVisible(isLogin);
+    m_mainUi->urlEdit->setVisible(isLogin);
+    m_mainUi->fetchFaviconButton->setVisible(isLogin);
+    m_mainUi->addUrlButton->setVisible(isLogin);
+
+    int stackIdx = 0;
+    if (entryTypeIdx == 1) {
+        stackIdx = 1;
+    } else if (entryTypeIdx == 2) {
+        stackIdx = 2;
+    } else if (entryTypeIdx == 4) {
+        stackIdx = 3;
+    }
+    m_mainUi->entryTypeStack->setVisible(stackIdx > 0);
+    m_mainUi->entryTypeStack->setCurrentIndex(stackIdx);
+
+    const auto* attrs = entry->attributes();
+    m_mainUi->cardHolderEdit->setText(attrs->value(QStringLiteral("card_cardholderName")));
+    m_mainUi->cardNumberEdit->setText(attrs->value(QStringLiteral("card_number")));
+    m_mainUi->cardBrandEdit->setText(attrs->value(QStringLiteral("card_brand")));
+    m_mainUi->cardExpMonthEdit->setText(attrs->value(QStringLiteral("card_expMonth")));
+    m_mainUi->cardExpYearEdit->setText(attrs->value(QStringLiteral("card_expYear")));
+    m_mainUi->cardCodeEdit->setText(attrs->value(QStringLiteral("card_code")));
+
+    m_mainUi->idNameEdit->setText(attrs->value(QStringLiteral("identity_name")));
+    m_mainUi->idCompanyEdit->setText(attrs->value(QStringLiteral("identity_company")));
+    m_mainUi->idEmailEdit->setText(attrs->value(QStringLiteral("identity_email")));
+    m_mainUi->idPhoneEdit->setText(attrs->value(QStringLiteral("identity_phone")));
+    m_mainUi->idAddressEdit->setText(attrs->value(QStringLiteral("identity_address")));
+    m_mainUi->idSsnEdit->setText(attrs->value(QStringLiteral("identity_ssn")));
+    m_mainUi->idPassportEdit->setText(attrs->value(QStringLiteral("identity_passportNumber")));
+    m_mainUi->idLicenseEdit->setText(attrs->value(QStringLiteral("identity_licenseNumber")));
+
+    m_mainUi->sshPrivateEdit->setText(attrs->value(QStringLiteral("ssh_private_key")));
+    m_mainUi->sshPublicEdit->setText(attrs->value(QStringLiteral("ssh_public_key")));
+    m_mainUi->sshFingerprintEdit->setText(attrs->value(QStringLiteral("ssh_fingerprint")));
     if (!m_history) {
         m_mainUi->passwordEdit->enablePasswordGenerator();
     }
@@ -1464,6 +1543,33 @@ void EditEntryWidget::updateEntryData(Entry* entry) const
     } else {
         m_entryAttributes->remove(EntryAttributes::EntryTypeAttribute);
     }
+
+    auto syncAttr = [this](const QString& key, const QString& val, bool protect = false) {
+        if (!val.isEmpty()) {
+            m_entryAttributes->set(key, val, protect);
+        } else {
+            m_entryAttributes->remove(key);
+        }
+    };
+    syncAttr(QStringLiteral("card_cardholderName"), m_mainUi->cardHolderEdit->text());
+    syncAttr(QStringLiteral("card_number"), m_mainUi->cardNumberEdit->text(), true);
+    syncAttr(QStringLiteral("card_brand"), m_mainUi->cardBrandEdit->text());
+    syncAttr(QStringLiteral("card_expMonth"), m_mainUi->cardExpMonthEdit->text());
+    syncAttr(QStringLiteral("card_expYear"), m_mainUi->cardExpYearEdit->text());
+    syncAttr(QStringLiteral("card_code"), m_mainUi->cardCodeEdit->text(), true);
+
+    syncAttr(QStringLiteral("identity_name"), m_mainUi->idNameEdit->text());
+    syncAttr(QStringLiteral("identity_company"), m_mainUi->idCompanyEdit->text());
+    syncAttr(QStringLiteral("identity_email"), m_mainUi->idEmailEdit->text());
+    syncAttr(QStringLiteral("identity_phone"), m_mainUi->idPhoneEdit->text());
+    syncAttr(QStringLiteral("identity_address"), m_mainUi->idAddressEdit->text());
+    syncAttr(QStringLiteral("identity_ssn"), m_mainUi->idSsnEdit->text(), true);
+    syncAttr(QStringLiteral("identity_passportNumber"), m_mainUi->idPassportEdit->text(), true);
+    syncAttr(QStringLiteral("identity_licenseNumber"), m_mainUi->idLicenseEdit->text());
+
+    syncAttr(QStringLiteral("ssh_private_key"), m_mainUi->sshPrivateEdit->text(), true);
+    syncAttr(QStringLiteral("ssh_public_key"), m_mainUi->sshPublicEdit->text());
+    syncAttr(QStringLiteral("ssh_fingerprint"), m_mainUi->sshFingerprintEdit->text());
 
     entry->attributes()->copyCustomKeysFrom(m_entryAttributes);
     entry->attachments()->copyDataFrom(m_attachments.data());
