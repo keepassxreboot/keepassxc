@@ -3154,6 +3154,10 @@ Would you like to correct it?</source>
         <source>Failed to decrypt SSH key, ensure password is correct.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>The database&apos;s default password profile is unavailable. Choose a profile in the password generator.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditEntryWidgetAdvanced</name>
@@ -7502,6 +7506,10 @@ Do you want to overwrite it?</source>
     </message>
     <message>
         <source>Use this profile by default for this database</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The database&apos;s default password profile is unavailable. Choose a profile or change the generator settings to continue.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

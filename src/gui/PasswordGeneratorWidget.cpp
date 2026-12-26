@@ -22,6 +22,7 @@
 #include "core/Database.h"
 #include "core/Metadata.h"
 #include <QCloseEvent>
+#include <QDialog>
 #include <QDir>
 #include <QInputDialog>
 #include <QScopedValueRollback>
@@ -671,6 +672,7 @@ void PasswordGeneratorWidget::setDatabase(Database* database, const QUuid& profi
     disconnect(m_databaseDestroyedConnection);
     disconnect(m_entryResetConnection);
     disconnect(m_entryDestroyedConnection);
+    closeProfileDialogs();
     m_entryCustomData = nullptr;
     m_database = database;
     m_databaseSettings = false;
@@ -690,10 +692,14 @@ void PasswordGeneratorWidget::setDatabase(Database* database, const QUuid& profi
     const auto profile = profileId.isNull() ? database->defaultPasswordProfile() : database->passwordProfile(profileId);
     if (profile.isValid()) {
         loadProfile(profile);
-    } else if (!profileId.isNull()) {
+    } else if (!profileId.isNull()
+               || database->metadata()->customData()->contains(CustomData::DefaultPasswordProfile)) {
         m_profileUnavailable = true;
-        m_ui->profileWarningLabel->setText(tr("The entry's password profile is unavailable in this database. "
-                                              "Choose a profile or change the generator settings to continue."));
+        m_ui->profileWarningLabel->setText(profileId.isNull()
+                                               ? tr("The database's default password profile is unavailable. "
+                                                    "Choose a profile or change the generator settings to continue.")
+                                               : tr("The entry's password profile is unavailable in this database. "
+                                                    "Choose a profile or change the generator settings to continue."));
         m_ui->profileWarningLabel->show();
         m_ui->buttonGenerate->setEnabled(false);
         regeneratePassword();
@@ -720,6 +726,15 @@ void PasswordGeneratorWidget::clearProfileContext()
     m_ui->editNewPassword->clear();
     if (!m_standalone) {
         emit closed();
+    }
+}
+
+void PasswordGeneratorWidget::closeProfileDialogs()
+{
+    // Naming and confirmation dialogs show profile names from the database
+    const auto dialogs = findChildren<QDialog*>();
+    for (auto* dialog : dialogs) {
+        dialog->reject();
     }
 }
 

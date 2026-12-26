@@ -30,6 +30,7 @@
 #include "gui/entry/EditEntryWidget.h"
 #include <QCheckBox>
 #include <QInputDialog>
+#include <QLabel>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -43,6 +44,7 @@ private slots:
     void initTestCase();
     void testSelectionAndIsolation();
     void testInvalidAndMissingProfiles();
+    void testUnavailableDefaultProfile();
     void testPassphrase();
     void testDraftApplyAndCancel();
     void testDefaultForNewEntry();
@@ -51,6 +53,7 @@ private slots:
     void testProfileManagement();
     void testAssociationOnlyChange();
     void testLockDuringProfileDialog();
+    void testLockDuringStandaloneDialogs();
     void testEntryContextReset();
     void testEntryContextDestroyed();
     void testReopenForAnotherEntry();
@@ -126,6 +129,49 @@ void TestPasswordProfiles::testInvalidAndMissingProfiles()
     QVERIFY(widget.getGeneratedPassword().isEmpty());
     widget.applyPassword();
     QCOMPARE(applied.count(), 0);
+}
+
+void TestPasswordProfiles::testUnavailableDefaultProfile()
+{
+    auto db = QSharedPointer<Database>::create();
+    PasswordProfile profile("Available");
+    QVERIFY(db->addPasswordProfile(profile));
+    // A merge or another client can leave a default that cannot be resolved
+    db->metadata()->customData()->set(CustomData::DefaultPasswordProfile,
+                                      QUuid::createUuid().toString(QUuid::WithoutBraces));
+    PasswordGeneratorWidget widget;
+    widget.setStandaloneMode(true);
+    widget.setDatabase(db.data());
+    auto* warning = widget.findChild<QLabel*>("profileWarningLabel");
+    QVERIFY(warning);
+    QVERIFY(!warning->isHidden());
+    QVERIFY(widget.getGeneratedPassword().isEmpty());
+    widget.regeneratePassword();
+    QVERIFY(widget.getGeneratedPassword().isEmpty());
+
+    // Choosing a profile or changing the settings continues
+    auto* profiles = widget.findChild<QComboBox*>("profileComboBox");
+    profiles->setCurrentIndex(profiles->findData(profile.id()));
+    QVERIFY(warning->isHidden());
+    QVERIFY(!widget.getGeneratedPassword().isEmpty());
+    widget.setDatabase(db.data());
+    QVERIFY(widget.getGeneratedPassword().isEmpty());
+    auto* length = widget.findChild<QSpinBox*>("spinBoxLength");
+    length->setValue(length->value() + 1);
+    QVERIFY(warning->isHidden());
+    QVERIFY(!widget.getGeneratedPassword().isEmpty());
+
+    // New entries do not silently use the global settings either
+    config()->set(Config::AutoGeneratePasswordForNewEntries, true);
+    auto* entry = new Entry();
+    entry->setUuid(QUuid::createUuid());
+    entry->setGroup(db->rootGroup());
+    EditEntryWidget editor;
+    editor.loadEntry(entry, true, false, "Database", db);
+    config()->set(Config::AutoGeneratePasswordForNewEntries, false);
+    auto* password = editor.findChild<PasswordWidget*>("passwordEdit");
+    QVERIFY(password);
+    QVERIFY(password->text().isEmpty());
 }
 
 void TestPasswordProfiles::testPassphrase()
@@ -341,6 +387,35 @@ void TestPasswordProfiles::testLockDuringProfileDialog()
     QVERIFY(generator.isNull());
     QVERIFY(db.passwordProfiles().isEmpty());
     QVERIFY(!draft.contains(CustomData::PasswordProfile));
+}
+
+void TestPasswordProfiles::testLockDuringStandaloneDialogs()
+{
+    for (const auto* action : {"saveProfile", "removeProfile"}) {
+        Database db;
+        PasswordProfile profile("Private profile");
+        QVERIFY(db.addPasswordProfile(profile));
+        PasswordGeneratorWidget widget;
+        widget.setStandaloneMode(true);
+        widget.setDatabase(&db, profile.id());
+        QSignalSpy closed(&widget, &PasswordGeneratorWidget::closed);
+        bool wasOpen = false;
+        bool closedOnLock = false;
+        QTimer::singleShot(0, [&] {
+            QPointer<QDialog> dialog = widget.findChild<QDialog*>();
+            wasOpen = dialog && dialog->isVisible();
+            db.releaseData();
+            closedOnLock = !dialog || !dialog->isVisible();
+            if (!closedOnLock) {
+                dialog->reject();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(&widget, action));
+        QVERIFY(wasOpen);
+        QVERIFY(closedOnLock);
+        QCOMPARE(closed.count(), 0);
+        QVERIFY(db.passwordProfiles().isEmpty());
+    }
 }
 
 void TestPasswordProfiles::testEntryContextReset()

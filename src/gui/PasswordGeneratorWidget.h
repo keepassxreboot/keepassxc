@@ -103,6 +103,7 @@ private:
     void loadProfile(const PasswordProfile& profile);
     void refreshProfiles(const QUuid& selected = {});
     void clearProfileContext();
+    void closeProfileDialogs();
     QPointer<Database> m_database;
     QPointer<CustomData> m_entryCustomData;
     QMetaObject::Connection m_databaseConnection;

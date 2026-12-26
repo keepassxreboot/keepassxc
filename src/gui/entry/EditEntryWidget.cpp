@@ -992,6 +992,10 @@ void EditEntryWidget::loadEntry(Entry* entry,
                                "password generator."),
                             MessageWidget::Warning);
             }
+        } else if (!profile.isValid() && m_db->metadata()->customData()->contains(CustomData::DefaultPasswordProfile)) {
+            showMessage(tr("The database's default password profile is unavailable. Choose a profile in the "
+                           "password generator."),
+                        MessageWidget::Warning);
         } else {
             PasswordGenerator generator;
             if (profile.isValid()) {
