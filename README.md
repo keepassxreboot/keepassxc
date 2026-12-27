@@ -22,20 +22,22 @@ KeePassXC has numerous features for novice and power users alike. Our goal is to
 
 * Create, open, and save databases in the KDBX format (KeePass-compatible with KDBX4 and KDBX3)
 * All information is encrypted at rest and never exposed outside the program
-* Store sensitive information in entries that are organized by groups
-* Password generator
+* Store sensitive information in entries (Login, Card, Identity) that are organized by groups
+* Password & username generator (Random word, Plus-addressed email, Catch-all email, and Forwarded alias)
 * Search for entries
 * TOTP storage and generation
+* Per-entry Secret Type classification (`Password` vs. `PIN`, excluding PINs from weak-password health warnings) and masked custom fields
+* Inline multiple website URLs (`+` / `-`) directly on Login entries (synced with browser integration)
 * YubiKey/OnlyKey challenge-response support
 * Auto-Type passwords into applications
-* Browser integration with Google Chrome, Mozilla Firefox, Microsoft Edge, Chromium, Vivaldi, Brave, and Tor-Browser
+* Browser integration with Google Chrome, Mozilla Firefox, Microsoft Edge, Chromium, Vivaldi, Brave, and Tor-Browser, including Global and Custom Equivalent Domain Rules
 * Support for passkeys using the browser integration
-* Entry icon download
-* Import databases from CSV, 1Password, Bitwarden, Proton Pass, and KeePass1 formats
+* Automatic privacy-guarded entry favicon download (HTML `<link rel="icon">` extraction + public-domain fallback)
+* Import databases from 40+ browser and password manager formats across CSV, JSON, XML, 1Password (`.1pux`/`.opvault`), Bitwarden, Proton Pass, and KeePass1 (`Import Wizard` with search filter)
 
 ### Advanced
 * Database reports (password health, HIBP, and statistics)
-* Database export to CSV, XML, and HTML formats
+* Database export to CSV, XML, HTML, Bitwarden JSON, and Bitwarden Encrypted JSON formats
 * TOTP storage and generation
 * Field references between entries
 * File attachments and custom attributes

@@ -32,3 +32,34 @@ out/
 # vcpkg
 vcpkg_installed*/
 
+# Environment, secrets, keys, and local vault files (tracked test fixtures stay tracked)
+.env
+.env.*
+*.env
+!.env.example
+*.pem
+*.key
+*.keyx
+*.p12
+*.pfx
+*.kdbx
+*.kdb
+credentials*.json
+*secret*.json
+*token*.json
+
+# Test, coverage, and IDE diagnostics artifacts
+Testing/
+TestResults/
+coverage/
+*.gcda
+*.gcno
+*.gcov
+*.log
+*.tmp
+*.bak
+*.orig
+compile_commands.json
+.clang-tidy
+.cache/
+

@@ -1,5 +1,24 @@
 # Changelog
 
+## [Fork Additions] (2026-12-28)
+
+### New Features
+- Add Bitwarden-style Username Generator tab in `PasswordGeneratorWidget` and inline username generator icon in `EditEntryWidget` (Random word, Plus-addressed email, Catch-all email, Forwarded alias)
+- Add Entry Type switcher (`Login`, `Card`, `Identity`) with compact `QStackedWidget` forms and eye-masked sensitive fields (`Card number`, `CVV`, `National ID / SSN`, `Passport number`)
+- Add per-entry Secret Type selector (`Password` vs. `PIN`), excluding PIN entries from weak-password warnings in `EditEntryWidget`, `EntryModel`, and `PasswordHealth` reports
+- Add inline `+` / `-` additional website URL controls directly under URL on the Main tab (synced with `KP2A_URL*` and Browser Integration)
+- Add Global and Custom Equivalent Domain Rules (`DomainRules`, Browser Integration settings, and `BrowserService` URL matching)
+- Add `PasswordManagerReader` (dashlane/keeper/enpass/avast/gnome/psono JSON and XXE-safe KeePass 2/KeePassX/SafeInCloud/Password Safe XML), searchable `ImportWizard` list across 40+ formats, and expanded `CsvImportWidget` header aliases
+- Add `BitwardenWriter` & `ExportDialog` export options for Bitwarden JSON and Password-Protected Encrypted Bitwarden JSON (PBKDF2-SHA256 + HKDF-SHA256 + AES-256-CBC + HMAC-SHA256)
+- Enable automatic favicon download (`EditingFinished` on new entries, first-party HTML `<link rel="icon">` extraction, and fallback privacy guard)
+
+### Security Fixes
+- `DomainRules`: exclude multi-tenant SaaS domains (`atlassian.net`, `statuspage.io`, `windowsazure.com`), public suffixes, wildcards, single labels, and IPs from equivalent domain matching
+- `IconDownloader`: enforce same-host / same-base-domain SSRF guard on extracted HTML `<link rel="icon">` URLs, block public→local/IP redirects, and cap response buffering at 2 MiB
+- `BrowserHost`: cap initial fragmented JSON frame length at `maxLength` and evict `m_messageBuffer` on socket disconnect/stop
+- `BitwardenWriter`: enforce owner-only file permissions (`ReadOwner | WriteOwner`) before writing export bytes and confirm encrypted export passphrases in `ExportDialog`
+- `EditEntryWidget`: clear masked Card/Identity `QLineEdit` values and temporary state on `clear()`
+
 ## 2.8.0-beta1 (2026-09-23)
 
 ### New Features
