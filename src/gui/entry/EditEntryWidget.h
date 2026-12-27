@@ -175,6 +175,8 @@ private:
 #endif
 
     void displayAttribute(QModelIndex index, bool showProtected);
+    void syncMainAdditionalUrls();
+    void addMainUrlRow(const QString& attrKey, const QString& initialValue, bool focusInput = false);
 
     QWidget* widgetForPage(Page page) const;
 

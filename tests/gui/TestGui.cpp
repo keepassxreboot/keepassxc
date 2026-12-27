@@ -2657,6 +2657,21 @@ void TestGui::testBitwardenParityUi()
     QApplication::processEvents();
     QVERIFY(!qualityBar->isVisible());
 
+    // Test Main-tab + button adds inline additional URL rows and persists KP2A_URL* attributes
+    QTest::mouseClick(addUrlBtn, Qt::LeftButton);
+    QApplication::processEvents();
+    auto* extraUrlsWidget = editWidget->findChild<QWidget*>("additionalUrlsWidget");
+    QVERIFY(extraUrlsWidget && extraUrlsWidget->isVisible());
+    auto extraEdits = extraUrlsWidget->findChildren<QLineEdit*>("additionalUrlEdit");
+    QCOMPARE(extraEdits.size(), 1);
+    QTest::keyClicks(extraEdits.at(0), "https://accounts.google.com");
+
+    QTest::mouseClick(addUrlBtn, Qt::LeftButton);
+    QApplication::processEvents();
+    extraEdits = extraUrlsWidget->findChildren<QLineEdit*>("additionalUrlEdit");
+    QCOMPARE(extraEdits.size(), 2);
+    QTest::keyClicks(extraEdits.at(1), "https://mail.google.com");
+
     QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
     QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
 
@@ -2672,6 +2687,22 @@ void TestGui::testBitwardenParityUi()
     const QModelIndex strengthIdx = entryView->model()->index(pinRow, EntryModel::PasswordStrength);
     QVERIFY(!entryView->model()->data(strengthIdx, Qt::DecorationRole).isValid());
     QVERIFY(entryView->model()->data(strengthIdx, Qt::ToolTipRole).toString().isEmpty());
+
+    // Re-open Govt PIN Portal -> verify both additional URLs are shown on Main tab, then remove one via - button
+    clickIndex(entryView->model()->index(pinRow, EntryModel::Title), entryView, Qt::LeftButton);
+    triggerAction("actionEntryEdit");
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+    extraEdits = extraUrlsWidget->findChildren<QLineEdit*>("additionalUrlEdit");
+    QCOMPARE(extraEdits.size(), 2);
+    QCOMPARE(extraEdits.at(0)->text(), QStringLiteral("https://accounts.google.com"));
+    QCOMPARE(extraEdits.at(1)->text(), QStringLiteral("https://mail.google.com"));
+    auto removeBtns = extraUrlsWidget->findChildren<QToolButton*>("removeAdditionalUrlButton");
+    QCOMPARE(removeBtns.size(), 2);
+    QTest::mouseClick(removeBtns.at(1), Qt::LeftButton);
+    QApplication::processEvents();
+    QCOMPARE(extraUrlsWidget->findChildren<QLineEdit*>("additionalUrlEdit").size(), 1);
+    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
 
     // 2. Create a Card entry and verify entryTypeStack switches & Login rows hide
     triggerAction("actionEntryNew");

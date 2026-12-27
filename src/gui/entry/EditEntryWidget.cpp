@@ -478,6 +478,7 @@ void EditEntryWidget::insertURL()
     m_browserUi->additionalURLsView->setCurrentIndex(index);
     m_browserUi->additionalURLsView->edit(index);
 
+    syncMainAdditionalUrls();
     setModified(true);
 }
 
@@ -506,6 +507,7 @@ void EditEntryWidget::removeCurrentURL()
             m_browserUi->editURLButton->setEnabled(false);
             m_browserUi->removeURLButton->setEnabled(false);
         }
+        syncMainAdditionalUrls();
         setModified(true);
     }
 }
@@ -602,11 +604,24 @@ void EditEntryWidget::setupEntryUpdate()
         });
     });
 
+    connect(m_mainUi->addUrlButton, &QToolButton::clicked, this, [this]() {
+        if (m_history) {
+            return;
+        }
+        QString name(EntryAttributes::AdditionalUrlAttribute);
+        int i = 1;
+        while (m_entryAttributes->keys().contains(name)) {
+            name = QStringLiteral("%1_%2").arg(EntryAttributes::AdditionalUrlAttribute, QString::number(i));
+            i++;
+        }
+        m_entryAttributes->set(name, QString());
 #ifdef KPXC_FEATURE_BROWSER
-    connect(m_mainUi->addUrlButton, SIGNAL(clicked()), SLOT(insertURL()));
-#else
-    m_mainUi->addUrlButton->setVisible(false);
+        m_additionalURLsDataModel->setEntryUrl(m_mainUi->urlEdit->text().trimmed());
 #endif
+        addMainUrlRow(name, QString(), true);
+        m_mainUi->additionalUrlsWidget->setVisible(m_currentEntryTypeIdx == 0);
+        setModified(true);
+    });
 
     auto applyEntryTypeUi = [this](int idx) {
         const bool isLogin = (idx == 0);
@@ -620,6 +635,7 @@ void EditEntryWidget::setupEntryUpdate()
         m_mainUi->urlEdit->setVisible(isLogin);
         m_mainUi->fetchFaviconButton->setVisible(isLogin);
         m_mainUi->addUrlButton->setVisible(isLogin);
+        m_mainUi->additionalUrlsWidget->setVisible(isLogin && m_mainUi->additionalUrlsLayout->count() > 0);
 
         int stackIdx = 0;
         if (idx == 1) {
@@ -1305,6 +1321,7 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
 
     m_advancedUi->attachmentsWidget->linkAttachments(m_attachments.data());
     m_entryAttributes->copyCustomKeysFrom(entry->attributes());
+    syncMainAdditionalUrls();
 
     if (m_attributesModel->rowCount() != 0) {
         m_advancedUi->attributesView->setCurrentIndex(m_attributesModel->index(0, 0));
@@ -1577,6 +1594,15 @@ void EditEntryWidget::updateEntryData(Entry* entry) const
     syncAttr(QStringLiteral("identity_passportNumber"), etIdx == 2 ? m_mainUi->idPassportEdit->text() : QString(), true);
     syncAttr(QStringLiteral("identity_licenseNumber"), etIdx == 2 ? m_mainUi->idLicenseEdit->text() : QString());
 
+    for (const QString& key : m_entryAttributes->customKeys()) {
+        if (key.startsWith(EntryAttributes::AdditionalUrlAttribute)) {
+            const QString val = m_entryAttributes->value(key).trimmed();
+            if (val.isEmpty() || val == tr("<empty URL>")) {
+                m_entryAttributes->remove(key);
+            }
+        }
+    }
+
     entry->attributes()->copyCustomKeysFrom(m_entryAttributes);
     entry->attachments()->copyDataFrom(m_attachments.data());
     entry->customData()->copyDataFrom(m_customData.data());
@@ -1633,6 +1659,76 @@ void EditEntryWidget::updateEntryData(Entry* entry) const
         m_sshAgentSettings.toEntry(entry);
     }
 #endif
+}
+
+void EditEntryWidget::syncMainAdditionalUrls()
+{
+    while (QLayoutItem* item = m_mainUi->additionalUrlsLayout->takeAt(0)) {
+        if (QWidget* w = item->widget()) {
+            w->setParent(nullptr);
+            w->deleteLater();
+        }
+        delete item;
+    }
+
+    QStringList urlKeys;
+    for (const QString& key : m_entryAttributes->customKeys()) {
+        if (key.startsWith(EntryAttributes::AdditionalUrlAttribute)) {
+            urlKeys.append(key);
+        }
+    }
+
+    for (const QString& key : urlKeys) {
+        addMainUrlRow(key, m_entryAttributes->value(key), false);
+    }
+
+    m_mainUi->additionalUrlsWidget->setVisible(m_currentEntryTypeIdx == 0 && !urlKeys.isEmpty());
+}
+
+void EditEntryWidget::addMainUrlRow(const QString& attrKey, const QString& initialValue, bool focusInput)
+{
+    auto* rowWidget = new QWidget(m_mainUi->additionalUrlsWidget);
+    rowWidget->setObjectName(QStringLiteral("additionalUrlRow_") + attrKey);
+    auto* rowLayout = new QHBoxLayout(rowWidget);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(8);
+
+    auto* urlEdit = new URLEdit(rowWidget);
+    urlEdit->setObjectName(QStringLiteral("additionalUrlEdit"));
+    urlEdit->setPlaceholderText(QStringLiteral("https://additional.example.com"));
+    const QString cleanInitial = (initialValue == tr("<empty URL>")) ? QString() : initialValue;
+    urlEdit->setText(cleanInitial);
+    urlEdit->setReadOnly(m_history);
+    urlEdit->enableVerifyMode();
+
+    auto* removeBtn = new QToolButton(rowWidget);
+    removeBtn->setObjectName(QStringLiteral("removeAdditionalUrlButton"));
+    removeBtn->setText(QStringLiteral("-"));
+    removeBtn->setToolTip(tr("Remove additional URL"));
+    removeBtn->setAccessibleName(tr("Remove additional URL"));
+    removeBtn->setEnabled(!m_history);
+
+    rowLayout->addWidget(urlEdit);
+    rowLayout->addWidget(removeBtn);
+    m_mainUi->additionalUrlsLayout->addWidget(rowWidget);
+
+    connect(urlEdit, &QLineEdit::textEdited, this, [this, attrKey](const QString& text) {
+        m_entryAttributes->set(attrKey, text.trimmed());
+        setModified(true);
+    });
+    connect(removeBtn, &QToolButton::clicked, this, [this, attrKey, rowWidget]() {
+        m_mainUi->additionalUrlsLayout->removeWidget(rowWidget);
+        rowWidget->setParent(nullptr);
+        rowWidget->deleteLater();
+        m_entryAttributes->remove(attrKey);
+        m_mainUi->additionalUrlsWidget->setVisible(m_currentEntryTypeIdx == 0
+                                                   && m_mainUi->additionalUrlsLayout->count() > 0);
+        setModified(true);
+    });
+
+    if (focusInput) {
+        urlEdit->setFocus();
+    }
 }
 
 void EditEntryWidget::updateBrowserIntegrationCheckbox(QCheckBox* checkBox,
