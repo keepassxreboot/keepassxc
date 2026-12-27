@@ -651,6 +651,8 @@ void PasswordGeneratorWidget::updateGenerator()
         QString domain = ctx;
         if (domain.contains(QStringLiteral("://"))) {
             domain = QUrl(domain).host();
+        } else if (domain.contains('@')) {
+            domain = domain.mid(domain.lastIndexOf('@') + 1);
         }
         if (domain.isEmpty()) {
             domain = QStringLiteral("example.com");

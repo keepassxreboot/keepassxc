@@ -191,33 +191,13 @@ namespace
             }
         }
 
-        // Parse SSH key details if present
-        if (itemMap.contains("sshKey")) {
-            entry->attributes()->set(EntryAttributes::EntryTypeAttribute, QStringLiteral("SSHKey"));
-            const auto sshMap = itemMap.value("sshKey").toMap();
-            const auto privateKey = sshMap.value("privateKey").toString();
-            const auto publicKey = sshMap.value("publicKey").toString();
-            const auto fingerprint = sshMap.value("keyFingerprint").toString();
-            if (!privateKey.isEmpty()) {
-                entry->attributes()->set(QStringLiteral("ssh_private_key"), privateKey, true);
-            }
-            if (!publicKey.isEmpty()) {
-                entry->attributes()->set(QStringLiteral("ssh_public_key"), publicKey);
-            }
-            if (!fingerprint.isEmpty()) {
-                entry->attributes()->set(QStringLiteral("ssh_fingerprint"), fingerprint);
-            }
-        }
-
-        // Set entry type for Login / Identity / Secure Note if not already set
+        // Set entry type for Login / Identity if not already set
         if (!entry->attributes()->hasKey(EntryAttributes::EntryTypeAttribute)) {
             const int bwType = itemMap.value("type").toInt();
             if (itemMap.contains("login") || bwType == 1) {
                 entry->attributes()->set(EntryAttributes::EntryTypeAttribute, QStringLiteral("Login"));
             } else if (itemMap.contains("identity") || bwType == 4) {
                 entry->attributes()->set(EntryAttributes::EntryTypeAttribute, QStringLiteral("Identity"));
-            } else if (bwType == 2) {
-                entry->attributes()->set(EntryAttributes::EntryTypeAttribute, QStringLiteral("Note"));
             }
         }
 

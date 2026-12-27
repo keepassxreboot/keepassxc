@@ -326,8 +326,6 @@
     <addaction name="actionEntryEdit"/>
     <addaction name="actionEntryExpire"/>
     <addaction name="actionEntryClone"/>
-    <addaction name="actionEntryGroupByWebsite"/>
-    <addaction name="actionEntrySend"/>
     <addaction name="actionEntryDelete"/>
     <addaction name="separator"/>
     <addaction name="actionEntryMoveUp"/>
@@ -714,22 +712,6 @@
    </property>
    <property name="shortcut">
     <string notr="true">Ctrl+D</string>
-   </property>
-  </action>
-  <action name="actionEntryGroupByWebsite">
-   <property name="text">
-    <string>Show All Accounts for &amp;Website</string>
-   </property>
-   <property name="toolTip">
-    <string>Group and show all accounts matching this entry's website or equivalent domains</string>
-   </property>
-  </action>
-  <action name="actionEntrySend">
-   <property name="text">
-    <string>Send &amp;Securely…</string>
-   </property>
-   <property name="toolTip">
-    <string>Create an encrypted zero-knowledge Send URL for text and private fields</string>
    </property>
   </action>
   <action name="actionEntryMoveUp">

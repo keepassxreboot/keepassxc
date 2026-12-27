@@ -87,14 +87,10 @@ bool BitwardenWriter::exportDatabase(const QString& path,
         const QString entryType = attrs->value(EntryAttributes::EntryTypeAttribute);
 
         int bwType = 1; // Login
-        if (entryType == QLatin1String("Note")) {
-            bwType = 2;
-        } else if (entryType == QLatin1String("Card")) {
+        if (entryType == QLatin1String("Card")) {
             bwType = 3;
         } else if (entryType == QLatin1String("Identity")) {
             bwType = 4;
-        } else if (entryType == QLatin1String("SSHKey")) {
-            bwType = 5;
         }
 
         QJsonObject itemObj;
@@ -180,12 +176,6 @@ bool BitwardenWriter::exportDatabase(const QString& path,
                 }
             }
             itemObj.insert(QStringLiteral("identity"), idObj);
-        } else if (bwType == 5) {
-            QJsonObject sshObj;
-            sshObj.insert(QStringLiteral("privateKey"), attrs->value(QStringLiteral("ssh_private_key")));
-            sshObj.insert(QStringLiteral("publicKey"), attrs->value(QStringLiteral("ssh_public_key")));
-            sshObj.insert(QStringLiteral("keyFingerprint"), attrs->value(QStringLiteral("ssh_fingerprint")));
-            itemObj.insert(QStringLiteral("sshKey"), sshObj);
         }
 
         // Export remaining custom attributes as Bitwarden custom fields
@@ -196,8 +186,7 @@ bool BitwardenWriter::exportDatabase(const QString& path,
                 || key.compare(QLatin1String("otp"), Qt::CaseInsensitive) == 0
                 || key.startsWith(EntryAttributes::AdditionalUrlAttribute)
                 || key.startsWith(QStringLiteral("card_"))
-                || key.startsWith(QStringLiteral("identity_"))
-                || key.startsWith(QStringLiteral("ssh_"))) {
+                || key.startsWith(QStringLiteral("identity_"))) {
                 continue;
             }
             QJsonObject fieldObj;
@@ -281,6 +270,7 @@ bool BitwardenWriter::exportDatabase(const QString& path,
         m_error = file.errorString();
         return false;
     }
+    // Restrict ACLs immediately after open and before writing sensitive export bytes
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     const qint64 written = file.write(outputJson);
     if (written != outputJson.size() || !file.flush()) {

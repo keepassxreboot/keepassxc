@@ -31,6 +31,7 @@ private slots:
     void testIconDownloader();
     void testIconDownloader_data();
     void testFallbackPrivacyGuard();
+    void testHtmlLinkSsrfGuard();
 };
 
 #endif // KEEPASSXC_TESTICONDOWNLOADER_HPP

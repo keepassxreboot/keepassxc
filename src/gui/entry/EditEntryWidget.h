@@ -183,6 +183,8 @@ private:
 
     bool m_create;
     bool m_history;
+    int m_currentEntryTypeIdx = 0;
+    QString m_lastAutoFetchedUrl;
 #ifdef KPXC_FEATURE_SSHAGENT
     KeeAgentSettings m_sshAgentSettings;
     QString m_pendingPrivateKey;

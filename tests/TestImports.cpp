@@ -595,46 +595,6 @@ void TestImports::testProtonPass()
     QCOMPARE(attr->value("content_attr2"), QStringLiteral("value2"));
 }
 
-void TestImports::testBitwardenSshKey()
-{
-    QTemporaryFile tempFile;
-    QVERIFY(tempFile.open());
-    const QByteArray json = R"({
-        "encrypted": false,
-        "folders": [],
-        "items": [
-            {
-                "type": 5,
-                "name": "My Dev SSH Key",
-                "sshKey": {
-                    "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----",
-                    "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest user@host",
-                    "keyFingerprint": "SHA256:TestFingerprint"
-                }
-            }
-        ]
-    })";
-    tempFile.write(json);
-    tempFile.close();
-
-    BitwardenReader reader;
-    auto db = reader.convert(tempFile.fileName());
-    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
-    QVERIFY(db);
-
-    const auto entries = db->rootGroup()->entriesRecursive();
-    QCOMPARE(entries.size(), 1);
-    auto entry = entries.first();
-    QVERIFY(entry);
-    QCOMPARE(entry->title(), QStringLiteral("My Dev SSH Key"));
-    auto attr = entry->attributes();
-    QCOMPARE(attr->value(EntryAttributes::EntryTypeAttribute), QStringLiteral("SSHKey"));
-    QCOMPARE(attr->value("ssh_public_key"), QStringLiteral("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest user@host"));
-    QCOMPARE(attr->value("ssh_fingerprint"), QStringLiteral("SHA256:TestFingerprint"));
-    QVERIFY(attr->isProtected("ssh_private_key"));
-    QVERIFY(attr->value("ssh_private_key").contains("OPENSSH PRIVATE KEY"));
-}
-
 void TestImports::testBitwardenExportRoundTrip()
 {
     auto db = QSharedPointer<Database>::create();

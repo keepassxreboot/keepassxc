@@ -37,7 +37,6 @@ private slots:
     void testBitwardenEncrypted();
     void testBitwardenPasskey();
     void testBitwardenNestedFolders();
-    void testBitwardenSshKey();
     void testBitwardenExportRoundTrip();
     void testBitwardenEncryptedExportRoundTrip();
     void testProtonPass();

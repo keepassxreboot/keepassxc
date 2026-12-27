@@ -68,7 +68,7 @@
       <item>
        <widget class="QComboBox" name="entryTypeComboBox">
         <property name="toolTip">
-         <string>Entry category (Login, Card, Identity, Note, SSH Key)</string>
+         <string>Entry category (Login, Card, Identity)</string>
         </property>
         <property name="accessibleName">
          <string>Entry type</string>
@@ -86,16 +86,6 @@
         <item>
          <property name="text">
           <string>Identity</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>Note</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>SSH Key</string>
          </property>
         </item>
        </widget>
@@ -417,16 +407,6 @@
         <item row="6" column="1"><widget class="QLineEdit" name="idPassportEdit"><property name="echoMode"><enum>QLineEdit::Password</enum></property></widget></item>
         <item row="7" column="0"><widget class="QLabel" name="idLicenseLabel"><property name="text"><string>License number:</string></property></widget></item>
         <item row="7" column="1"><widget class="QLineEdit" name="idLicenseEdit"/></item>
-       </layout>
-      </widget>
-      <widget class="QWidget" name="pageSshKey">
-       <layout class="QFormLayout" name="sshFormLayout">
-        <item row="0" column="0"><widget class="QLabel" name="sshPrivateLabel"><property name="text"><string>Private key:</string></property></widget></item>
-        <item row="0" column="1"><widget class="QLineEdit" name="sshPrivateEdit"><property name="echoMode"><enum>QLineEdit::Password</enum></property></widget></item>
-        <item row="1" column="0"><widget class="QLabel" name="sshPublicLabel"><property name="text"><string>Public key:</string></property></widget></item>
-        <item row="1" column="1"><widget class="QLineEdit" name="sshPublicEdit"/></item>
-        <item row="2" column="0"><widget class="QLabel" name="sshFingerprintLabel"><property name="text"><string>Fingerprint:</string></property></widget></item>
-        <item row="2" column="1"><widget class="QLineEdit" name="sshFingerprintEdit"/></item>
        </layout>
       </widget>
      </widget>

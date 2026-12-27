@@ -48,6 +48,7 @@ private slots:
 private:
     void fetchFavicon(const QUrl& url);
     QImage parseImage(QByteArray& imageBytes) const;
+    static QList<QUrl> extractHtmlFaviconUrls(const QByteArray& bytes, const QUrl& baseUrl);
 
     QString m_url;
     QUrl m_fetchUrl;

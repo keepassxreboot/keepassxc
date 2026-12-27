@@ -83,4 +83,17 @@ void TestUsernameGenerator::testForwardedAlias()
 
     const QString u = gen.generateUsername();
     QVERIFY(QRegularExpression(QStringLiteral("^[a-z0-9]+\\.[a-z0-9]{4}@simplelogin\\.com$")).match(u).hasMatch());
+
+    // Reject malformed email/domain inputs (whitespace, multiple @, path)
+    gen.setType(UsernameGenerator::Type::PlusAddressedEmail);
+    gen.setEmail(QStringLiteral("bad@user@example.com"));
+    QVERIFY(!gen.isValid());
+    gen.setEmail(QStringLiteral("user name@example.com"));
+    QVERIFY(!gen.isValid());
+
+    gen.setType(UsernameGenerator::Type::CatchAllEmail);
+    gen.setCatchAllDomain(QStringLiteral("user@example.com"));
+    QVERIFY(!gen.isValid());
+    gen.setCatchAllDomain(QStringLiteral("example.com/evil"));
+    QVERIFY(!gen.isValid());
 }

@@ -26,6 +26,7 @@
 #include <QRegularExpression>
 
 #define MAX_REDIRECTS 5
+#define MAX_FAVICON_BYTES (2 * 1024 * 1024)
 
 namespace
 {
@@ -36,12 +37,15 @@ namespace
         }
         const QString lower = host.toLower();
         for (const auto& suffix : {QStringLiteral(".local"),
+                                   QStringLiteral(".localdomain"),
                                    QStringLiteral(".internal"),
                                    QStringLiteral(".localhost"),
                                    QStringLiteral(".lan"),
                                    QStringLiteral(".home"),
                                    QStringLiteral(".corp"),
-                                   QStringLiteral(".arpa")}) {
+                                   QStringLiteral(".arpa"),
+                                   QStringLiteral(".test"),
+                                   QStringLiteral(".invalid")}) {
             if (lower.endsWith(suffix)) {
                 return false;
             }
@@ -49,33 +53,54 @@ namespace
         return true;
     }
 
-    QList<QUrl> extractHtmlFaviconUrls(const QByteArray& bytes, const QUrl& baseUrl)
+    bool isSafeHtmlFaviconTarget(const QUrl& resolved, const QUrl& baseUrl)
     {
-        QList<QUrl> urls;
-        const QString html = QString::fromUtf8(bytes.left(65536));
-        if (!html.contains(QStringLiteral("<link"), Qt::CaseInsensitive)) {
-            return urls;
+        if (!resolved.isValid()
+            || (resolved.scheme() != QLatin1String("https") && resolved.scheme() != QLatin1String("http"))) {
+            return false;
         }
-        static const QRegularExpression linkRe(
-            QStringLiteral("<link\\b[^>]*rel\\s*=\\s*[\"'][^\"']*\\bicon\\b[^\"']*[\"'][^>]*>"),
-            QRegularExpression::CaseInsensitiveOption);
-        static const QRegularExpression hrefRe(QStringLiteral("href\\s*=\\s*[\"']([^\"']+)[\"']"),
-                                               QRegularExpression::CaseInsensitiveOption);
-        auto it = linkRe.globalMatch(html);
-        while (it.hasNext()) {
-            const auto tagMatch = it.next();
-            const auto hrefMatch = hrefRe.match(tagMatch.captured(0));
-            if (hrefMatch.hasMatch()) {
-                const QUrl resolved = baseUrl.resolved(QUrl(hrefMatch.captured(1).trimmed()));
-                if (resolved.isValid() && (resolved.scheme() == QLatin1String("https")
-                                           || resolved.scheme() == QLatin1String("http"))) {
-                    urls.append(resolved);
-                }
-            }
+        const QString targetHost = resolved.host().toLower();
+        const QString baseHost = baseUrl.host().toLower();
+        if (targetHost.isEmpty() || baseHost.isEmpty()) {
+            return false;
         }
-        return urls;
+        if (targetHost == baseHost) {
+            return true;
+        }
+        if (UrlTools::isIpAddress(targetHost) || !isPublicInternetDomain(targetHost, false)) {
+            return false;
+        }
+        const QString baseDomain = UrlTools::getBaseDomainFromUrl(baseUrl.toString()).toLower();
+        const QString targetDomain = UrlTools::getBaseDomainFromUrl(resolved.toString()).toLower();
+        return !baseDomain.isEmpty() && baseDomain == targetDomain;
     }
 } // namespace
+
+QList<QUrl> IconDownloader::extractHtmlFaviconUrls(const QByteArray& bytes, const QUrl& baseUrl)
+{
+    QList<QUrl> urls;
+    const QString html = QString::fromUtf8(bytes.left(65536));
+    if (!html.contains(QStringLiteral("<link"), Qt::CaseInsensitive)) {
+        return urls;
+    }
+    static const QRegularExpression linkRe(
+        QStringLiteral("<link\\b[^>]*rel\\s*=\\s*[\"'][^\"']*\\bicon\\b[^\"']*[\"'][^>]*>"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression hrefRe(QStringLiteral("href\\s*=\\s*[\"']([^\"']+)[\"']"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    auto it = linkRe.globalMatch(html);
+    while (it.hasNext()) {
+        const auto tagMatch = it.next();
+        const auto hrefMatch = hrefRe.match(tagMatch.captured(0));
+        if (hrefMatch.hasMatch()) {
+            const QUrl resolved = baseUrl.resolved(QUrl(hrefMatch.captured(1).trimmed()));
+            if (isSafeHtmlFaviconTarget(resolved, baseUrl)) {
+                urls.append(resolved);
+            }
+        }
+    }
+    return urls;
+}
 
 IconDownloader::IconDownloader(QObject* parent)
     : QObject(parent)
@@ -218,6 +243,10 @@ void IconDownloader::fetchFavicon(const QUrl& url)
 void IconDownloader::fetchReadyRead()
 {
     m_bytesReceived += m_reply->readAll();
+    if (m_bytesReceived.size() > MAX_FAVICON_BYTES) {
+        m_bytesReceived.clear();
+        m_reply->abort();
+    }
 }
 
 void IconDownloader::fetchFinished()
@@ -227,6 +256,7 @@ void IconDownloader::fetchFinished()
 
     bool error = (m_reply->error() != QNetworkReply::NoError);
     QUrl redirectTarget = UrlTools::getRedirectTarget(m_reply);
+    const QUrl currentFetchUrl = m_fetchUrl;
 
     m_reply->deleteLater();
     m_reply = nullptr;
@@ -238,10 +268,18 @@ void IconDownloader::fetchFinished()
             if (m_redirects < MAX_REDIRECTS) {
                 m_redirects++;
                 if (redirectTarget.isRelative()) {
-                    redirectTarget = m_fetchUrl.resolved(redirectTarget);
+                    redirectTarget = currentFetchUrl.resolved(redirectTarget);
                 }
-                fetchFavicon(redirectTarget);
-                return;
+                const bool redirectSchemeAllowed = (redirectTarget.scheme() == QLatin1String("https")
+                                                    || redirectTarget.scheme() == QLatin1String("http"));
+                const bool sourcePublic =
+                    isPublicInternetDomain(currentFetchUrl.host(), UrlTools::isIpAddress(currentFetchUrl.host()));
+                const bool targetIsLocalOrIp = UrlTools::isIpAddress(redirectTarget.host())
+                                               || !isPublicInternetDomain(redirectTarget.host(), false);
+                if (redirectSchemeAllowed && (!sourcePublic || !targetIsLocalOrIp)) {
+                    fetchFavicon(redirectTarget);
+                    return;
+                }
             }
         } else {
             // No redirect, and we theoretically have some icon data now.

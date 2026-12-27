@@ -2725,40 +2725,21 @@ void TestGui::testBitwardenParityUi()
     QCOMPARE(cardNumberEdit->text(), QStringLiteral("4111222233334444"));
     QCOMPARE(cardCodeEdit->text(), QStringLiteral("789"));
 
-    // Preview Identity & SSH Key forms
+    // Preview Identity form & verify EntryType options are strictly Login, Card, Identity (no Note or SSH Key)
+    QCOMPARE(entryTypeCombo->count(), 3);
     MessageBox::setNextAnswer(MessageBox::Yes);
     entryTypeCombo->setCurrentIndex(2); // Identity
     QApplication::processEvents();
     QCOMPARE(entryTypeStack->currentIndex(), 2);
     snap(QStringLiteral("ui_05_identity_form"));
 
-    MessageBox::setNextAnswer(MessageBox::Yes);
-    entryTypeCombo->setCurrentIndex(4); // SSH Key
+    // Canceling switch from Identity -> Login reverts to Identity (2) rather than 0
+    MessageBox::setNextAnswer(MessageBox::No);
+    entryTypeCombo->setCurrentIndex(0);
     QApplication::processEvents();
-    QCOMPARE(entryTypeStack->currentIndex(), 3);
-    snap(QStringLiteral("ui_06_sshkey_form"));
+    QCOMPARE(entryTypeCombo->currentIndex(), 2);
 
     QTest::mouseClick(buttonBox->button(QDialogButtonBox::Cancel), Qt::LeftButton);
-
-    // 3. Test "Show All Accounts for Website" across equivalent domains (google.com + youtube.com)
-    triggerAction("actionEntryNew");
-    QTest::keyClicks(titleEdit, "YouTube Account");
-    urlEdit->setText("https://youtube.com");
-    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
-
-    int ytRow = -1;
-    for (int r = 0; r < entryView->model()->rowCount(); ++r) {
-        if (entryView->model()->index(r, EntryModel::Title).data().toString() == QLatin1String("YouTube Account")) {
-            ytRow = r;
-            break;
-        }
-    }
-    QVERIFY(ytRow >= 0);
-    clickIndex(entryView->model()->index(ytRow, EntryModel::Title), entryView, Qt::LeftButton);
-    triggerAction("actionEntryGroupByWebsite");
-    QApplication::processEvents();
-    QCOMPARE(entryView->model()->rowCount(), 2);
-    snap(QStringLiteral("ui_07_grouped_website_accounts"));
 
     // 4. Verify ExportDialog contains HTML, Bitwarden JSON, and Bitwarden Encrypted JSON
     ExportDialog exportDlg(m_db, m_tabWidget);
@@ -2787,8 +2768,7 @@ void TestGui::testBitwardenParityUi()
     QApplication::processEvents();
     QList<Entry*> toDelete;
     for (auto* e : m_db->rootGroup()->entriesRecursive()) {
-        if (e->title() == QLatin1String("Govt PIN Portal") || e->title() == QLatin1String("Personal Visa")
-            || e->title() == QLatin1String("YouTube Account")) {
+        if (e->title() == QLatin1String("Govt PIN Portal") || e->title() == QLatin1String("Personal Visa")) {
             toDelete.append(e);
         }
     }

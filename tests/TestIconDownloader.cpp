@@ -129,3 +129,19 @@ void TestIconDownloader::testFallbackPrivacyGuard()
     QVERIFY(!publicDownloader.m_urlsToTry.isEmpty());
     QCOMPARE(publicDownloader.m_urlsToTry.first().host(), QStringLiteral("icons.duckduckgo.com"));
 }
+
+void TestIconDownloader::testHtmlLinkSsrfGuard()
+{
+    const QUrl base(QStringLiteral("https://example.com/login"));
+    const QByteArray html = QByteArrayLiteral(
+        "<link rel=\"icon\" href=\"http://169.254.169.254/latest/meta-data/\">"
+        "<link rel=\"icon\" href=\"http://127.0.0.1:8080/admin\">"
+        "<link rel=\"icon\" href=\"https://evil-tracker.com/pixel.png\">"
+        "<link rel=\"icon\" href=\"https://nas.local/icon.png\">"
+        "<link rel=\"icon\" href=\"/assets/favicon-32.png\">"
+        "<link rel=\"icon\" href=\"https://static.example.com/logo.png\">");
+    const auto extracted = IconDownloader::extractHtmlFaviconUrls(html, base);
+    QCOMPARE(extracted.size(), 2);
+    QCOMPARE(extracted.at(0).toString(), QStringLiteral("https://example.com/assets/favicon-32.png"));
+    QCOMPARE(extracted.at(1).toString(), QStringLiteral("https://static.example.com/logo.png"));
+}

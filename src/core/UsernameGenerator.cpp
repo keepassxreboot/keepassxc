@@ -109,17 +109,27 @@ QString UsernameGenerator::aliasDomain() const
 
 bool UsernameGenerator::isValid() const
 {
+    static const QRegularExpression wsOrCtrlRe(QStringLiteral("[\\s\\x00-\\x1f\\x7f]"));
     switch (m_type) {
     case Type::RandomWord:
         return true;
     case Type::PlusAddressedEmail: {
+        if (m_email.contains(wsOrCtrlRe) || m_email.count('@') != 1) {
+            return false;
+        }
         const int atIdx = m_email.indexOf('@');
-        return atIdx > 0 && atIdx < m_email.length() - 1;
+        const QString local = m_email.left(atIdx);
+        const QString domain = m_email.mid(atIdx + 1);
+        return !local.isEmpty() && !domain.isEmpty() && domain.contains('.');
     }
     case Type::CatchAllEmail:
-        return !m_catchAllDomain.isEmpty() && m_catchAllDomain.contains('.');
+        return !m_catchAllDomain.isEmpty() && m_catchAllDomain.contains('.')
+               && !m_catchAllDomain.contains('@') && !m_catchAllDomain.contains('/')
+               && !m_catchAllDomain.contains(wsOrCtrlRe);
     case Type::ForwardedAlias:
-        return !m_aliasDomain.isEmpty() && m_aliasDomain.contains('.');
+        return !m_aliasDomain.isEmpty() && m_aliasDomain.contains('.')
+               && !m_aliasDomain.contains('@') && !m_aliasDomain.contains('/')
+               && !m_aliasDomain.contains(wsOrCtrlRe);
     }
     return false;
 }
@@ -140,6 +150,11 @@ QString UsernameGenerator::randomWord() const
         return randomAlphanumeric(8);
     }
     QString word = m_wordlist.at(randomGen()->randomUInt(m_wordlist.size()));
+    static const QRegularExpression nonEmailWordRe(QStringLiteral("[^a-zA-Z0-9_-]"));
+    word.remove(nonEmailWordRe);
+    if (word.isEmpty()) {
+        word = randomAlphanumeric(6);
+    }
     if (m_capitalize && !word.isEmpty()) {
         word[0] = word[0].toUpper();
     }

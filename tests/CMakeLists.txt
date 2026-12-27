@@ -130,9 +130,6 @@ add_unit_test(NAME testusernamegenerator SOURCES TestUsernameGenerator.cpp
 add_unit_test(NAME testdomainrules SOURCES TestDomainRules.cpp
         LIBS ${TEST_LIBRARIES})
 
-add_unit_test(NAME testsecuresend SOURCES TestSecureSend.cpp
-        LIBS ${TEST_LIBRARIES})
-
 add_unit_test(NAME testhibp SOURCES TestHibp.cpp
         LIBS ${TEST_LIBRARIES})
 
