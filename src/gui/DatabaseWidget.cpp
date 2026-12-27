@@ -655,7 +655,7 @@ void DatabaseWidget::deleteEntries(QList<Entry*> selectedEntries, bool confirm)
 
 void DatabaseWidget::setFocus(Qt::FocusReason reason)
 {
-    focusNextPrevChild(reason == Qt::TabFocusReason);
+    focusChild(reason == Qt::TabFocusReason);
 }
 
 void DatabaseWidget::focusOnEntries(bool editIfFocused)
@@ -1987,11 +1987,16 @@ void DatabaseWidget::showEvent(QShowEvent* event)
 
 bool DatabaseWidget::focusNextPrevChild(bool next)
 {
+    return focusChild(next) || QStackedWidget::focusNextPrevChild(next);
+}
+
+bool DatabaseWidget::focusChild(bool next)
+{
     // [parent] <-> GroupView <-> TagView <-> EntryView <-> EntryPreview <-> [parent]
     QList<QWidget*> sequence = {m_groupView, m_tagView, m_entryView, m_previewView};
     auto widget = qApp->focusWidget();
     if (!widget) {
-        return QStackedWidget::focusNextPrevChild(next);
+        return false;
     }
 
     // Find the nearest parent widget in the sequence list
@@ -2018,8 +2023,7 @@ bool DatabaseWidget::focusNextPrevChild(bool next)
         idx = next ? idx + 1 : idx - 1;
     }
 
-    // Ran out of options, defer to the parent widget
-    return QStackedWidget::focusNextPrevChild(next);
+    return false;
 }
 
 bool DatabaseWidget::lock()
