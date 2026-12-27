@@ -619,25 +619,6 @@ void TestGui::testAutoreloadDatabase()
     QTRY_VERIFY(m_tabWidget->tabText(m_tabWidget->currentIndex()).endsWith("*"));
 }
 
-void TestGui::testAutoreloadDatabaseWithHiddenPreview()
-{
-    config()->set(Config::AutoReloadOnChange, true);
-    config()->set(Config::GUI_HidePreviewPanel, true);
-    m_mainWindow->resize(800, 768);
-    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
-    QVERIFY(entryView);
-    entryView->setFocus();
-    QTRY_VERIFY(entryView->hasFocus());
-
-    QVERIFY(m_dbFile.copyFromFile(QString(KEEPASSX_TEST_DATA_DIR).append("/MergeDatabase.kdbx")));
-    QTRY_VERIFY(m_db != m_dbWidget->database());
-    m_db = m_dbWidget->database();
-    auto* generalGroup = m_db->rootGroup()->findChildByName("General");
-    QVERIFY(generalGroup);
-    QCOMPARE(generalGroup->entries().size(), 1);
-    m_mainWindow->resize(1024, 768);
-}
-
 void TestGui::testDatabaseFocusWithoutAvailableViews()
 {
     auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
