@@ -180,7 +180,21 @@ void CsvImportWidget::updatePreview()
     bool newColumns = prevColumns != csvColumns;
     m_comboModel->setStringList(csvColumns);
 
-    // Try to match named columns to the combo boxes
+    // Try to match named columns (including common password manager aliases) to the combo boxes
+    static const QList<QStringList> headerAliases = {
+        {QStringLiteral("folder"), QStringLiteral("grouping"), QStringLiteral("group"), QStringLiteral("category")},
+        {QStringLiteral("name"), QStringLiteral("title"), QStringLiteral("login_name"), QStringLiteral("account"), QStringLiteral("description")},
+        {QStringLiteral("username"), QStringLiteral("login_username"), QStringLiteral("user"), QStringLiteral("login"), QStringLiteral("userid"), QStringLiteral("email")},
+        {QStringLiteral("password"), QStringLiteral("login_password"), QStringLiteral("pass"), QStringLiteral("passcode")},
+        {QStringLiteral("url"), QStringLiteral("login_uri"), QStringLiteral("website"), QStringLiteral("uri"), QStringLiteral("hostname"), QStringLiteral("origin"), QStringLiteral("web_site")},
+        {QStringLiteral("tags"), QStringLiteral("tag")},
+        {QStringLiteral("notes"), QStringLiteral("note"), QStringLiteral("extra"), QStringLiteral("comments"), QStringLiteral("comment")},
+        {QStringLiteral("totp"), QStringLiteral("login_totp"), QStringLiteral("otp"), QStringLiteral("otpauth")},
+        {QStringLiteral("icon")},
+        {QStringLiteral("last modified"), QStringLiteral("timepasswordchanged"), QStringLiteral("updated_at"), QStringLiteral("modified")},
+        {QStringLiteral("created"), QStringLiteral("timecreated"), QStringLiteral("created_at")},
+    };
+
     for (int i = 0; i < m_columnHeader.size(); ++i) {
         if (i >= m_combos.size()) {
             // This should not happen, it is a programming error otherwise
@@ -196,6 +210,21 @@ void CsvImportWidget::updatePreview()
                 m_combos.at(i)->setCurrentIndex(j);
                 found = true;
                 break;
+            }
+        }
+        if (!found && i < headerAliases.size()) {
+            const auto& aliases = headerAliases.at(i);
+            for (const auto& alias : aliases) {
+                for (int j = 1; j < csvColumns.size(); ++j) {
+                    if (csvColumns.at(j).trimmed().compare(alias, Qt::CaseInsensitive) == 0) {
+                        m_combos.at(i)->setCurrentIndex(j);
+                        found = true;
+                        break;
+                    }
+                }
+                if (found) {
+                    break;
+                }
             }
         }
         // Named column not found, default to "Not Present" or previous index

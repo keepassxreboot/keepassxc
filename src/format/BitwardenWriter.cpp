@@ -22,6 +22,12 @@
 #include "core/EntryAttributes.h"
 #include "core/Group.h"
 #include "core/Totp.h"
+#include "crypto/CryptoHash.h"
+#include "crypto/Random.h"
+#include "crypto/SymmetricCipher.h"
+
+#include <botan/kdf.h>
+#include <botan/pwdhash.h>
 
 #include <QFile>
 #include <QJsonArray>
@@ -57,7 +63,9 @@ namespace
     }
 } // namespace
 
-bool BitwardenWriter::exportDatabase(const QString& path, const QSharedPointer<const Database>& db)
+bool BitwardenWriter::exportDatabase(const QString& path,
+                                     const QSharedPointer<const Database>& db,
+                                     const QString& password)
 {
     m_error.clear();
     if (!db || !db->rootGroup()) {
@@ -179,12 +187,70 @@ bool BitwardenWriter::exportDatabase(const QString& path, const QSharedPointer<c
     rootObj.insert(QStringLiteral("folders"), folders);
     rootObj.insert(QStringLiteral("items"), items);
 
+    QByteArray outputJson = QJsonDocument(rootObj).toJson(QJsonDocument::Indented);
+
+    if (!password.isEmpty()) {
+        constexpr int iterations = 600000;
+        const QByteArray salt = randomGen()->randomArray(16).toHex();
+        QByteArray masterKey(32, '\0');
+        auto pwdFam = Botan::PasswordHashFamily::create_or_throw("PBKDF2(SHA-256)");
+        auto pwdHash = pwdFam->from_params(iterations);
+        pwdHash->derive_key(reinterpret_cast<uint8_t*>(masterKey.data()),
+                            masterKey.size(),
+                            password.toUtf8().constData(),
+                            password.toUtf8().size(),
+                            reinterpret_cast<const uint8_t*>(salt.constData()),
+                            salt.size());
+
+        auto hkdf = Botan::KDF::create_or_throw("HKDF-Expand(SHA-256)");
+        auto stretchedMac =
+            hkdf->derive_key(32, reinterpret_cast<const uint8_t*>(masterKey.constData()), masterKey.size(), "", "mac");
+        const QByteArray macKey(reinterpret_cast<const char*>(stretchedMac.data()), stretchedMac.size());
+        auto stretchedEnc =
+            hkdf->derive_key(32, reinterpret_cast<const uint8_t*>(masterKey.constData()), masterKey.size(), "", "enc");
+        const QByteArray encKey(reinterpret_cast<const char*>(stretchedEnc.data()), stretchedEnc.size());
+
+        auto encryptCipherString = [&](const QByteArray& plain) -> QString {
+            const QByteArray iv = randomGen()->randomArray(16);
+            QByteArray ct = plain;
+            SymmetricCipher cipher;
+            if (!cipher.init(SymmetricCipher::Aes256_CBC, SymmetricCipher::Encrypt, encKey, iv) || !cipher.finish(ct)) {
+                m_error = cipher.errorString();
+                return {};
+            }
+            CryptoHash hmac(CryptoHash::Sha256, true);
+            hmac.setKey(macKey);
+            hmac.addData(iv);
+            hmac.addData(ct);
+            return QStringLiteral("2.%1|%2|%3")
+                .arg(QString::fromLatin1(iv.toBase64()),
+                     QString::fromLatin1(ct.toBase64()),
+                     QString::fromLatin1(hmac.result().toBase64()));
+        };
+
+        const QString encValidation = encryptCipherString(QByteArrayLiteral("keepassxc-bitwarden-validation"));
+        const QString encData = encryptCipherString(outputJson);
+        if (encValidation.isEmpty() || encData.isEmpty()) {
+            return false;
+        }
+
+        QJsonObject encRoot;
+        encRoot.insert(QStringLiteral("encrypted"), true);
+        encRoot.insert(QStringLiteral("passwordProtected"), true);
+        encRoot.insert(QStringLiteral("kdfType"), 0);
+        encRoot.insert(QStringLiteral("kdfIterations"), iterations);
+        encRoot.insert(QStringLiteral("salt"), QString::fromLatin1(salt));
+        encRoot.insert(QStringLiteral("encKeyValidation_DO_NOT_EDIT"), encValidation);
+        encRoot.insert(QStringLiteral("data"), encData);
+        outputJson = QJsonDocument(encRoot).toJson(QJsonDocument::Indented);
+    }
+
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         m_error = file.errorString();
         return false;
     }
-    file.write(QJsonDocument(rootObj).toJson(QJsonDocument::Indented));
+    file.write(outputJson);
     file.close();
     return true;
 }

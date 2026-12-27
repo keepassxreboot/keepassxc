@@ -293,7 +293,7 @@ QVariant EntryModel::data(const QModelIndex& index, int role) const
             }
             break;
         case PasswordStrength:
-            if (!entry->password().isEmpty() && !entry->excludeFromReports()) {
+            if (!entry->password().isEmpty() && !entry->excludeFromReports() && !entry->passwordHealth()->isPin()) {
                 QString iconName = "lock-question";
                 StateColorPalette statePalette;
                 QColor color = statePalette.color(StateColorPalette::Error);
@@ -358,7 +358,8 @@ QVariant EntryModel::data(const QModelIndex& index, int role) const
             }
         }
     } else if (role == Qt::ToolTipRole) {
-        if (index.column() == PasswordStrength && !entry->password().isEmpty() && !entry->excludeFromReports()) {
+        if (index.column() == PasswordStrength && !entry->password().isEmpty() && !entry->excludeFromReports()
+            && !entry->passwordHealth()->isPin()) {
             return entry->passwordHealth()->scoreReason();
         }
     }

@@ -601,6 +601,13 @@ PasswordGenerator::GeneratorFlags PasswordGeneratorWidget::generatorFlags()
 
 void PasswordGeneratorWidget::updateGenerator()
 {
+    const bool isUsername = (m_ui->tabWidget->currentIndex() == Username);
+    m_ui->entropyProgressBar->setVisible(!isUsername);
+    m_ui->strengthLabel->setVisible(!isUsername);
+    m_ui->passwordLengthLabel->setVisible(!isUsername);
+    m_ui->entropyLabel->setVisible(!isUsername);
+    m_ui->buttonApply->setText(isUsername ? tr("Apply Username") : tr("Apply Password"));
+
     if (m_ui->tabWidget->currentIndex() == Password) {
         auto classes = charClasses();
         auto flags = generatorFlags();

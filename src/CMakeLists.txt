@@ -44,6 +44,7 @@ set(core_SOURCES
         core/PassphraseGenerator.cpp
         core/UsernameGenerator.cpp
         core/Resources.cpp
+        core/SecureSend.cpp
         core/SignalMultiplexer.cpp
         core/TimeDelta.cpp
         core/TimeInfo.cpp

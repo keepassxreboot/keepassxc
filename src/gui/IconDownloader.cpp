@@ -23,8 +23,59 @@
 #include <QBuffer>
 #include <QImageReader>
 #include <QNetworkReply>
+#include <QRegularExpression>
 
 #define MAX_REDIRECTS 5
+
+namespace
+{
+    bool isPublicInternetDomain(const QString& host, bool hostIsIp)
+    {
+        if (host.isEmpty() || hostIsIp || !host.contains('.')) {
+            return false;
+        }
+        const QString lower = host.toLower();
+        for (const auto& suffix : {QStringLiteral(".local"),
+                                   QStringLiteral(".internal"),
+                                   QStringLiteral(".localhost"),
+                                   QStringLiteral(".lan"),
+                                   QStringLiteral(".home"),
+                                   QStringLiteral(".corp"),
+                                   QStringLiteral(".arpa")}) {
+            if (lower.endsWith(suffix)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    QList<QUrl> extractHtmlFaviconUrls(const QByteArray& bytes, const QUrl& baseUrl)
+    {
+        QList<QUrl> urls;
+        const QString html = QString::fromUtf8(bytes.left(65536));
+        if (!html.contains(QStringLiteral("<link"), Qt::CaseInsensitive)) {
+            return urls;
+        }
+        static const QRegularExpression linkRe(
+            QStringLiteral("<link\\b[^>]*rel\\s*=\\s*[\"'][^\"']*\\bicon\\b[^\"']*[\"'][^>]*>"),
+            QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression hrefRe(QStringLiteral("href\\s*=\\s*[\"']([^\"']+)[\"']"),
+                                               QRegularExpression::CaseInsensitiveOption);
+        auto it = linkRe.globalMatch(html);
+        while (it.hasNext()) {
+            const auto tagMatch = it.next();
+            const auto hrefMatch = hrefRe.match(tagMatch.captured(0));
+            if (hrefMatch.hasMatch()) {
+                const QUrl resolved = baseUrl.resolved(QUrl(hrefMatch.captured(1).trimmed()));
+                if (resolved.isValid() && (resolved.scheme() == QLatin1String("https")
+                                           || resolved.scheme() == QLatin1String("http"))) {
+                    urls.append(resolved);
+                }
+            }
+        }
+        return urls;
+    }
+} // namespace
 
 IconDownloader::IconDownloader(QObject* parent)
     : QObject(parent)
@@ -49,6 +100,7 @@ void IconDownloader::setUrl(const QString& entryUrl)
     }
 
     m_redirects = 0;
+    m_triedHtmlLink = false;
     m_urlsToTry.clear();
 
     // Fall back to https if no scheme is specified
@@ -81,14 +133,15 @@ void IconDownloader::setUrl(const QString& entryUrl)
         secondLevelDomain = UrlTools::getBaseDomainFromUrl(url.toString());
     }
 
-    // Start with the "fallback" url (if enabled) to try to get the best favicon
-    if (config()->get(Config::Security_IconDownloadFallback).toBool()) {
+    // Start with the "fallback" url (if enabled and host is a public internet domain) to try to get the best favicon
+    if (config()->get(Config::Security_IconDownloadFallback).toBool()
+        && isPublicInternetDomain(fullyQualifiedDomain, hostIsIp)) {
         QUrl fallbackUrl = QUrl("https://icons.duckduckgo.com");
         fallbackUrl.setPath("/ip3/" + QUrl::toPercentEncoding(fullyQualifiedDomain) + ".ico");
         m_urlsToTry.append(fallbackUrl);
 
         // Also try a direct pull of the second-level domain (if possible)
-        if (!hostIsIp && fullyQualifiedDomain != secondLevelDomain) {
+        if (fullyQualifiedDomain != secondLevelDomain && !secondLevelDomain.isEmpty()) {
             fallbackUrl.setPath("/ip3/" + QUrl::toPercentEncoding(secondLevelDomain) + ".ico");
             m_urlsToTry.append(fallbackUrl);
         }
@@ -193,6 +246,15 @@ void IconDownloader::fetchFinished()
         } else {
             // No redirect, and we theoretically have some icon data now.
             image = parseImage(m_bytesReceived);
+            if (image.isNull() && !m_triedHtmlLink) {
+                m_triedHtmlLink = true;
+                const auto htmlIcons = extractHtmlFaviconUrls(m_bytesReceived, m_fetchUrl);
+                for (int i = htmlIcons.size() - 1; i >= 0; --i) {
+                    if (!m_urlsToTry.contains(htmlIcons.at(i))) {
+                        m_urlsToTry.prepend(htmlIcons.at(i));
+                    }
+                }
+            }
         }
     }
 

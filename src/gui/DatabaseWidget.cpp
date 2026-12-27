@@ -21,11 +21,17 @@
 #include <QApplication>
 #include <QBoxLayout>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QHostInfo>
 #include <QInputDialog>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QProcess>
 #include <QSplitter>
 #include <QTextDocumentFragment>
@@ -33,8 +39,10 @@
 
 #include "autotype/AutoType.h"
 #include "core/AsyncTask.h"
+#include "core/DomainRules.h"
 #include "core/EntrySearcher.h"
 #include "core/Merger.h"
+#include "core/SecureSend.h"
 #include "core/Tools.h"
 #include "gui/Clipboard.h"
 #include "gui/CloneDialog.h"
@@ -522,6 +530,106 @@ void DatabaseWidget::cloneEntry()
     });
 
     cloneDialog->show();
+}
+
+void DatabaseWidget::groupAccountsByWebsite()
+{
+    auto currentEntry = currentSelectedEntry();
+    if (!currentEntry || currentEntry->url().trimmed().isEmpty()) {
+        return;
+    }
+    const QString targetUrl = currentEntry->url().trimmed();
+    const auto customRules = DomainRules::parseCustomRules(config()->get(Config::Browser_CustomDomainRules).toStringList());
+    QList<Entry*> matches;
+    for (Entry* candidate : m_db->rootGroup()->entriesRecursive()) {
+        if (!candidate || candidate->isRecycled()) {
+            continue;
+        }
+        bool matched = DomainRules::areEquivalent(targetUrl, candidate->url(), customRules);
+        if (!matched) {
+            for (const QString& key : candidate->attributes()->customKeys()) {
+                if (key.startsWith(EntryAttributes::AdditionalUrlAttribute)
+                    && DomainRules::areEquivalent(targetUrl, candidate->attributes()->value(key), customRules)) {
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (matched) {
+            matches.append(candidate);
+        }
+    }
+    m_entryView->displaySearch(matches);
+    emit searchModeActivated();
+}
+
+void DatabaseWidget::sendEntrySecurely()
+{
+    auto currentEntry = currentSelectedEntry();
+    if (!currentEntry) {
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Send Securely"));
+    dialog.resize(520, 380);
+
+    auto* layout = new QFormLayout(&dialog);
+    auto* titleEdit = new QLineEdit(currentEntry->title(), &dialog);
+    auto* textEdit = new QPlainTextEdit(SecureSend::formatEntryForSend(currentEntry, true), &dialog);
+    auto* expiryCombo = new QComboBox(&dialog);
+    expiryCombo->addItem(tr("1 hour"), 1);
+    expiryCombo->addItem(tr("1 day"), 24);
+    expiryCombo->addItem(tr("7 days"), 24 * 7);
+    expiryCombo->addItem(tr("30 days"), 24 * 30);
+    expiryCombo->setCurrentIndex(2);
+    auto* outputEdit = new QLineEdit(&dialog);
+    outputEdit->setReadOnly(true);
+    outputEdit->setPlaceholderText(tr("Click Generate Link to create an encrypted zero-knowledge Send URL"));
+
+    layout->addRow(tr("Title:"), titleEdit);
+    layout->addRow(tr("Secret text / fields:"), textEdit);
+    layout->addRow(tr("Expires in:"), expiryCombo);
+    layout->addRow(tr("Encrypted Send URL:"), outputEdit);
+
+    auto* buttons = new QDialogButtonBox(&dialog);
+    auto* genBtn = buttons->addButton(tr("Generate & Copy URL"), QDialogButtonBox::ActionRole);
+    auto* saveHtmlBtn = buttons->addButton(tr("Save Encrypted HTML…"), QDialogButtonBox::ActionRole);
+    buttons->addButton(QDialogButtonBox::Close);
+    layout->addRow(buttons);
+
+    QString lastHtml;
+    auto buildSend = [&]() -> bool {
+        const QDateTime expiry = QDateTime::currentDateTimeUtc().addSecs(expiryCombo->currentData().toLongLong() * 3600);
+        const auto res = SecureSend::createEncryptedSend(titleEdit->text(), textEdit->toPlainText(), expiry);
+        if (!res.ok) {
+            MessageBox::critical(&dialog, tr("Send Error"), res.error);
+            return false;
+        }
+        outputEdit->setText(res.shareUrl);
+        lastHtml = res.htmlDocument;
+        clipboard()->setText(res.shareUrl);
+        return true;
+    };
+
+    connect(genBtn, &QPushButton::clicked, &dialog, buildSend);
+    connect(saveHtmlBtn, &QPushButton::clicked, &dialog, [&]() {
+        if (lastHtml.isEmpty() && !buildSend()) {
+            return;
+        }
+        const QString fileName =
+            fileDialog()->getSaveFileName(&dialog, tr("Save Encrypted Send HTML"), QString(), tr("HTML file (*.html)"));
+        if (!fileName.isEmpty()) {
+            QFile f(fileName);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                f.write(lastHtml.toUtf8());
+                f.close();
+            }
+        }
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    dialog.exec();
 }
 
 void DatabaseWidget::showTotp()

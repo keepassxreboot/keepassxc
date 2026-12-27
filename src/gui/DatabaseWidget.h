@@ -183,6 +183,8 @@ public slots:
     void replaceDatabase(QSharedPointer<Database> db);
     void createEntry();
     void cloneEntry();
+    void groupAccountsByWebsite();
+    void sendEntrySecurely();
     void expireSelectedEntries();
     void deleteSelectedEntries();
     void restoreSelectedEntries();

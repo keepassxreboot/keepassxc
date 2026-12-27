@@ -56,6 +56,22 @@ Entry::Entry()
     m_data.excludeFromReports = false;
 
     connect(m_attributes, &EntryAttributes::modified, this, &Entry::updateTotp);
+    connect(m_attributes, &EntryAttributes::customKeyModified, this, [this](const QString& key) {
+        if (key == EntryAttributes::SecretTypeAttribute) {
+            m_data.passwordHealth.reset();
+        }
+    });
+    connect(m_attributes, &EntryAttributes::added, this, [this](const QString& key) {
+        if (key == EntryAttributes::SecretTypeAttribute) {
+            m_data.passwordHealth.reset();
+        }
+    });
+    connect(m_attributes, &EntryAttributes::removed, this, [this](const QString& key) {
+        if (key == EntryAttributes::SecretTypeAttribute) {
+            m_data.passwordHealth.reset();
+        }
+    });
+    connect(m_attributes, &EntryAttributes::reset, this, [this]() { m_data.passwordHealth.reset(); });
     connect(m_attributes, &EntryAttributes::modified, this, &Entry::modified);
     connect(m_attributes, &EntryAttributes::defaultKeyModified, this, &Entry::emitDataChanged);
     connect(m_attachments, &EntryAttachments::modified, this, &Entry::modified);
@@ -230,7 +246,8 @@ QString Entry::defaultAutoTypeSequence() const
 const QSharedPointer<PasswordHealth> Entry::passwordHealth()
 {
     if (!m_data.passwordHealth) {
-        m_data.passwordHealth.reset(new PasswordHealth(resolveMultiplePlaceholders(password())));
+        const bool isPin = m_attributes->value(EntryAttributes::SecretTypeAttribute) == EntryAttributes::SecretTypePin;
+        m_data.passwordHealth.reset(new PasswordHealth(resolveMultiplePlaceholders(password()), isPin));
     }
     return m_data.passwordHealth;
 }
@@ -238,7 +255,8 @@ const QSharedPointer<PasswordHealth> Entry::passwordHealth()
 const QSharedPointer<PasswordHealth> Entry::passwordHealth() const
 {
     if (!m_data.passwordHealth) {
-        return QSharedPointer<PasswordHealth>::create(resolveMultiplePlaceholders(password()));
+        const bool isPin = m_attributes->value(EntryAttributes::SecretTypeAttribute) == EntryAttributes::SecretTypePin;
+        return QSharedPointer<PasswordHealth>::create(resolveMultiplePlaceholders(password()), isPin);
     }
     return m_data.passwordHealth;
 }

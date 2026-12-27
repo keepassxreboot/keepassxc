@@ -56,6 +56,7 @@ private:
     QNetworkReply* m_reply;
     QTimer m_timeout;
     int m_redirects;
+    bool m_triedHtmlLink = false;
 
     friend class TestIconDownloader;
 };

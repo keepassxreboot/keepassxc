@@ -148,6 +148,8 @@ MainWindow::MainWindow()
     m_entryContextMenu->addAction(m_ui->actionEntryEdit);
     m_entryContextMenu->addAction(m_ui->actionEntryExpire);
     m_entryContextMenu->addAction(m_ui->actionEntryClone);
+    m_entryContextMenu->addAction(m_ui->actionEntryGroupByWebsite);
+    m_entryContextMenu->addAction(m_ui->actionEntrySend);
     m_entryContextMenu->addAction(m_ui->actionEntryDelete);
     m_entryContextMenu->addAction(m_ui->actionEntryNew);
     m_entryContextMenu->addSeparator();
@@ -475,6 +477,8 @@ MainWindow::MainWindow()
     m_actionMultiplexer.connect(m_ui->actionEntryEdit, SIGNAL(triggered()), SLOT(switchToEntryEdit()));
     m_actionMultiplexer.connect(m_ui->actionEntryExpire, SIGNAL(triggered()), SLOT(expireSelectedEntries()));
     m_actionMultiplexer.connect(m_ui->actionEntryClone, SIGNAL(triggered()), SLOT(cloneEntry()));
+    m_actionMultiplexer.connect(m_ui->actionEntryGroupByWebsite, SIGNAL(triggered()), SLOT(groupAccountsByWebsite()));
+    m_actionMultiplexer.connect(m_ui->actionEntrySend, SIGNAL(triggered()), SLOT(sendEntrySecurely()));
     m_actionMultiplexer.connect(m_ui->actionEntryDelete, SIGNAL(triggered()), SLOT(deleteSelectedEntries()));
     m_actionMultiplexer.connect(m_ui->actionEntryRestore, SIGNAL(triggered()), SLOT(restoreSelectedEntries()));
 
@@ -891,6 +895,8 @@ void MainWindow::updateMenuActionState()
 
     m_ui->actionEntryNew->setEnabled(inDatabase && !inRecycleBin);
     m_ui->actionEntryClone->setEnabled(singleEntrySelected && !inRecycleBin);
+    m_ui->actionEntryGroupByWebsite->setEnabled(singleEntrySelected && inDatabase && dbWidget->currentEntryHasUrl());
+    m_ui->actionEntrySend->setEnabled(singleEntrySelected);
     m_ui->actionEntryEdit->setEnabled(singleEntrySelected);
     m_ui->actionEntryExpire->setEnabled(multiEntrySelected);
     m_ui->actionEntryDelete->setEnabled(multiEntrySelected);
@@ -2086,6 +2092,8 @@ void MainWindow::initActionCollection()
                     m_ui->actionEntryNew,
                     m_ui->actionEntryEdit,
                     m_ui->actionEntryClone,
+                    m_ui->actionEntryGroupByWebsite,
+                    m_ui->actionEntrySend,
                     m_ui->actionEntryDelete,
                     m_ui->actionEntryCopyUsername,
                     m_ui->actionEntryCopyPassword,

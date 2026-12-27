@@ -107,3 +107,25 @@ void TestIconDownloader::testIconDownloader_data()
         << "https://test.com/rel-path/"
         << QStringList{"https://test.com/rel-path/favicon.ico", "https://test.com/favicon.ico"};
 }
+
+void TestIconDownloader::testFallbackPrivacyGuard()
+{
+    config()->set(Config::Security_IconDownloadFallback, true);
+
+    for (const QString& privUrl :
+         {QStringLiteral("https://localhost/login"),
+          QStringLiteral("https://192.168.1.10/admin"),
+          QStringLiteral("https://nas.local")}) {
+        IconDownloader downloader;
+        downloader.setUrl(privUrl);
+        for (const auto& resolved : downloader.m_urlsToTry) {
+            QVERIFY2(!resolved.host().contains("duckduckgo.com") && !resolved.host().contains("google.com"),
+                     qPrintable(QStringLiteral("Private host leaked to fallback URL: %1").arg(resolved.toString())));
+        }
+    }
+
+    IconDownloader publicDownloader;
+    publicDownloader.setUrl(QStringLiteral("https://example.com"));
+    QVERIFY(!publicDownloader.m_urlsToTry.isEmpty());
+    QCOMPARE(publicDownloader.m_urlsToTry.first().host(), QStringLiteral("icons.duckduckgo.com"));
+}

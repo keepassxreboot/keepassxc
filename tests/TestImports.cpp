@@ -671,3 +671,35 @@ void TestImports::testBitwardenExportRoundTrip()
     QVERIFY(importedEntry->attributes()->isProtected(QStringLiteral("PIN")));
     QCOMPARE(importedEntry->attributes()->value(QStringLiteral("PIN")), QStringLiteral("654321"));
 }
+
+void TestImports::testBitwardenEncryptedExportRoundTrip()
+{
+    auto db = QSharedPointer<Database>::create();
+    auto* entry = new Entry();
+    entry->setTitle(QStringLiteral("Bank Login"));
+    entry->setUsername(QStringLiteral("bob"));
+    entry->setPassword(QStringLiteral("B@nkPass99"));
+    entry->setGroup(db->rootGroup());
+
+    QTemporaryFile tempFile;
+    QVERIFY(tempFile.open());
+    const QString outPath = tempFile.fileName();
+    tempFile.close();
+
+    BitwardenWriter writer;
+    QVERIFY2(writer.exportDatabase(outPath, db, QStringLiteral("export-secret-pw")), qPrintable(writer.errorString()));
+
+    BitwardenReader wrongReader;
+    auto wrongDb = wrongReader.convert(outPath, QStringLiteral("wrong-pw"));
+    QVERIFY(!wrongDb || wrongReader.hasError());
+
+    BitwardenReader reader;
+    auto imported = reader.convert(outPath, QStringLiteral("export-secret-pw"));
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(imported);
+
+    auto importedEntry = imported->rootGroup()->findEntryByPath(QStringLiteral("/Bank Login"));
+    QVERIFY(importedEntry);
+    QCOMPARE(importedEntry->username(), QStringLiteral("bob"));
+    QCOMPARE(importedEntry->password(), QStringLiteral("B@nkPass99"));
+}

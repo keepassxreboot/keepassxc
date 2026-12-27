@@ -30,6 +30,7 @@ private slots:
     void initTestCase();
     void testIconDownloader();
     void testIconDownloader_data();
+    void testFallbackPrivacyGuard();
 };
 
 #endif // KEEPASSXC_TESTICONDOWNLOADER_HPP

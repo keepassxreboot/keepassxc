@@ -22,6 +22,9 @@
 #include "gui/FileDialog.h"
 #include "gui/HtmlGuiExporter.h"
 
+#include <QInputDialog>
+#include <QLineEdit>
+
 ExportDialog::ExportDialog(QSharedPointer<const Database> db, DatabaseTabWidget* parent)
     : QDialog(parent)
     , m_ui(new Ui::ExportDialog())
@@ -36,6 +39,7 @@ ExportDialog::ExportDialog(QSharedPointer<const Database> db, DatabaseTabWidget*
 
     m_ui->exportFormat->addItem(tr("HTML (.html)"), QStringLiteral("html"));
     m_ui->exportFormat->addItem(tr("Bitwarden JSON (.json)"), QStringLiteral("json"));
+    m_ui->exportFormat->addItem(tr("Bitwarden Encrypted JSON (.json)"), QStringLiteral("json_encrypted"));
 
     m_ui->sortingStrategy->addItem(getStrategyName(BY_NAME_ASC), BY_NAME_ASC);
     m_ui->sortingStrategy->addItem(getStrategyName(BY_NAME_DESC), BY_NAME_DESC);
@@ -68,7 +72,20 @@ QString ExportDialog::getStrategyName(ExportSortingStrategy strategy)
 void ExportDialog::exportDatabase()
 {
     const QString format = m_ui->exportFormat->currentData().toString();
-    if (format == QLatin1String("json")) {
+    if (format == QLatin1String("json") || format == QLatin1String("json_encrypted")) {
+        QString exportPassword;
+        if (format == QLatin1String("json_encrypted")) {
+            bool ok = false;
+            exportPassword = QInputDialog::getText(this,
+                                                   tr("Encrypted Export Password"),
+                                                   tr("Enter a password to encrypt the Bitwarden JSON export:"),
+                                                   QLineEdit::Password,
+                                                   QString(),
+                                                   &ok);
+            if (!ok || exportPassword.isEmpty()) {
+                return;
+            }
+        }
         const QString fileName = fileDialog()->getSaveFileName(this,
                                                                tr("Export database to Bitwarden JSON file"),
                                                                FileDialog::getLastDir("json"),
@@ -78,7 +95,7 @@ void ExportDialog::exportDatabase()
         }
         FileDialog::saveLastDir("json", fileName, true);
         BitwardenWriter writer;
-        if (!writer.exportDatabase(fileName, m_db)) {
+        if (!writer.exportDatabase(fileName, m_db, exportPassword)) {
             emit exportFailed(writer.errorString());
             reject();
             return;

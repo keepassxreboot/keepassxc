@@ -39,6 +39,7 @@ private slots:
     void testBitwardenNestedFolders();
     void testBitwardenSshKey();
     void testBitwardenExportRoundTrip();
+    void testBitwardenEncryptedExportRoundTrip();
     void testProtonPass();
 };
 

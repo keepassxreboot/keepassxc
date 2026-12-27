@@ -580,7 +580,12 @@ void EditEntryWidget::setupEntryUpdate()
     connect(m_mainUi->secretTypeComboBox,
             QOverload<int>::of(&QComboBox::currentIndexChanged),
             this,
-            &EditEntryWidget::setModified);
+            [this](int idx) {
+                setModified();
+                const bool isPin = (idx == 1);
+                m_mainUi->passwordEdit->setQualityVisible(!isPin);
+                m_mainUi->passwordLabel->setText(isPin ? tr("&PIN:") : tr("&Password:"));
+            });
 
     m_mainUi->generateUsernameButton->setIcon(icons()->icon("password-generator"));
     connect(m_mainUi->generateUsernameButton, &QToolButton::clicked, this, [this]() {
@@ -623,7 +628,24 @@ void EditEntryWidget::setupEntryUpdate()
         }
         m_mainUi->entryTypeStack->setVisible(stackIdx > 0);
         m_mainUi->entryTypeStack->setCurrentIndex(stackIdx);
+        if (stackIdx > 0 && m_mainUi->entryTypeStack->currentWidget()) {
+            m_mainUi->entryTypeStack->setMaximumHeight(m_mainUi->entryTypeStack->currentWidget()->sizeHint().height());
+        }
     };
+
+    for (QLineEdit* maskedEdit : {m_mainUi->cardNumberEdit,
+                                  m_mainUi->cardCodeEdit,
+                                  m_mainUi->idSsnEdit,
+                                  m_mainUi->idPassportEdit,
+                                  m_mainUi->sshPrivateEdit}) {
+        auto* toggleAction = new QAction(icons()->onOffIcon("password-show", false), tr("Toggle visibility"), maskedEdit);
+        toggleAction->setCheckable(true);
+        maskedEdit->addAction(toggleAction, QLineEdit::TrailingPosition);
+        connect(toggleAction, &QAction::toggled, maskedEdit, [maskedEdit, toggleAction](bool visible) {
+            maskedEdit->setEchoMode(visible ? QLineEdit::Normal : QLineEdit::Password);
+            toggleAction->setIcon(icons()->onOffIcon("password-show", visible));
+        });
+    }
 
     connect(m_mainUi->entryTypeComboBox,
             QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -1215,6 +1237,8 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
     m_mainUi->secretTypeComboBox->blockSignals(true);
     m_mainUi->secretTypeComboBox->setCurrentIndex(isPin ? 1 : 0);
     m_mainUi->secretTypeComboBox->blockSignals(false);
+    m_mainUi->passwordEdit->setQualityVisible(!isPin);
+    m_mainUi->passwordLabel->setText(isPin ? tr("&PIN:") : tr("&Password:"));
 
     const QString entryType = entry->attributes()->value(EntryAttributes::EntryTypeAttribute);
     int entryTypeIdx = 0;
@@ -1253,6 +1277,9 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
     }
     m_mainUi->entryTypeStack->setVisible(stackIdx > 0);
     m_mainUi->entryTypeStack->setCurrentIndex(stackIdx);
+    if (stackIdx > 0 && m_mainUi->entryTypeStack->currentWidget()) {
+        m_mainUi->entryTypeStack->setMaximumHeight(m_mainUi->entryTypeStack->currentWidget()->sizeHint().height());
+    }
 
     const auto* attrs = entry->attributes();
     m_mainUi->cardHolderEdit->setText(attrs->value(QStringLiteral("card_cardholderName")));

@@ -34,6 +34,7 @@
 #include <QTableWidget>
 #include <QTest>
 #include <QToolBar>
+#include <QToolButton>
 
 #include "config-keepassx-tests.h"
 #include "core/PasswordHealth.h"
@@ -53,6 +54,10 @@
 #include "gui/ShortcutSettingsPage.h"
 #include "gui/TotpDialog.h"
 #include "gui/TotpSetupDialog.h"
+#include "gui/export/ExportDialog.h"
+#ifdef KPXC_FEATURE_BROWSER
+#include "browser/BrowserSettingsWidget.h"
+#endif
 #include "gui/databasekey/KeyFileEditWidget.h"
 #include "gui/databasekey/PasswordEditWidget.h"
 #include "gui/dbsettings/DatabaseSettingsDialog.h"
@@ -2577,6 +2582,220 @@ void TestGui::testDeleteEntryDuringModalDialog()
 
     // Verify entry was deleted normally
     QCOMPARE(entryView->model()->rowCount(), initialEntryCount - 1);
+}
+
+void TestGui::testBitwardenParityUi()
+{
+    const QString shotDir = qEnvironmentVariable("KPXC_UI_SCREENSHOT_DIR");
+    auto snap = [&](const QString& name, QWidget* target = nullptr) {
+        if (shotDir.isEmpty()) {
+            return;
+        }
+        QWidget* w = target ? target : m_mainWindow.data();
+        QApplication::processEvents();
+        w->grab().save(QStringLiteral("%1/%2.png").arg(shotDir, name));
+    };
+
+    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
+    QVERIFY(entryView);
+
+    // 1. Create a PIN entry and verify no password strength bar or strength icon is shown
+    triggerAction("actionEntryNew");
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+    auto* editWidget = m_dbWidget->findChild<EditEntryWidget*>("editEntryWidget");
+    QVERIFY(editWidget);
+
+    auto* titleEdit = editWidget->findChild<QLineEdit*>("titleEdit");
+    auto* usernameCombo = editWidget->findChild<QComboBox*>("usernameComboBox");
+    auto* genUsernameBtn = editWidget->findChild<QToolButton*>("generateUsernameButton");
+    auto* passwordEdit = editWidget->findChild<PasswordWidget*>("passwordEdit");
+    auto* qualityBar = passwordEdit->findChild<QProgressBar*>("qualityProgressBar");
+    auto* secretTypeCombo = editWidget->findChild<QComboBox*>("secretTypeComboBox");
+    auto* entryTypeCombo = editWidget->findChild<QComboBox*>("entryTypeComboBox");
+    auto* entryTypeStack = editWidget->findChild<QStackedWidget*>("entryTypeStack");
+    auto* passwordLabel = editWidget->findChild<QLabel*>("passwordLabel");
+    auto* urlEdit = editWidget->findChild<QLineEdit*>("urlEdit");
+    auto* addUrlBtn = editWidget->findChild<QToolButton*>("addUrlButton");
+    auto* buttonBox = editWidget->findChild<QDialogButtonBox*>("buttonBox");
+
+    QVERIFY(titleEdit && usernameCombo && genUsernameBtn && passwordEdit && qualityBar && secretTypeCombo
+            && entryTypeCombo && entryTypeStack && passwordLabel && urlEdit && addUrlBtn && buttonBox);
+
+    QVERIFY(qualityBar->isVisible());
+    QTest::keyClicks(titleEdit, "Govt PIN Portal");
+    passwordEdit->setText("123456");
+    urlEdit->setText("https://google.com");
+    QApplication::processEvents();
+    snap(QStringLiteral("ui_01_login_password_strength"));
+
+    secretTypeCombo->setCurrentIndex(1); // PIN
+    QApplication::processEvents();
+    QVERIFY(!qualityBar->isVisible());
+    QCOMPARE(passwordLabel->text(), tr("&PIN:"));
+    snap(QStringLiteral("ui_02_login_pin_no_strength"));
+
+    // Test Username Generator popup opened from original generator icon
+    QTest::mouseClick(genUsernameBtn, Qt::LeftButton);
+    QApplication::processEvents();
+    auto* genWidget = editWidget->findChild<PasswordGeneratorWidget*>();
+    QVERIFY(genWidget);
+    auto* genTabs = genWidget->findChild<QTabWidget*>("tabWidget");
+    QVERIFY(genTabs);
+    QCOMPARE(genTabs->currentIndex(), static_cast<int>(PasswordGeneratorWidget::Username));
+    snap(QStringLiteral("ui_03_username_generator"), genWidget->window());
+    auto* applyBtn = genWidget->findChild<QPushButton*>("buttonApply");
+    QVERIFY(applyBtn);
+    QTest::mouseClick(applyBtn, Qt::LeftButton);
+    QApplication::processEvents();
+    QVERIFY(!usernameCombo->lineEdit()->text().isEmpty());
+
+    // Switch back to Password -> strength bar reappears, then back to PIN
+    secretTypeCombo->setCurrentIndex(0);
+    QApplication::processEvents();
+    QVERIFY(qualityBar->isVisible());
+    secretTypeCombo->setCurrentIndex(1);
+    QApplication::processEvents();
+    QVERIFY(!qualityBar->isVisible());
+
+    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+
+    // Verify EntryModel does NOT display strength icon or tooltip for PIN entry
+    int pinRow = -1;
+    for (int r = 0; r < entryView->model()->rowCount(); ++r) {
+        if (entryView->model()->index(r, EntryModel::Title).data().toString() == QLatin1String("Govt PIN Portal")) {
+            pinRow = r;
+            break;
+        }
+    }
+    QVERIFY(pinRow >= 0);
+    const QModelIndex strengthIdx = entryView->model()->index(pinRow, EntryModel::PasswordStrength);
+    QVERIFY(!entryView->model()->data(strengthIdx, Qt::DecorationRole).isValid());
+    QVERIFY(entryView->model()->data(strengthIdx, Qt::ToolTipRole).toString().isEmpty());
+
+    // 2. Create a Card entry and verify entryTypeStack switches & Login rows hide
+    triggerAction("actionEntryNew");
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+    QTest::keyClicks(titleEdit, "Personal Visa");
+    QVERIFY(!entryTypeStack->isVisible());
+    // Unsaved edits -> declining switch keeps Login
+    MessageBox::setNextAnswer(MessageBox::No);
+    entryTypeCombo->setCurrentIndex(1); // Card
+    QApplication::processEvents();
+    QCOMPARE(entryTypeCombo->currentIndex(), 0);
+    QVERIFY(!entryTypeStack->isVisible());
+
+    // Accept switch to Card
+    MessageBox::setNextAnswer(MessageBox::Yes);
+    entryTypeCombo->setCurrentIndex(1); // Card
+    QApplication::processEvents();
+    QCOMPARE(entryTypeCombo->currentIndex(), 1);
+    QVERIFY(entryTypeStack->isVisible());
+    QCOMPARE(entryTypeStack->currentIndex(), 1);
+    QVERIFY(!passwordEdit->isVisible());
+
+    auto* cardHolderEdit = editWidget->findChild<QLineEdit*>("cardHolderEdit");
+    auto* cardNumberEdit = editWidget->findChild<QLineEdit*>("cardNumberEdit");
+    auto* cardCodeEdit = editWidget->findChild<QLineEdit*>("cardCodeEdit");
+    QVERIFY(cardHolderEdit && cardNumberEdit && cardCodeEdit);
+    QCOMPARE(cardNumberEdit->echoMode(), QLineEdit::Password);
+    QCOMPARE(cardCodeEdit->echoMode(), QLineEdit::Password);
+
+    QTest::keyClicks(cardHolderEdit, "Alice");
+    QTest::keyClicks(cardNumberEdit, "4111222233334444");
+    QTest::keyClicks(cardCodeEdit, "789");
+    snap(QStringLiteral("ui_04_card_form"));
+    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
+
+    // Re-open Card entry and confirm structured fields reload cleanly
+    int cardRow = -1;
+    for (int r = 0; r < entryView->model()->rowCount(); ++r) {
+        if (entryView->model()->index(r, EntryModel::Title).data().toString() == QLatin1String("Personal Visa")) {
+            cardRow = r;
+            break;
+        }
+    }
+    QVERIFY(cardRow >= 0);
+    clickIndex(entryView->model()->index(cardRow, EntryModel::Title), entryView, Qt::LeftButton);
+    triggerAction("actionEntryEdit");
+    QCOMPARE(entryTypeCombo->currentIndex(), 1);
+    QCOMPARE(entryTypeStack->currentIndex(), 1);
+    QCOMPARE(cardHolderEdit->text(), QStringLiteral("Alice"));
+    QCOMPARE(cardNumberEdit->text(), QStringLiteral("4111222233334444"));
+    QCOMPARE(cardCodeEdit->text(), QStringLiteral("789"));
+
+    // Preview Identity & SSH Key forms
+    MessageBox::setNextAnswer(MessageBox::Yes);
+    entryTypeCombo->setCurrentIndex(2); // Identity
+    QApplication::processEvents();
+    QCOMPARE(entryTypeStack->currentIndex(), 2);
+    snap(QStringLiteral("ui_05_identity_form"));
+
+    MessageBox::setNextAnswer(MessageBox::Yes);
+    entryTypeCombo->setCurrentIndex(4); // SSH Key
+    QApplication::processEvents();
+    QCOMPARE(entryTypeStack->currentIndex(), 3);
+    snap(QStringLiteral("ui_06_sshkey_form"));
+
+    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Cancel), Qt::LeftButton);
+
+    // 3. Test "Show All Accounts for Website" across equivalent domains (google.com + youtube.com)
+    triggerAction("actionEntryNew");
+    QTest::keyClicks(titleEdit, "YouTube Account");
+    urlEdit->setText("https://youtube.com");
+    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+
+    int ytRow = -1;
+    for (int r = 0; r < entryView->model()->rowCount(); ++r) {
+        if (entryView->model()->index(r, EntryModel::Title).data().toString() == QLatin1String("YouTube Account")) {
+            ytRow = r;
+            break;
+        }
+    }
+    QVERIFY(ytRow >= 0);
+    clickIndex(entryView->model()->index(ytRow, EntryModel::Title), entryView, Qt::LeftButton);
+    triggerAction("actionEntryGroupByWebsite");
+    QApplication::processEvents();
+    QCOMPARE(entryView->model()->rowCount(), 2);
+    snap(QStringLiteral("ui_07_grouped_website_accounts"));
+
+    // 4. Verify ExportDialog contains HTML, Bitwarden JSON, and Bitwarden Encrypted JSON
+    ExportDialog exportDlg(m_db, m_tabWidget);
+    exportDlg.setAttribute(Qt::WA_DeleteOnClose, false);
+    exportDlg.show();
+    QApplication::processEvents();
+    auto* exportFormat = exportDlg.findChild<QComboBox*>("exportFormat");
+    QVERIFY(exportFormat);
+    QCOMPARE(exportFormat->count(), 3);
+    snap(QStringLiteral("ui_08_export_dialog"), &exportDlg);
+    exportDlg.close();
+
+#ifdef KPXC_FEATURE_BROWSER
+    // 5. Verify BrowserSettingsWidget has Custom equivalent domain rules input
+    BrowserSettingsWidget browserSettingsDlg;
+    browserSettingsDlg.show();
+    QApplication::processEvents();
+    auto* domainRulesEdit = browserSettingsDlg.findChild<QPlainTextEdit*>("customDomainRulesEdit");
+    QVERIFY(domainRulesEdit);
+    snap(QStringLiteral("ui_09_browser_domain_rules"), &browserSettingsDlg);
+    browserSettingsDlg.close();
+#endif
+
+    // Clean up search state and test entries so subsequent TestGui tests start cleanly
+    m_dbWidget->clearSearch();
+    QApplication::processEvents();
+    QList<Entry*> toDelete;
+    for (auto* e : m_db->rootGroup()->entriesRecursive()) {
+        if (e->title() == QLatin1String("Govt PIN Portal") || e->title() == QLatin1String("Personal Visa")
+            || e->title() == QLatin1String("YouTube Account")) {
+            toDelete.append(e);
+        }
+    }
+    if (!toDelete.isEmpty()) {
+        m_dbWidget->deleteEntries(toDelete, false);
+        QApplication::processEvents();
+    }
 }
 
 void TestGui::addCannedEntries()

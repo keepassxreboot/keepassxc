@@ -29,7 +29,7 @@ public:
     BitwardenWriter() = default;
     ~BitwardenWriter() = default;
 
-    bool exportDatabase(const QString& path, const QSharedPointer<const Database>& db);
+    bool exportDatabase(const QString& path, const QSharedPointer<const Database>& db, const QString& password = {});
     QString errorString() const;
 
 private:
