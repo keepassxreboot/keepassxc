@@ -297,6 +297,7 @@ private slots:
     void onConfigChanged(Config::ConfigKey key);
 
 private:
+    bool focusChild(bool next);
     int addChildWidget(QWidget* w);
     void processAutoOpen();
     void openDatabaseFromEntry(const Entry* entry, bool inBackground = true);

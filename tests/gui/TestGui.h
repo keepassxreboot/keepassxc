@@ -45,6 +45,7 @@ private slots:
     void testRemoteSyncErrorDetail();
     void testOpenRemoteDatabase();
     void testAutoreloadDatabase();
+    void testDatabaseFocusWithoutAvailableViews();
     void testTabs();
     void testEditEntry();
     void testSearchEditEntry();

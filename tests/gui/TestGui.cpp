@@ -619,6 +619,43 @@ void TestGui::testAutoreloadDatabase()
     QTRY_VERIFY(m_tabWidget->tabText(m_tabWidget->currentIndex()).endsWith("*"));
 }
 
+void TestGui::testDatabaseFocusWithoutAvailableViews()
+{
+    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
+    auto* groupView = m_dbWidget->findChild<GroupView*>("groupView");
+    auto* tagView = m_dbWidget->findChild<QWidget*>("tagView");
+    auto* preview = m_dbWidget->findChild<EntryPreviewWidget*>("previewWidget");
+    auto* search = m_mainWindow->findChild<SearchWidget*>("SearchWidget");
+    QVERIFY(entryView && groupView && tagView && preview && search);
+
+    config()->set(Config::GUI_HidePreviewPanel, true);
+    QVERIFY(!preview->isVisible());
+    entryView->setDisabled(true);
+    groupView->setDisabled(true);
+    tagView->setDisabled(true);
+
+    for (auto reason : {Qt::TabFocusReason, Qt::BacktabFocusReason}) {
+        QTest::keyClick(m_mainWindow.data(), Qt::Key_F3);
+        QTRY_VERIFY(search->hasFocus());
+        m_dbWidget->setFocus(reason);
+        QVERIFY(search->hasFocus());
+    }
+
+    entryView->setEnabled(true);
+    groupView->setEnabled(true);
+    tagView->setEnabled(true);
+    m_dbWidget->setFocus(Qt::TabFocusReason);
+    QVERIFY(groupView->hasFocus());
+    QTest::keyClick(m_mainWindow.data(), Qt::Key_F3);
+    QTRY_VERIFY(search->hasFocus());
+    m_dbWidget->setFocus(Qt::BacktabFocusReason);
+    QVERIFY(entryView->hasFocus());
+    QTest::keyClick(entryView, Qt::Key_Tab);
+    QTRY_VERIFY(search->hasFocus());
+    QTest::keyClick(search, Qt::Key_Backtab, Qt::ShiftModifier);
+    QTRY_VERIFY(entryView->hasFocus());
+}
+
 void TestGui::testTabs()
 {
     QCOMPARE(m_tabWidget->count(), 1);
