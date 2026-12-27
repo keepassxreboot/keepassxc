@@ -50,6 +50,8 @@ public:
         IMPORT_BITWARDEN,
         IMPORT_PROTONPASS,
         IMPORT_KEEPASS1,
+        IMPORT_PM_JSON,
+        IMPORT_PM_XML,
         IMPORT_REMOTE,
     };
 

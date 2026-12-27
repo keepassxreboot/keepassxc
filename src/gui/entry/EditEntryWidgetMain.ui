@@ -336,6 +336,19 @@
           </property>
          </widget>
         </item>
+        <item>
+         <widget class="QToolButton" name="removePrimaryUrlButton">
+          <property name="toolTip">
+           <string>Remove website URL</string>
+          </property>
+          <property name="text">
+           <string>-</string>
+          </property>
+          <property name="accessibleName">
+           <string>Remove website URL</string>
+          </property>
+         </widget>
+        </item>
        </layout>
       </item>
       <item>

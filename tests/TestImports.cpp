@@ -29,6 +29,7 @@
 #include "format/OPUXReader.h"
 #include "format/OpData01.h"
 #include "format/OpVaultReader.h"
+#include "format/PasswordManagerReader.h"
 #include "format/ProtonPassReader.h"
 
 #include <QJsonObject>
@@ -681,4 +682,134 @@ void TestImports::testBitwardenEncryptedExportRoundTrip()
     QVERIFY(importedEntry);
     QCOMPARE(importedEntry->username(), QStringLiteral("bob"));
     QCOMPARE(importedEntry->password(), QStringLiteral("B@nkPass99"));
+}
+
+void TestImports::testPasswordManagerJsonImports()
+{
+    QTemporaryFile dashlaneFile;
+    QVERIFY(dashlaneFile.open());
+    dashlaneFile.write(R"({
+        "AUTHENTIFIANT": [
+            {
+                "title": "Dashlane Portal",
+                "login": "carol@example.com",
+                "password": "D@shPass!23",
+                "domain": "https://portal.example.com",
+                "category": "Work",
+                "note": "Dashlane note",
+                "otpSecret": "JBSWY3DPEHPK3PXP"
+            }
+        ]
+    })");
+    dashlaneFile.close();
+
+    PasswordManagerReader reader;
+    auto dashDb = reader.convertJson(dashlaneFile.fileName());
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(dashDb);
+    auto* dashEntry = dashDb->rootGroup()->findEntryByPath(QStringLiteral("/Work/Dashlane Portal"));
+    QVERIFY(dashEntry);
+    QCOMPARE(dashEntry->username(), QStringLiteral("carol@example.com"));
+    QCOMPARE(dashEntry->password(), QStringLiteral("D@shPass!23"));
+    QCOMPARE(dashEntry->url(), QStringLiteral("https://portal.example.com"));
+    QVERIFY(dashEntry->hasTotp());
+
+    QTemporaryFile enpassFile;
+    QVERIFY(enpassFile.open());
+    enpassFile.write(R"({
+        "folders": [{"uuid": "f1", "title": "Finance"}],
+        "items": [
+            {
+                "title": "Enpass Bank",
+                "folderUuid": "f1",
+                "fields": [
+                    {"label": "User", "type": "username", "value": "dave"},
+                    {"label": "Pass", "type": "password", "value": "Enp@ss99", "sensitive": 1},
+                    {"label": "Website", "type": "url", "value": "https://bank.example.com"},
+                    {"label": "Backup URL", "type": "url", "value": "https://auth.bank.example.com"},
+                    {"label": "Account PIN", "type": "pin", "value": "4321", "sensitive": 1}
+                ]
+            }
+        ]
+    })");
+    enpassFile.close();
+
+    auto enpassDb = reader.convertJson(enpassFile.fileName());
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    auto* enpassEntry = enpassDb->rootGroup()->findEntryByPath(QStringLiteral("/Finance/Enpass Bank"));
+    QVERIFY(enpassEntry);
+    QCOMPARE(enpassEntry->username(), QStringLiteral("dave"));
+    QCOMPARE(enpassEntry->password(), QStringLiteral("Enp@ss99"));
+    QCOMPARE(enpassEntry->url(), QStringLiteral("https://bank.example.com"));
+    QCOMPARE(enpassEntry->attributes()->value(EntryAttributes::AdditionalUrlAttribute),
+             QStringLiteral("https://auth.bank.example.com"));
+    QVERIFY(enpassEntry->attributes()->isProtected(QStringLiteral("Account PIN")));
+}
+
+void TestImports::testPasswordManagerXmlAndXxeGuard()
+{
+    QTemporaryFile xxeFile;
+    QVERIFY(xxeFile.open());
+    xxeFile.write(R"(<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
+<KeePassFile><Root><Group><Name>Test</Name><Entry><String><Key>Notes</Key><Value>&xxe;</Value></String></Entry></Group></Root></KeePassFile>)");
+    xxeFile.close();
+
+    PasswordManagerReader reader;
+    auto xxeDb = reader.convertXml(xxeFile.fileName());
+    QVERIFY(!xxeDb || reader.hasError()
+            || !xxeDb->rootGroup()->entriesRecursive().first()->notes().contains(QStringLiteral("root:")));
+
+    QTemporaryFile kpXmlFile;
+    QVERIFY(kpXmlFile.open());
+    kpXmlFile.write(R"(<?xml version="1.0" encoding="utf-8"?>
+<KeePassFile>
+  <Root>
+    <Group>
+      <Name>Database</Name>
+      <Group>
+        <Name>Cloud</Name>
+        <Entry>
+          <String><Key>Title</Key><Value>AWS Console</Value></String>
+          <String><Key>UserName</Key><Value>admin</Value></String>
+          <String><Key>Password</Key><Value ProtectInMemory="True">AwsSecret!</Value></String>
+          <String><Key>URL</Key><Value>https://console.aws.amazon.com</Value></String>
+          <String><Key>Notes</Key><Value>Prod console</Value></String>
+        </Entry>
+      </Group>
+    </Group>
+  </Root>
+</KeePassFile>)");
+    kpXmlFile.close();
+
+    auto xmlDb = reader.convertXml(kpXmlFile.fileName());
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(xmlDb);
+    auto* awsEntry = xmlDb->rootGroup()->findEntryByPath(QStringLiteral("/Database/Cloud/AWS Console"));
+    QVERIFY(awsEntry);
+    QCOMPARE(awsEntry->username(), QStringLiteral("admin"));
+    QCOMPARE(awsEntry->password(), QStringLiteral("AwsSecret!"));
+    QCOMPARE(awsEntry->notes(), QStringLiteral("Prod console"));
+
+    QTemporaryFile safeInCloudFile;
+    QVERIFY(safeInCloudFile.open());
+    safeInCloudFile.write(R"(<?xml version="1.0" encoding="utf-8"?>
+<database>
+  <label name="Social" id="10"/>
+  <card title="Forum Login">
+    <label_id>10</label_id>
+    <field name="Login" type="login">erin</field>
+    <field name="Password" type="password">SafePass123</field>
+    <field name="Website" type="website">https://forum.example.org</field>
+  </card>
+</database>)");
+    safeInCloudFile.close();
+
+    auto sicDb = reader.convertXml(safeInCloudFile.fileName());
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    auto* forumEntry = sicDb->rootGroup()->findEntryByPath(QStringLiteral("/Social/Forum Login"));
+    QVERIFY(forumEntry);
+    QCOMPARE(forumEntry->username(), QStringLiteral("erin"));
+    QCOMPARE(forumEntry->password(), QStringLiteral("SafePass123"));
+    QCOMPARE(forumEntry->url(), QStringLiteral("https://forum.example.org"));
 }

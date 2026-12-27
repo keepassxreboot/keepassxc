@@ -32,6 +32,7 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QListWidget>
 #include <QTest>
 #include <QToolBar>
 #include <QToolButton>
@@ -55,6 +56,7 @@
 #include "gui/TotpDialog.h"
 #include "gui/TotpSetupDialog.h"
 #include "gui/export/ExportDialog.h"
+#include "gui/wizard/ImportWizard.h"
 #ifdef KPXC_FEATURE_BROWSER
 #include "browser/BrowserSettingsWidget.h"
 #endif
@@ -2701,6 +2703,21 @@ void TestGui::testBitwardenParityUi()
     QTest::mouseClick(removeBtns.at(1), Qt::LeftButton);
     QApplication::processEvents();
     QCOMPARE(extraUrlsWidget->findChildren<QLineEdit*>("additionalUrlEdit").size(), 1);
+
+    // Click primary URL - button -> promotes remaining additional URL into urlEdit, then - again clears urlEdit
+    auto* removePrimaryBtn = editWidget->findChild<QToolButton*>("removePrimaryUrlButton");
+    QVERIFY(removePrimaryBtn && removePrimaryBtn->isEnabled());
+    QTest::mouseClick(removePrimaryBtn, Qt::LeftButton);
+    QApplication::processEvents();
+    QCOMPARE(urlEdit->text(), QStringLiteral("https://accounts.google.com"));
+    QCOMPARE(extraUrlsWidget->findChildren<QLineEdit*>("additionalUrlEdit").size(), 0);
+    QTest::mouseClick(removePrimaryBtn, Qt::LeftButton);
+    QApplication::processEvents();
+    QVERIFY(urlEdit->text().isEmpty());
+    QVERIFY(!removePrimaryBtn->isEnabled());
+
+    // Restore a URL for clean saving
+    urlEdit->setText("https://accounts.google.com");
     QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
     QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::ViewMode);
 
@@ -2782,6 +2799,26 @@ void TestGui::testBitwardenParityUi()
     QCOMPARE(exportFormat->count(), 3);
     snap(QStringLiteral("ui_08_export_dialog"), &exportDlg);
     exportDlg.close();
+
+    // Verify ImportWizard exposes multi-format list (CSV/JSON/XML) and search filter works
+    ImportWizard importWiz(m_mainWindow.data());
+    importWiz.setAttribute(Qt::WA_DeleteOnClose, false);
+    importWiz.show();
+    QApplication::processEvents();
+    auto* importList = importWiz.findChild<QListWidget*>("importTypeList");
+    auto* importSearch = importWiz.findChild<QLineEdit*>("importFormatSearchEdit");
+    QVERIFY(importList && importSearch);
+    QVERIFY(importList->count() >= 25);
+    importSearch->setText(QStringLiteral("Dashlane"));
+    QApplication::processEvents();
+    int visibleDashlane = 0;
+    for (int i = 0; i < importList->count(); ++i) {
+        if (!importList->item(i)->isHidden()) {
+            visibleDashlane++;
+        }
+    }
+    QCOMPARE(visibleDashlane, 2);
+    importWiz.close();
 
 #ifdef KPXC_FEATURE_BROWSER
     // 5. Verify BrowserSettingsWidget has Custom equivalent domain rules input

@@ -78,6 +78,7 @@ set(core_SOURCES
         format/KdbxXmlWriter.cpp
         format/OpData01.cpp
         format/OPUXReader.cpp
+        format/PasswordManagerReader.cpp
         format/OpVaultReader.cpp
         format/OpVaultReaderAttachments.cpp
         format/OpVaultReaderBandEntry.cpp

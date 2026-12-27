@@ -39,6 +39,8 @@ private slots:
     void testBitwardenNestedFolders();
     void testBitwardenExportRoundTrip();
     void testBitwardenEncryptedExportRoundTrip();
+    void testPasswordManagerJsonImports();
+    void testPasswordManagerXmlAndXxeGuard();
     void testProtonPass();
 };
 

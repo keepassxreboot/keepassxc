@@ -180,19 +180,19 @@ void CsvImportWidget::updatePreview()
     bool newColumns = prevColumns != csvColumns;
     m_comboModel->setStringList(csvColumns);
 
-    // Try to match named columns (including common password manager aliases) to the combo boxes
+    // Try to match named columns (including browser & password manager aliases) to the combo boxes
     static const QList<QStringList> headerAliases = {
-        {QStringLiteral("folder"), QStringLiteral("grouping"), QStringLiteral("group"), QStringLiteral("category")},
-        {QStringLiteral("name"), QStringLiteral("title"), QStringLiteral("login_name"), QStringLiteral("account"), QStringLiteral("description")},
-        {QStringLiteral("username"), QStringLiteral("login_username"), QStringLiteral("user"), QStringLiteral("login"), QStringLiteral("userid"), QStringLiteral("email")},
-        {QStringLiteral("password"), QStringLiteral("login_password"), QStringLiteral("pass"), QStringLiteral("passcode")},
-        {QStringLiteral("url"), QStringLiteral("login_uri"), QStringLiteral("website"), QStringLiteral("uri"), QStringLiteral("hostname"), QStringLiteral("origin"), QStringLiteral("web_site")},
-        {QStringLiteral("tags"), QStringLiteral("tag")},
-        {QStringLiteral("notes"), QStringLiteral("note"), QStringLiteral("extra"), QStringLiteral("comments"), QStringLiteral("comment")},
-        {QStringLiteral("totp"), QStringLiteral("login_totp"), QStringLiteral("otp"), QStringLiteral("otpauth")},
+        {QStringLiteral("folder"), QStringLiteral("grouping"), QStringLiteral("group"), QStringLiteral("category"), QStringLiteral("folderpath")},
+        {QStringLiteral("name"), QStringLiteral("title"), QStringLiteral("login_name"), QStringLiteral("account"), QStringLiteral("accountname"), QStringLiteral("description"), QStringLiteral("service"), QStringLiteral("sitename"), QStringLiteral("label")},
+        {QStringLiteral("username"), QStringLiteral("login_username"), QStringLiteral("user"), QStringLiteral("login"), QStringLiteral("userid"), QStringLiteral("email"), QStringLiteral("user name"), QStringLiteral("login name"), QStringLiteral("uname")},
+        {QStringLiteral("password"), QStringLiteral("login_password"), QStringLiteral("pass"), QStringLiteral("passcode"), QStringLiteral("pw"), QStringLiteral("secret")},
+        {QStringLiteral("url"), QStringLiteral("login_uri"), QStringLiteral("website"), QStringLiteral("uri"), QStringLiteral("hostname"), QStringLiteral("origin"), QStringLiteral("web_site"), QStringLiteral("login url"), QStringLiteral("httpRealm"), QStringLiteral("site"), QStringLiteral("link"), QStringLiteral("address")},
+        {QStringLiteral("tags"), QStringLiteral("tag"), QStringLiteral("labels")},
+        {QStringLiteral("notes"), QStringLiteral("note"), QStringLiteral("extra"), QStringLiteral("comments"), QStringLiteral("comment"), QStringLiteral("memo"), QStringLiteral("additional info")},
+        {QStringLiteral("totp"), QStringLiteral("login_totp"), QStringLiteral("otp"), QStringLiteral("otpauth"), QStringLiteral("totp secret"), QStringLiteral("totpkey")},
         {QStringLiteral("icon")},
-        {QStringLiteral("last modified"), QStringLiteral("timepasswordchanged"), QStringLiteral("updated_at"), QStringLiteral("modified")},
-        {QStringLiteral("created"), QStringLiteral("timecreated"), QStringLiteral("created_at")},
+        {QStringLiteral("last modified"), QStringLiteral("timepasswordchanged"), QStringLiteral("updated_at"), QStringLiteral("modified"), QStringLiteral("last_modified"), QStringLiteral("time_password_last_used")},
+        {QStringLiteral("created"), QStringLiteral("timecreated"), QStringLiteral("created_at"), QStringLiteral("date_created")},
     };
 
     for (int i = 0; i < m_columnHeader.size(); ++i) {

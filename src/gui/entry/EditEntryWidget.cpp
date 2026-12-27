@@ -620,8 +620,54 @@ void EditEntryWidget::setupEntryUpdate()
 #endif
         addMainUrlRow(name, QString(), true);
         m_mainUi->additionalUrlsWidget->setVisible(m_currentEntryTypeIdx == 0);
+        updatePrimaryUrlRemoveState();
         setModified(true);
     });
+
+    connect(m_mainUi->removePrimaryUrlButton, &QToolButton::clicked, this, [this]() {
+        if (m_history) {
+            return;
+        }
+        if (m_mainUi->additionalUrlsLayout->count() > 0) {
+            QLayoutItem* firstItem = m_mainUi->additionalUrlsLayout->takeAt(0);
+            QWidget* firstRow = firstItem ? firstItem->widget() : nullptr;
+            delete firstItem;
+            QString nextUrl;
+            QString attrKey;
+            if (firstRow) {
+                const QString objName = firstRow->objectName();
+                static const QString prefix = QStringLiteral("additionalUrlRow_");
+                if (objName.startsWith(prefix)) {
+                    attrKey = objName.mid(prefix.size());
+                }
+                if (auto* nextEdit = firstRow->findChild<QLineEdit*>(QStringLiteral("additionalUrlEdit"))) {
+                    nextUrl = nextEdit->text().trimmed();
+                }
+                firstRow->setParent(nullptr);
+                firstRow->deleteLater();
+            }
+            if (!attrKey.isEmpty()) {
+                m_entryAttributes->remove(attrKey);
+            }
+            m_mainUi->urlEdit->setText(nextUrl);
+#ifdef KPXC_FEATURE_BROWSER
+            m_additionalURLsDataModel->setEntryUrl(nextUrl);
+#endif
+            m_mainUi->additionalUrlsWidget->setVisible(m_currentEntryTypeIdx == 0
+                                                       && m_mainUi->additionalUrlsLayout->count() > 0);
+            updatePrimaryUrlRemoveState();
+            setModified(true);
+        } else if (!m_mainUi->urlEdit->text().isEmpty()) {
+            m_mainUi->urlEdit->clear();
+#ifdef KPXC_FEATURE_BROWSER
+            m_additionalURLsDataModel->setEntryUrl(QString());
+#endif
+            updatePrimaryUrlRemoveState();
+            setModified(true);
+        }
+    });
+
+    connect(m_mainUi->urlEdit, &QLineEdit::textChanged, this, [this]() { updatePrimaryUrlRemoveState(); });
 
     auto applyEntryTypeUi = [this](int idx) {
         const bool isLogin = (idx == 0);
@@ -635,6 +681,7 @@ void EditEntryWidget::setupEntryUpdate()
         m_mainUi->urlEdit->setVisible(isLogin);
         m_mainUi->fetchFaviconButton->setVisible(isLogin);
         m_mainUi->addUrlButton->setVisible(isLogin);
+        m_mainUi->removePrimaryUrlButton->setVisible(isLogin);
         m_mainUi->additionalUrlsWidget->setVisible(isLogin && m_mainUi->additionalUrlsLayout->count() > 0);
 
         int stackIdx = 0;
@@ -1271,6 +1318,7 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
     m_mainUi->urlEdit->setVisible(isLogin);
     m_mainUi->fetchFaviconButton->setVisible(isLogin);
     m_mainUi->addUrlButton->setVisible(isLogin);
+    m_mainUi->removePrimaryUrlButton->setVisible(isLogin);
 
     int stackIdx = 0;
     if (entryTypeIdx == 1) {
@@ -1683,6 +1731,14 @@ void EditEntryWidget::syncMainAdditionalUrls()
     }
 
     m_mainUi->additionalUrlsWidget->setVisible(m_currentEntryTypeIdx == 0 && !urlKeys.isEmpty());
+    updatePrimaryUrlRemoveState();
+}
+
+void EditEntryWidget::updatePrimaryUrlRemoveState()
+{
+    const bool hasAnyUrl = !m_mainUi->urlEdit->text().trimmed().isEmpty()
+                           || m_mainUi->additionalUrlsLayout->count() > 0;
+    m_mainUi->removePrimaryUrlButton->setEnabled(!m_history && hasAnyUrl);
 }
 
 void EditEntryWidget::addMainUrlRow(const QString& attrKey, const QString& initialValue, bool focusInput)
@@ -1723,6 +1779,7 @@ void EditEntryWidget::addMainUrlRow(const QString& attrKey, const QString& initi
         m_entryAttributes->remove(attrKey);
         m_mainUi->additionalUrlsWidget->setVisible(m_currentEntryTypeIdx == 0
                                                    && m_mainUi->additionalUrlsLayout->count() > 0);
+        updatePrimaryUrlRemoveState();
         setModified(true);
     });
 

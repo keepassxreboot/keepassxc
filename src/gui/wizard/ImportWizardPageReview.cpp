@@ -24,6 +24,7 @@
 #include "format/KeePass1Reader.h"
 #include "format/OPUXReader.h"
 #include "format/OpVaultReader.h"
+#include "format/PasswordManagerReader.h"
 #include "format/ProtonPassReader.h"
 #include "gui/csvImport/CsvImportWidget.h"
 #include "gui/wizard/ImportWizard.h"
@@ -88,6 +89,12 @@ void ImportWizardPageReview::initializePage()
         break;
     case ImportWizard::IMPORT_PROTONPASS:
         m_db = importProtonPass(filename);
+        break;
+    case ImportWizard::IMPORT_PM_JSON:
+        m_db = importPasswordManagerJson(filename);
+        break;
+    case ImportWizard::IMPORT_PM_XML:
+        m_db = importPasswordManagerXml(filename);
         break;
     case ImportWizard::IMPORT_REMOTE:
         m_db = importRemote(field("DownloadCommand").toString(),
@@ -230,6 +237,26 @@ QSharedPointer<Database> ImportWizardPageReview::importProtonPass(const QString&
 {
     ProtonPassReader reader;
     auto db = reader.convert(filename);
+    if (reader.hasError()) {
+        m_ui->messageWidget->showMessage(reader.errorString(), KMessageWidget::Error, -1);
+    }
+    return db;
+}
+
+QSharedPointer<Database> ImportWizardPageReview::importPasswordManagerJson(const QString& filename)
+{
+    PasswordManagerReader reader;
+    auto db = reader.convertJson(filename);
+    if (reader.hasError()) {
+        m_ui->messageWidget->showMessage(reader.errorString(), KMessageWidget::Error, -1);
+    }
+    return db;
+}
+
+QSharedPointer<Database> ImportWizardPageReview::importPasswordManagerXml(const QString& filename)
+{
+    PasswordManagerReader reader;
+    auto db = reader.convertXml(filename);
     if (reader.hasError()) {
         m_ui->messageWidget->showMessage(reader.errorString(), KMessageWidget::Error, -1);
     }

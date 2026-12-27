@@ -33,21 +33,62 @@ ImportWizardPageSelect::ImportWizardPageSelect(QWidget* parent)
 {
     m_ui->setupUi(this);
 
-    new QListWidgetItem(icons()->icon("csv"), tr("Comma Separated Values (.csv)"), m_ui->importTypeList);
-    new QListWidgetItem(icons()->icon("onepassword"), tr("1Password Export (.1pux)"), m_ui->importTypeList);
-    new QListWidgetItem(icons()->icon("onepassword"), tr("1Password Vault (.opvault)"), m_ui->importTypeList);
-    new QListWidgetItem(icons()->icon("bitwarden"), tr("Bitwarden (.json)"), m_ui->importTypeList);
-    new QListWidgetItem(icons()->icon("proton"), tr("Proton Pass (.json)"), m_ui->importTypeList);
-    new QListWidgetItem(icons()->icon("web"), tr("Remote Database (.kdbx)"), m_ui->importTypeList);
-    new QListWidgetItem(icons()->icon("object-locked"), tr("KeePass 1 Database (.kdb)"), m_ui->importTypeList);
+    struct ImportOption
+    {
+        QString icon;
+        QString label;
+        ImportWizard::ImportType type;
+    };
+    const QList<ImportOption> options = {
+        {QStringLiteral("csv"), tr("Comma Separated Values (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("onepassword"), tr("1Password Export (.1pux)"), ImportWizard::IMPORT_OPUX},
+        {QStringLiteral("onepassword"), tr("1Password Vault (.opvault)"), ImportWizard::IMPORT_OPVAULT},
+        {QStringLiteral("bitwarden"), tr("Bitwarden (.json)"), ImportWizard::IMPORT_BITWARDEN},
+        {QStringLiteral("proton"), tr("Proton Pass (.json)"), ImportWizard::IMPORT_PROTONPASS},
+        {QStringLiteral("web"), tr("Remote Database (.kdbx)"), ImportWizard::IMPORT_REMOTE},
+        {QStringLiteral("object-locked"), tr("KeePass 1 Database (.kdb)"), ImportWizard::IMPORT_KEEPASS1},
+        {QStringLiteral("csv"), tr("Chrome / Edge / Brave / Opera / Vivaldi / Arc (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("Firefox (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("Safari and macOS (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("bitwarden"), tr("Bitwarden (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("LastPass (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("Dashlane (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("bitwarden"), tr("Dashlane (.json)"), ImportWizard::IMPORT_PM_JSON},
+        {QStringLiteral("csv"), tr("Keeper (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("bitwarden"), tr("Keeper (.json)"), ImportWizard::IMPORT_PM_JSON},
+        {QStringLiteral("csv"), tr("NordPass (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("RoboForm (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("Enpass (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("bitwarden"), tr("Enpass (.json)"), ImportWizard::IMPORT_PM_JSON},
+        {QStringLiteral("object-locked"), tr("KeePass 2 (.xml)"), ImportWizard::IMPORT_PM_XML},
+        {QStringLiteral("csv"), tr("KeePassX (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("1Password 6 and 7 (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("Avast Passwords / Avira (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("bitwarden"), tr("Avast Passwords (.json)"), ImportWizard::IMPORT_PM_JSON},
+        {QStringLiteral("csv"), tr("Buttercup / Padlock / Passbolt (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("Delinea / Encryptr / Myki / Zoho Vault (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("object-locked"), tr("SafeInCloud / Password Safe / Sticky Password (.xml)"), ImportWizard::IMPORT_PM_XML},
+        {QStringLiteral("object-locked"), tr("Delinea / Password Depot / Password Dragon (.xml)"), ImportWizard::IMPORT_PM_XML},
+        {QStringLiteral("bitwarden"), tr("GNOME / Seahorse / Passky / Passman / Psono / Password Boss (.json)"), ImportWizard::IMPORT_PM_JSON},
+        {QStringLiteral("csv"), tr("mSecure / Codebook / SplashID / True Key (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("Ascendo / BlackBerry / Blur / LogMeOnce / Meldium (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("Netwrix / PassKeep / Passpack / Password Agent / XP (.csv)"), ImportWizard::IMPORT_CSV},
+        {QStringLiteral("csv"), tr("RememBear / SaferPass / SecureSafe / UPM / Yoti (.csv)"), ImportWizard::IMPORT_CSV},
+    };
 
-    m_ui->importTypeList->item(0)->setData(Qt::UserRole, ImportWizard::IMPORT_CSV);
-    m_ui->importTypeList->item(1)->setData(Qt::UserRole, ImportWizard::IMPORT_OPUX);
-    m_ui->importTypeList->item(2)->setData(Qt::UserRole, ImportWizard::IMPORT_OPVAULT);
-    m_ui->importTypeList->item(3)->setData(Qt::UserRole, ImportWizard::IMPORT_BITWARDEN);
-    m_ui->importTypeList->item(4)->setData(Qt::UserRole, ImportWizard::IMPORT_PROTONPASS);
-    m_ui->importTypeList->item(5)->setData(Qt::UserRole, ImportWizard::IMPORT_REMOTE);
-    m_ui->importTypeList->item(6)->setData(Qt::UserRole, ImportWizard::IMPORT_KEEPASS1);
+    for (const auto& opt : options) {
+        auto* item = new QListWidgetItem(icons()->icon(opt.icon), opt.label, m_ui->importTypeList);
+        item->setData(Qt::UserRole, opt.type);
+    }
+
+    connect(m_ui->importFormatSearchEdit, &QLineEdit::textChanged, this, [this](const QString& filter) {
+        const QString needle = filter.trimmed();
+        for (int i = 0; i < m_ui->importTypeList->count(); ++i) {
+            QListWidgetItem* item = m_ui->importTypeList->item(i);
+            const bool match = needle.isEmpty() || item->text().contains(needle, Qt::CaseInsensitive);
+            item->setHidden(!match);
+        }
+    });
 
     connect(m_ui->importTypeList, &QListWidget::currentItemChanged, this, &ImportWizardPageSelect::itemSelected);
     m_ui->importTypeList->setCurrentRow(0);
@@ -135,6 +176,8 @@ void ImportWizardPageSelect::itemSelected(QListWidgetItem* current, QListWidgetI
     case ImportWizard::IMPORT_CSV:
     case ImportWizard::IMPORT_OPUX:
     case ImportWizard::IMPORT_PROTONPASS:
+    case ImportWizard::IMPORT_PM_JSON:
+    case ImportWizard::IMPORT_PM_XML:
         setCredentialState(false);
         setDownloadCommand(false);
         break;
@@ -304,6 +347,10 @@ QString ImportWizardPageSelect::importFileFilter()
         return QString("%1 (*.json)").arg(tr("Bitwarden JSON Export"));
     case ImportWizard::IMPORT_PROTONPASS:
         return QString("%1 (*.json)").arg(tr("Proton Pass JSON Export"));
+    case ImportWizard::IMPORT_PM_JSON:
+        return QString("%1 (*.json);;%2 (*)").arg(tr("Password Manager JSON Export"), tr("All files"));
+    case ImportWizard::IMPORT_PM_XML:
+        return QString("%1 (*.xml);;%2 (*)").arg(tr("Password Manager XML Export"), tr("All files"));
     case ImportWizard::IMPORT_OPVAULT:
         return QString("%1 (*.opvault)").arg(tr("1Password Vault"));
     case ImportWizard::IMPORT_KEEPASS1:

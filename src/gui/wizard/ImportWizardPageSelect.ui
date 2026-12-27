@@ -30,6 +30,19 @@
     <number>0</number>
    </property>
    <item>
+    <widget class="QLineEdit" name="importFormatSearchEdit">
+     <property name="clearButtonEnabled">
+      <bool>true</bool>
+     </property>
+     <property name="placeholderText">
+      <string>Filter formats (e.g., Chrome, Firefox, Bitwarden, LastPass, Dashlane, XML, JSON…)</string>
+     </property>
+     <property name="accessibleName">
+      <string>Filter import formats</string>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="QListWidget" name="importTypeList">
      <property name="sizePolicy">
       <sizepolicy hsizetype="MinimumExpanding" vsizetype="Expanding">
