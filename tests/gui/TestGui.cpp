@@ -2818,6 +2818,10 @@ void TestGui::testBitwardenParityUi()
         }
     }
     QCOMPARE(visibleDashlane, 2);
+    importSearch->setText(QStringLiteral("Dashlane (.json)"));
+    QApplication::processEvents();
+    QVERIFY(importList->currentItem() && !importList->currentItem()->isHidden());
+    QCOMPARE(importList->currentItem()->data(Qt::UserRole).toInt(), static_cast<int>(ImportWizard::IMPORT_PM_JSON));
     importWiz.close();
 
 #ifdef KPXC_FEATURE_BROWSER

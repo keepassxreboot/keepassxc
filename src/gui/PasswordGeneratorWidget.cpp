@@ -190,8 +190,9 @@ void PasswordGeneratorWidget::loadSettings()
     }
     m_ui->wordCaseComboBox->setCurrentIndex(config()->get(Config::PasswordGenerator_WordCase).toInt());
 
-    // Password or diceware?
-    m_ui->tabWidget->setCurrentIndex(config()->get(Config::PasswordGenerator_Type).toInt());
+    // Restore Password or Diceware default tab (never lock default password tab to Username)
+    const int savedType = config()->get(Config::PasswordGenerator_Type).toInt();
+    m_ui->tabWidget->setCurrentIndex((savedType == Password || savedType == Diceware) ? savedType : Password);
 
     // Set advanced mode
     m_ui->buttonAdvancedMode->setChecked(advanced);
@@ -231,8 +232,10 @@ void PasswordGeneratorWidget::saveSettings()
     config()->set(Config::PasswordGenerator_WordList, m_ui->comboBoxWordList->currentData());
     config()->set(Config::PasswordGenerator_WordCase, m_ui->wordCaseComboBox->currentIndex());
 
-    // Password or diceware?
-    config()->set(Config::PasswordGenerator_Type, m_ui->tabWidget->currentIndex());
+    // Persist Password or Diceware tab only so Username generation doesn't overwrite password defaults
+    if (m_ui->tabWidget->currentIndex() != Username) {
+        config()->set(Config::PasswordGenerator_Type, m_ui->tabWidget->currentIndex());
+    }
 }
 
 void PasswordGeneratorWidget::setGeneratorType(GeneratorTypes type)

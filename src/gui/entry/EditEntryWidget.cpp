@@ -1857,8 +1857,28 @@ void EditEntryWidget::clear()
     m_mainUi->passwordEdit->setText("");
     m_mainUi->urlEdit->setText("");
     m_mainUi->notesEdit->clear();
+    m_lastAutoFetchedUrl.clear();
+    m_currentEntryTypeIdx = 0;
+
+    for (QLineEdit* edit : {m_mainUi->cardHolderEdit,
+                            m_mainUi->cardNumberEdit,
+                            m_mainUi->cardBrandEdit,
+                            m_mainUi->cardExpMonthEdit,
+                            m_mainUi->cardExpYearEdit,
+                            m_mainUi->cardCodeEdit,
+                            m_mainUi->idNameEdit,
+                            m_mainUi->idCompanyEdit,
+                            m_mainUi->idEmailEdit,
+                            m_mainUi->idPhoneEdit,
+                            m_mainUi->idAddressEdit,
+                            m_mainUi->idSsnEdit,
+                            m_mainUi->idPassportEdit,
+                            m_mainUi->idLicenseEdit}) {
+        edit->clear();
+    }
 
     m_entryAttributes->clear();
+    syncMainAdditionalUrls();
 #ifdef KPXC_FEATURE_SSHAGENT
     QSignalBlocker attachmentsBlocker(m_attachments.data());
 #endif

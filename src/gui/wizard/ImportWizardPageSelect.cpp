@@ -83,10 +83,18 @@ ImportWizardPageSelect::ImportWizardPageSelect(QWidget* parent)
 
     connect(m_ui->importFormatSearchEdit, &QLineEdit::textChanged, this, [this](const QString& filter) {
         const QString needle = filter.trimmed();
+        QListWidgetItem* firstVisible = nullptr;
         for (int i = 0; i < m_ui->importTypeList->count(); ++i) {
             QListWidgetItem* item = m_ui->importTypeList->item(i);
             const bool match = needle.isEmpty() || item->text().contains(needle, Qt::CaseInsensitive);
             item->setHidden(!match);
+            if (match && !firstVisible) {
+                firstVisible = item;
+            }
+        }
+        auto* current = m_ui->importTypeList->currentItem();
+        if ((!current || current->isHidden()) && firstVisible) {
+            m_ui->importTypeList->setCurrentItem(firstVisible);
         }
     });
 
