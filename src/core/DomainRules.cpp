@@ -17,6 +17,7 @@
 
 #include "DomainRules.h"
 
+#include <QRegularExpression>
 #include <QUrl>
 
 QList<QStringList> DomainRules::globalEquivalentDomains()
@@ -37,7 +38,6 @@ QList<QStringList> DomainRules::globalEquivalentDomains()
          QStringLiteral("microsoftstore.com"),
          QStringLiteral("xbox.com"),
          QStringLiteral("azure.com"),
-         QStringLiteral("windowsazure.com"),
          QStringLiteral("cloud.microsoft")},
         {QStringLiteral("paypal.com"), QStringLiteral("paypal-search.com")},
         {QStringLiteral("amazon.com"),
@@ -56,8 +56,6 @@ QList<QStringList> DomainRules::globalEquivalentDomains()
         {QStringLiteral("atlassian.com"),
          QStringLiteral("bitbucket.org"),
          QStringLiteral("trello.com"),
-         QStringLiteral("statuspage.io"),
-         QStringLiteral("atlassian.net"),
          QStringLiteral("jira.com")},
         {QStringLiteral("stackexchange.com"),
          QStringLiteral("superuser.com"),
@@ -71,6 +69,42 @@ QList<QStringList> DomainRules::globalEquivalentDomains()
     };
 }
 
+namespace
+{
+    bool isDisallowedEquivalentDomain(const QString& domain)
+    {
+        if (domain.isEmpty() || !domain.contains('.') || domain.contains('*') || domain.contains('?')
+            || domain.contains('/') || domain.contains(':')) {
+            return true;
+        }
+        if (domain.startsWith('.') || domain.endsWith('.') || domain.contains(QLatin1String(".."))) {
+            return true;
+        }
+        static const QRegularExpression ipv4Re(QStringLiteral("^\\d{1,3}(\\.\\d{1,3}){3}$"));
+        if (ipv4Re.match(domain).hasMatch()) {
+            return true;
+        }
+        const QStringList labels = domain.split('.');
+        bool tldOk = false;
+        labels.last().toInt(&tldOk);
+        if (tldOk) {
+            return true;
+        }
+        static const QSet<QString> blockedSuffixes = {
+            QStringLiteral("co.uk"),         QStringLiteral("org.uk"),         QStringLiteral("gov.uk"),
+            QStringLiteral("ac.uk"),         QStringLiteral("com.au"),         QStringLiteral("net.au"),
+            QStringLiteral("org.au"),        QStringLiteral("edu.au"),         QStringLiteral("co.jp"),
+            QStringLiteral("ne.jp"),         QStringLiteral("or.jp"),          QStringLiteral("com.br"),
+            QStringLiteral("co.in"),         QStringLiteral("co.nz"),          QStringLiteral("com.cn"),
+            QStringLiteral("atlassian.net"), QStringLiteral("statuspage.io"),  QStringLiteral("windowsazure.com"),
+            QStringLiteral("github.io"),     QStringLiteral("gitlab.io"),      QStringLiteral("herokuapp.com"),
+            QStringLiteral("pages.dev"),     QStringLiteral("workers.dev"),    QStringLiteral("appspot.com"),
+            QStringLiteral("s3.amazonaws.com"),
+        };
+        return blockedSuffixes.contains(domain);
+    }
+} // namespace
+
 QList<QStringList> DomainRules::parseCustomRules(const QStringList& lines)
 {
     QList<QStringList> rules;
@@ -78,7 +112,7 @@ QList<QStringList> DomainRules::parseCustomRules(const QStringList& lines)
         QStringList group;
         for (const auto& raw : line.split(',', Qt::SkipEmptyParts)) {
             const QString domain = normalizeDomain(raw);
-            if (!domain.isEmpty() && !group.contains(domain)) {
+            if (!isDisallowedEquivalentDomain(domain) && !group.contains(domain)) {
                 group.append(domain);
             }
         }

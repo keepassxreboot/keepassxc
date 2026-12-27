@@ -85,6 +85,17 @@ void ExportDialog::exportDatabase()
             if (!ok || exportPassword.isEmpty()) {
                 return;
             }
+            const QString confirmPassword =
+                QInputDialog::getText(this,
+                                      tr("Confirm Export Password"),
+                                      tr("Re-enter the password to confirm:"),
+                                      QLineEdit::Password,
+                                      QString(),
+                                      &ok);
+            if (!ok || confirmPassword != exportPassword) {
+                emit exportFailed(tr("Export passwords do not match."));
+                return;
+            }
         }
         const QString fileName = fileDialog()->getSaveFileName(this,
                                                                tr("Export database to Bitwarden JSON file"),

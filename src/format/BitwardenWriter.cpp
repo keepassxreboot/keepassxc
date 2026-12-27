@@ -152,6 +152,34 @@ bool BitwardenWriter::exportDatabase(const QString& path,
                 }
             }
             itemObj.insert(QStringLiteral("card"), cardObj);
+        } else if (bwType == 4) {
+            QJsonObject idObj;
+            const QString fullName = attrs->value(QStringLiteral("identity_name"));
+            if (!fullName.isEmpty()) {
+                idObj.insert(QStringLiteral("firstName"), fullName);
+            }
+            const QString address = attrs->value(QStringLiteral("identity_address"));
+            if (!address.isEmpty()) {
+                idObj.insert(QStringLiteral("address1"), address);
+            }
+            const QString idUser = !entry->username().isEmpty() ? entry->username()
+                                                                : attrs->value(QStringLiteral("identity_username"));
+            if (!idUser.isEmpty()) {
+                idObj.insert(QStringLiteral("username"), idUser);
+            }
+            for (const QString& k :
+                 {QStringLiteral("company"),
+                  QStringLiteral("email"),
+                  QStringLiteral("phone"),
+                  QStringLiteral("ssn"),
+                  QStringLiteral("passportNumber"),
+                  QStringLiteral("licenseNumber")}) {
+                const QString val = attrs->value(QStringLiteral("identity_") + k);
+                if (!val.isEmpty()) {
+                    idObj.insert(k, val);
+                }
+            }
+            itemObj.insert(QStringLiteral("identity"), idObj);
         } else if (bwType == 5) {
             QJsonObject sshObj;
             sshObj.insert(QStringLiteral("privateKey"), attrs->value(QStringLiteral("ssh_private_key")));
@@ -164,8 +192,11 @@ bool BitwardenWriter::exportDatabase(const QString& path,
         QJsonArray fields;
         for (const QString& key : attrs->customKeys()) {
             if (key == EntryAttributes::EntryTypeAttribute
+                || key == EntryAttributes::SecretTypeAttribute
+                || key.compare(QLatin1String("otp"), Qt::CaseInsensitive) == 0
                 || key.startsWith(EntryAttributes::AdditionalUrlAttribute)
                 || key.startsWith(QStringLiteral("card_"))
+                || key.startsWith(QStringLiteral("identity_"))
                 || key.startsWith(QStringLiteral("ssh_"))) {
                 continue;
             }
@@ -250,7 +281,13 @@ bool BitwardenWriter::exportDatabase(const QString& path,
         m_error = file.errorString();
         return false;
     }
-    file.write(outputJson);
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    const qint64 written = file.write(outputJson);
+    if (written != outputJson.size() || !file.flush()) {
+        m_error = file.errorString();
+        file.close();
+        return false;
+    }
     file.close();
     return true;
 }

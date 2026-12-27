@@ -28,6 +28,8 @@ private slots:
     void initTestCase();
     void testEncryptAndDecrypt();
     void testTamperAndWrongKeyFail();
+    void testExpiredAndMalformedKeyFail();
+    void testFormatEntryRedactsSensitiveAuthAttributes();
 };
 
 #endif // KEEPASSX_TESTSECURESEND_H

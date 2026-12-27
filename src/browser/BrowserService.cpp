@@ -1606,6 +1606,9 @@ bool BrowserService::handleURL(const QString& entryUrl,
 
     // Match the base domain or equivalent domain rules
     const auto siteUrlHost = siteQUrl.host();
+    if (siteUrlHost.isEmpty()) {
+        return false;
+    }
     if (UrlTools::getBaseDomainFromUrl(siteUrlHost) != UrlTools::getBaseDomainFromUrl(entryUrlHost)) {
         const auto customRules = DomainRules::parseCustomRules(browserSettings()->customDomainRules());
         return DomainRules::areEquivalent(siteUrlHost, entryUrlHost, customRules);

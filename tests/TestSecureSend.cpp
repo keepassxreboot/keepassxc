@@ -17,6 +17,8 @@
 
 #include "TestSecureSend.h"
 
+#include "core/Entry.h"
+#include "core/EntryAttributes.h"
 #include "core/SecureSend.h"
 #include "crypto/Crypto.h"
 
@@ -38,6 +40,8 @@ void TestSecureSend::testEncryptAndDecrypt()
     QVERIFY2(res.ok, qPrintable(res.error));
     QVERIFY(res.shareUrl.startsWith(QStringLiteral("data:text/html")));
     QVERIFY(res.shareUrl.contains(QStringLiteral("#key=")));
+    QVERIFY(res.htmlDocument.contains(QStringLiteral("Content-Security-Policy")));
+    QVERIFY(res.htmlDocument.contains(QStringLiteral("connect-src 'none'")));
     QVERIFY(!res.shareUrl.contains(QStringLiteral("secret-value-12345")));
 
     QString outTitle;
@@ -65,4 +69,44 @@ void TestSecureSend::testTamperAndWrongKeyFail()
 
     QVERIFY(!SecureSend::decryptSendPayload(
         res.ciphertextBase64Url, res.ivBase64Url, wrongKey, title, text, expiry));
+}
+
+void TestSecureSend::testExpiredAndMalformedKeyFail()
+{
+    const QDateTime past = QDateTime::currentDateTimeUtc().addSecs(-60);
+    const auto expired = SecureSend::createEncryptedSend(QStringLiteral("Expired"), QStringLiteral("old"), past);
+    QVERIFY(expired.ok);
+
+    QString outTitle;
+    QString outText;
+    QDateTime outExpiry;
+    QString err;
+    QVERIFY(!SecureSend::decryptSendPayload(expired.ciphertextBase64Url,
+                                            expired.ivBase64Url,
+                                            expired.keyBase64Url,
+                                            outTitle,
+                                            outText,
+                                            outExpiry,
+                                            &err));
+    QVERIFY(err.contains(QStringLiteral("expired"), Qt::CaseInsensitive));
+
+    QVERIFY(!SecureSend::decryptSendPayload(
+        expired.ciphertextBase64Url, QStringLiteral("short"), expired.keyBase64Url, outTitle, outText, outExpiry));
+}
+
+void TestSecureSend::testFormatEntryRedactsSensitiveAuthAttributes()
+{
+    Entry entry;
+    entry.setTitle(QStringLiteral("Example"));
+    entry.setUsername(QStringLiteral("alice"));
+    entry.setPassword(QStringLiteral("Pass123"));
+    entry.attributes()->set(QStringLiteral("otp"), QStringLiteral("otpauth://totp/Example?secret=SECRETKEY"), true);
+    entry.attributes()->set(EntryAttributes::KPEX_PASSKEY_PRIVATE_KEY_PEM, QStringLiteral("PRIVATE-KEY-DATA"), true);
+    entry.attributes()->set(QStringLiteral("Department"), QStringLiteral("Engineering"));
+
+    const QString formatted = SecureSend::formatEntryForSend(&entry, true);
+    QVERIFY(formatted.contains(QStringLiteral("Username: alice")));
+    QVERIFY(formatted.contains(QStringLiteral("Department: Engineering")));
+    QVERIFY(!formatted.contains(QStringLiteral("SECRETKEY")));
+    QVERIFY(!formatted.contains(QStringLiteral("PRIVATE-KEY-DATA")));
 }

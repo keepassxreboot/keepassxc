@@ -831,6 +831,10 @@ void TestBrowser::testInvalidEntries()
     QCOMPARE(m_browserService->handleURL(urls[3], url, submitUrl), false);
     QCOMPARE(m_browserService->handleURL(urls[4], url, submitUrl), true);
     QCOMPARE(m_browserService->handleURL(urls[5], url, submitUrl), false);
+
+    // Cross-tenant SaaS subdomains and empty-host file URLs must not match
+    QCOMPARE(m_browserService->handleURL("https://victim.atlassian.net", "https://attacker.atlassian.net", ""), false);
+    QCOMPARE(m_browserService->handleURL("https://example.com", "file:///tmp/login.html", ""), false);
 }
 
 void TestBrowser::testSubdomainsAndPaths()
@@ -1330,6 +1334,12 @@ void TestBrowser::testBrowserHostFragmentedMessaging()
     resultSecond = browserHost.parseMessage(mixedOrderSecond2, 5);
     QVERIFY(resultFirst == originalMessage);
     QVERIFY(resultSecond == secondOriginalMessage);
+
+    // Oversized initial fragmented frame must be rejected immediately without buffering
+    const QByteArray oversizedFirst(128, 'a');
+    auto oversizedResult = browserHost.parseMessage(QByteArrayLiteral("{\"a\":\"") + oversizedFirst, 9, 64);
+    QVERIFY(oversizedResult.isEmpty());
+    QVERIFY(!browserHost.m_messageBuffer.contains(9));
 }
 
 void TestBrowser::testBrowserHostCoalescedMessaging()

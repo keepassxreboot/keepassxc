@@ -54,6 +54,7 @@ void BrowserHost::start()
 void BrowserHost::stop()
 {
     m_socketList.clear();
+    m_messageBuffer.clear();
     m_localServer->close();
 }
 
@@ -61,6 +62,7 @@ void BrowserHost::proxyConnected()
 {
     auto socket = m_localServer->nextPendingConnection();
     if (socket) {
+        socket->setProperty("kpxcSocketDesc", static_cast<int>(socket->socketDescriptor()));
         m_socketList.append(socket);
         connect(socket, SIGNAL(readyRead()), this, SLOT(readProxyMessage()));
         connect(socket, SIGNAL(disconnected()), this, SLOT(proxyDisconnected()));
@@ -161,6 +163,11 @@ QJsonObject BrowserHost::parseMessage(const QByteArray& socketData, const int so
         // First fragmented message is of these errors. Partial message must be stored to a temporary buffer.
         if (error.error == QJsonParseError::UnterminatedObject || error.error == QJsonParseError::UnterminatedArray
             || error.error == QJsonParseError::UnterminatedString) {
+            if (message.length() > maxLength) {
+                qWarning() << "Fragmented message exceeded the maximum allowed length.";
+                m_messageBuffer.remove(socketDesc);
+                return {};
+            }
             m_messageBuffer.insert(socketDesc, message);
             return {};
         }
@@ -218,5 +225,11 @@ BrowserHost::parseFragmentedMessage(const QByteArray& message, const int socketD
 void BrowserHost::proxyDisconnected()
 {
     auto socket = qobject_cast<QLocalSocket*>(QObject::sender());
+    if (socket) {
+        const auto descVar = socket->property("kpxcSocketDesc");
+        if (descVar.isValid()) {
+            m_messageBuffer.remove(descVar.toInt());
+        }
+    }
     m_socketList.removeOne(socket);
 }

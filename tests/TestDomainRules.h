@@ -27,6 +27,7 @@ class TestDomainRules : public QObject
 private slots:
     void testGlobalEquivalentDomains();
     void testCustomDomainRules();
+    void testMultiTenantAndInvalidRulesRejected();
 };
 
 #endif // KEEPASSX_TESTDOMAINRULES_H

@@ -670,6 +670,25 @@ void TestImports::testBitwardenExportRoundTrip()
     QCOMPARE(importedEntry->url(), QStringLiteral("https://corp.example.com"));
     QVERIFY(importedEntry->attributes()->isProtected(QStringLiteral("PIN")));
     QCOMPARE(importedEntry->attributes()->value(QStringLiteral("PIN")), QStringLiteral("654321"));
+
+    // Verify Identity entry type serialization round-trip
+    auto* idEntry = new Entry();
+    idEntry->setTitle(QStringLiteral("Alice Identity"));
+    idEntry->attributes()->set(EntryAttributes::EntryTypeAttribute, QStringLiteral("Identity"));
+    idEntry->attributes()->set(QStringLiteral("identity_name"), QStringLiteral("Alice Smith"));
+    idEntry->attributes()->set(QStringLiteral("identity_email"), QStringLiteral("alice@example.com"));
+    idEntry->attributes()->set(QStringLiteral("identity_ssn"), QStringLiteral("999-00-1111"), true);
+    idEntry->setGroup(db->rootGroup());
+
+    QVERIFY2(writer.exportDatabase(outPath, db), qPrintable(writer.errorString()));
+    auto imported2 = reader.convert(outPath);
+    QVERIFY(imported2);
+    auto importedId = imported2->rootGroup()->findEntryByPath(QStringLiteral("/Alice Identity"));
+    QVERIFY(importedId);
+    QCOMPARE(importedId->attributes()->value(EntryAttributes::EntryTypeAttribute), QStringLiteral("Identity"));
+    QCOMPARE(importedId->attributes()->value(QStringLiteral("identity_email")), QStringLiteral("alice@example.com"));
+    QVERIFY(importedId->attributes()->isProtected(QStringLiteral("identity_ssn")));
+    QCOMPARE(importedId->attributes()->value(QStringLiteral("identity_ssn")), QStringLiteral("999-00-1111"));
 }
 
 void TestImports::testBitwardenEncryptedExportRoundTrip()

@@ -50,7 +50,9 @@ QString SecureSend::formatEntryForSend(const Entry* entry, bool includePassword)
         lines << QObject::tr("Notes:\n%1").arg(entry->notes());
     }
     for (const QString& key : entry->attributes()->customKeys()) {
-        if (key == EntryAttributes::EntryTypeAttribute || key == EntryAttributes::SecretTypeAttribute) {
+        if (key == EntryAttributes::EntryTypeAttribute || key == EntryAttributes::SecretTypeAttribute
+            || key.compare(QLatin1String("otp"), Qt::CaseInsensitive) == 0
+            || key.startsWith(QLatin1String("KPEX_PASSKEY_"))) {
             continue;
         }
         const QString val = entry->attributes()->value(key);
@@ -90,7 +92,11 @@ SecureSend::SendResult SecureSend::createEncryptedSend(const QString& title,
 
     // Self-contained zero-knowledge decryptor HTML; key stays strictly in URL fragment (#...)
     const QString html = QStringLiteral(
-                             "<!doctype html><html><head><meta charset='utf-8'><title>KeePassXC Secure Send</title>"
+                             "<!doctype html><html><head><meta charset='utf-8'>"
+                             "<meta http-equiv='Content-Security-Policy' "
+                             "content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                             "connect-src 'none'; form-action 'none'; base-uri 'none'\">"
+                             "<title>KeePassXC Secure Send</title>"
                              "<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:16px;"
                              "background:#111827;color:#f3f4f6}pre{background:#1f2937;padding:12px;border-radius:8px;"
                              "white-space:pre-wrap;word-break:break-word}</style></head><body>"
@@ -127,6 +133,12 @@ bool SecureSend::decryptSendPayload(const QString& ciphertextBase64Url,
 {
     const QByteArray key = QByteArray::fromBase64(keyBase64Url.toLatin1(), QByteArray::Base64UrlEncoding);
     const QByteArray iv = QByteArray::fromBase64(ivBase64Url.toLatin1(), QByteArray::Base64UrlEncoding);
+    if (key.size() != 32 || iv.size() != 12) {
+        if (error) {
+            *error = QObject::tr("Invalid encryption key or IV length.");
+        }
+        return false;
+    }
     QByteArray data = QByteArray::fromBase64(ciphertextBase64Url.toLatin1(), QByteArray::Base64UrlEncoding);
 
     SymmetricCipher cipher;
@@ -151,5 +163,11 @@ bool SecureSend::decryptSendPayload(const QString& ciphertextBase64Url,
     outPlaintext = obj.value(QStringLiteral("text")).toString();
     const QString expStr = obj.value(QStringLiteral("expiry")).toString();
     outExpiryUtc = expStr.isEmpty() ? QDateTime() : QDateTime::fromString(expStr, Qt::ISODate);
+    if (outExpiryUtc.isValid() && QDateTime::currentDateTimeUtc() > outExpiryUtc) {
+        if (error) {
+            *error = QObject::tr("This Send has expired.");
+        }
+        return false;
+    }
     return true;
 }

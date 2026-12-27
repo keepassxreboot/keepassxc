@@ -44,3 +44,23 @@ void TestDomainRules::testCustomDomainRules()
     QVERIFY(DomainRules::areEquivalent(QStringLiteral("portal.local"), QStringLiteral("corp.example.com"), custom));
     QVERIFY(!DomainRules::areEquivalent(QStringLiteral("portal.local"), QStringLiteral("other.com"), custom));
 }
+
+void TestDomainRules::testMultiTenantAndInvalidRulesRejected()
+{
+    // Multi-tenant tenant subdomains must never share credentials globally
+    QVERIFY(!DomainRules::areEquivalent(QStringLiteral("victim.atlassian.net"),
+                                        QStringLiteral("attacker.atlassian.net")));
+    QVERIFY(!DomainRules::areEquivalent(QStringLiteral("victim.statuspage.io"),
+                                        QStringLiteral("attacker.statuspage.io")));
+    QVERIFY(!DomainRules::areEquivalent(QStringLiteral("victim.windowsazure.com"),
+                                        QStringLiteral("attacker.windowsazure.com")));
+
+    // Single-label TLDs, public suffixes, wildcards, and IPs must be rejected in custom rules
+    const auto invalid = DomainRules::parseCustomRules({
+        QStringLiteral("com, net"),
+        QStringLiteral("co.uk, github.io"),
+        QStringLiteral("*.example.com, evil.example.org"),
+        QStringLiteral("127.0.0.1, localhost"),
+    });
+    QVERIFY(invalid.isEmpty());
+}
