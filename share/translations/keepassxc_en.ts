@@ -3096,6 +3096,14 @@ Would you like to correct it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Remove Spaces in Password?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There are leading and/or trailing spaces in your password, would you like to remove them?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Unsaved Changes</source>
         <translation type="unfinished"></translation>
     </message>

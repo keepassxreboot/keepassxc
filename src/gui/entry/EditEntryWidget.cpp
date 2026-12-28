@@ -1334,19 +1334,20 @@ void EditEntryWidget::updateEntryData(Entry* entry) const
 {
     QRegularExpression newLineRegex("(?:\r?\n|\r)");
 
-    // Check for leading or trailing spaces in the password, ask to remove them if modified this round
+    // Check for leading or trailing spaces in the password, ask to remove them if the password was changed
     auto password = m_mainUi->passwordEdit->text();
-    auto trimmed_password = password.trimmed();
-    if (isModified() && password != trimmed_password) {
-        auto spacesMessageBox = MessageBox::question(
+    const auto trimmedPassword = password.trimmed();
+    if (password != entry->password() && password != trimmedPassword) {
+        auto result = MessageBox::question(
             nullptr,
-            "Remove Spaces in Password?",
-            "There are leading and/or trailing spaces in your password, would you like to remove them?",
+            tr("Remove Spaces in Password?"),
+            tr("There are leading and/or trailing spaces in your password, would you like to remove them?"),
             MessageBox::Remove | MessageBox::Cancel,
             MessageBox::Remove);
 
-        if (spacesMessageBox == MessageBox::Remove) {
-            m_mainUi->passwordEdit->setText(trimmed_password);
+        if (result == MessageBox::Remove) {
+            password = trimmedPassword;
+            m_mainUi->passwordEdit->setText(password);
         }
     }
 
