@@ -1364,7 +1364,12 @@ void MainWindow::closeEvent(QCloseEvent* event)
     if (m_appExiting) {
         saveWindowInformation();
         event->accept();
-        m_restartRequested ? kpxcApp->restart() : QApplication::quit();
+        // Workaround for crash on quit with Qt 6.11.2 and 6.12.1 (see #13934).
+        if (m_restartRequested) {
+            kpxcApp->restart();
+        } else {
+            QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+        }
         return;
     }
 
