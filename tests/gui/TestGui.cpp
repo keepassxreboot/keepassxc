@@ -775,6 +775,33 @@ void TestGui::testEditEntry()
     // here we keep newlines, so users can't lock themselves out accidentally
     QCOMPARE(entry->password(), QString("multiline\npassword"));
     QCOMPARE(entry->url(), QString("multiline url"));
+
+    // Test removing leading/trailing spaces from the password
+    auto* passwordWidget = editEntryWidget->findChild<PasswordWidget*>("passwordEdit");
+    QTest::mouseClick(entryEditWidget, Qt::LeftButton);
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+    passwordWidget->setText(" spaced password ");
+    MessageBox::setNextAnswer(MessageBox::Remove);
+    QTest::mouseClick(editEntryWidgetButtonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    QCOMPARE(entry->password(), QString("spaced password"));
+
+    // Declining keeps the password as entered
+    QTest::mouseClick(entryEditWidget, Qt::LeftButton);
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+    passwordWidget->setText(" spaced password ");
+    MessageBox::setNextAnswer(MessageBox::Cancel);
+    QTest::mouseClick(editEntryWidgetButtonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    QCOMPARE(entry->password(), QString(" spaced password "));
+
+    // Editing another field does not prompt again, otherwise the spaces would be removed here
+    QTest::mouseClick(entryEditWidget, Qt::LeftButton);
+    QCOMPARE(m_dbWidget->currentMode(), DatabaseWidget::Mode::EditEntryMode);
+    titleEdit->setText("new title");
+    MessageBox::setNextAnswer(MessageBox::Remove);
+    QTest::mouseClick(editEntryWidgetButtonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    MessageBox::setNextAnswer(MessageBox::NoButton);
+    QCOMPARE(entry->title(), QString("new title"));
+    QCOMPARE(entry->password(), QString(" spaced password "));
 }
 
 void TestGui::testSearchEditEntry()
