@@ -31,11 +31,13 @@
 #include <QRadioButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QStandardPaths>
 #include <QTableWidget>
 #include <QTest>
 #include <QToolBar>
 
 #include "config-keepassx-tests.h"
+#include "core/DatabaseCache.h"
 #include "core/PasswordHealth.h"
 #include "core/Tools.h"
 #include "crypto/Crypto.h"
@@ -93,6 +95,8 @@ int main(int argc, char* argv[])
 
 void TestGui::initTestCase()
 {
+    // Never touch the local database copies of the current user
+    QStandardPaths::setTestModeEnabled(true);
     QVERIFY(Crypto::init());
 
     // Create temporary config file
@@ -1995,6 +1999,77 @@ void TestGui::testDatabaseLocking()
 
     actionDatabaseMerge = m_mainWindow->findChild<QAction*>("actionDatabaseMerge", Qt::FindChildrenRecursively);
     QCOMPARE(actionDatabaseMerge->isEnabled(), true);
+}
+
+void TestGui::testLocalCopy()
+{
+    auto* openWidget = m_dbWidget->findChild<QWidget*>("databaseOpenWidget");
+    auto* localCopyCheckBox = openWidget->findChild<QCheckBox*>("localCopyCheckBox");
+    QVERIFY(localCopyCheckBox);
+    auto* editPassword = openWidget->findChild<PasswordWidget*>("editPassword")->findChild<QLineEdit*>("passwordEdit");
+    const auto offlinePath = m_dbFilePath + ".offline";
+
+    auto unlock = [&] {
+        QTest::keyClicks(editPassword, "a");
+        QTest::keyClick(editPassword, Qt::Key_Enter);
+        QTRY_VERIFY(!m_dbWidget->isLocked());
+        m_db = m_dbWidget->database();
+    };
+
+    // Enable the local copy on unlock
+    triggerAction("actionLockAllDatabases");
+    QVERIFY(!localCopyCheckBox->isChecked());
+    localCopyCheckBox->setChecked(true);
+    unlock();
+    QVERIFY(!m_db->isReadOnly());
+    QVERIFY(DatabaseCache::hasCopy(m_dbFilePath));
+
+    // Saving updates the local copy
+    m_db->metadata()->setName("testLocalCopy");
+    QTRY_COMPARE(m_tabWidget->tabText(0), QString("testLocalCopy*"));
+    triggerAction("actionDatabaseSave");
+    QTRY_COMPARE(m_tabWidget->tabText(0), QString("testLocalCopy"));
+
+    // Unlock the local copy while the original file is unavailable
+    triggerAction("actionLockAllDatabases");
+    QVERIFY(QFile::rename(m_dbFilePath, offlinePath));
+    unlock();
+    QVERIFY(m_db->isReadOnly());
+    QCOMPARE(m_tabWidget->tabText(0), QString("testLocalCopy [Read-only]"));
+
+    // Changes cannot be saved to the original file
+    m_db->metadata()->setName("offline");
+    QTRY_VERIFY(m_mainWindow->findChild<QAction*>("actionDatabaseSave")->isEnabled());
+    triggerAction("actionDatabaseSave");
+    QVERIFY(m_db->isModified());
+    QVERIFY(!QFile::exists(m_dbFilePath));
+    auto* messageWidget = m_dbWidget->findChild<MessageWidget*>(QString(), Qt::FindDirectChildrenOnly);
+    QTRY_VERIFY(messageWidget->isVisible());
+    QCOMPARE(messageWidget->messageType(), MessageWidget::Error);
+
+    // Every change that cannot be auto-saved is reported
+    config()->set(Config::AutoSaveAfterEveryChange, true);
+    for (const auto& name : {"offline 1", "offline 2"}) {
+        messageWidget->setHidden(true);
+        m_db->metadata()->setName(name);
+        QTRY_VERIFY(messageWidget->isVisible());
+    }
+    config()->set(Config::AutoSaveAfterEveryChange, false);
+
+    // The original is used again once available, the local copy is deleted when disabled
+    MessageBox::setNextAnswer(MessageBox::Discard);
+    triggerAction("actionLockAllDatabases");
+    QVERIFY(m_dbWidget->isLocked());
+    QVERIFY(QFile::rename(offlinePath, m_dbFilePath));
+    unlock();
+    QVERIFY(!m_db->isReadOnly());
+    QCOMPARE(m_db->metadata()->name(), QString("testLocalCopy"));
+
+    triggerAction("actionLockAllDatabases");
+    QVERIFY(localCopyCheckBox->isChecked());
+    localCopyCheckBox->setChecked(false);
+    unlock();
+    QVERIFY(!QFile::exists(DatabaseCache::copyPath(m_dbFilePath)));
 }
 
 void TestGui::testDragAndDropKdbxFiles()

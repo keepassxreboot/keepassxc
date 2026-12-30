@@ -38,6 +38,7 @@
 #include "Application.h"
 #include "Clipboard.h"
 #include "autotype/AutoType.h"
+#include "core/DatabaseCache.h"
 #include "core/InactivityTimer.h"
 #include "core/Resources.h"
 #include "core/Tools.h"
@@ -674,7 +675,7 @@ void MainWindow::restoreConfigState()
     if (config()->get(Config::OpenPreviousDatabasesOnStartup).toBool()) {
         const QStringList fileNames = config()->get(Config::LastOpenedDatabases).toStringList();
         for (const QString& filename : fileNames) {
-            if (!filename.isEmpty() && QFile::exists(filename)) {
+            if (!filename.isEmpty() && (QFile::exists(filename) || DatabaseCache::hasCopy(filename))) {
                 openDatabase(filename);
             }
         }

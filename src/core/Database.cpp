@@ -27,6 +27,7 @@
 #include "format/KeePass2Writer.h"
 #include "streams/HashingStream.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -160,6 +161,7 @@ bool Database::open(const QString& filePath, QSharedPointer<const CompositeKey> 
     }
 
     setEmitModified(false);
+    m_readOnlyPath.clear();
 
     // update the hash of the first block
     m_fileBlockHash.clear();
@@ -192,6 +194,30 @@ bool Database::open(const QString& filePath, QSharedPointer<const CompositeKey> 
     m_fileWatcher->start(canonicalFilePath(), 30, 1);
     setEmitModified(true);
 
+    return true;
+}
+
+/**
+ * Open a local copy of a database whose original file is unavailable. The database
+ * keeps the file path of the original, but can only be saved to a different file.
+ *
+ * @param copyPath path to the local copy
+ * @param originalPath path to the original database file
+ * @param key composite key for unlocking the database, only headers are read if null
+ * @param error error message in case of failure
+ * @return true on success
+ */
+bool Database::openLocalCopy(const QString& copyPath,
+                             const QString& originalPath,
+                             QSharedPointer<const CompositeKey> key,
+                             QString* error)
+{
+    if (!open(copyPath, std::move(key), error)) {
+        return false;
+    }
+    // This also stops watching the local copy for changes
+    setFilePath(originalPath);
+    m_readOnlyPath = originalPath;
     return true;
 }
 
@@ -280,6 +306,17 @@ bool Database::saveAs(const QString& filePath, SaveAction action, const QString&
     if (!isInitialized()) {
         if (error) {
             *error = tr("Could not save, database has not been initialized!");
+        }
+        return false;
+    }
+
+    // Never overwrite the original file with a potentially outdated local copy
+    if (!m_readOnlyPath.isEmpty()
+        && QDir::cleanPath(QFileInfo(filePath).absoluteFilePath())
+               == QDir::cleanPath(QFileInfo(m_readOnlyPath).absoluteFilePath())) {
+        if (error) {
+            *error = tr("This is a read-only local copy because the original file was unavailable. "
+                        "Use \"Save As\" to keep your changes in a new file.");
         }
         return false;
     }
@@ -1236,4 +1273,12 @@ void Database::markAsTemporaryDatabase()
 bool Database::isTemporaryDatabase()
 {
     return m_isTemporaryDatabase;
+}
+
+/**
+ * @return true if opened from a local copy and not yet saved to a different file
+ */
+bool Database::isReadOnly() const
+{
+    return !m_readOnlyPath.isEmpty() && m_data.filePath == m_readOnlyPath;
 }

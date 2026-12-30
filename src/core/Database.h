@@ -74,10 +74,10 @@ public:
     explicit Database(const QString& filePath);
     ~Database() override;
 
-private:
     // size of the block of file data to hash for detecting external changes
     static const quint32 kFileBlockToHashSizeBytes = 1024; // 1 KiB
 
+private:
     bool writeDatabase(QIODevice* device, QString* error = nullptr);
     bool backupDatabase(const QString& filePath, const QString& destinationFilePath);
     bool restoreDatabase(const QString& filePath, const QString& fromBackupFilePath);
@@ -86,6 +86,10 @@ private:
 public:
     bool open(QSharedPointer<const CompositeKey> key, QString* error = nullptr);
     bool open(const QString& filePath, QSharedPointer<const CompositeKey> key, QString* error = nullptr);
+    bool openLocalCopy(const QString& copyPath,
+                       const QString& originalPath,
+                       QSharedPointer<const CompositeKey> key,
+                       QString* error = nullptr);
     bool save(SaveAction action = Atomic, const QString& backupFilePath = QString(), QString* error = nullptr);
     bool saveAs(const QString& filePath,
                 SaveAction action = Atomic,
@@ -167,6 +171,8 @@ public:
 
     void markAsTemporaryDatabase();
     bool isTemporaryDatabase();
+
+    bool isReadOnly() const;
 
     static Database* databaseByUuid(const QUuid& uuid);
 
@@ -255,6 +261,8 @@ private:
     bool m_hasNonDataChange = false;
     QString m_keyError;
     bool m_isTemporaryDatabase = false;
+    // Path of the original file if opened from a local copy, must not be written to
+    QString m_readOnlyPath;
 
     QStringList m_commonUsernames;
     QStringList m_tagList;

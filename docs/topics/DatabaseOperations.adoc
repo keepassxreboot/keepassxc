@@ -420,6 +420,23 @@ KeePassXC offers some maintenance features that can be applied to clean up your 
 
 image::database_maintenance.png[]
 
+== Offline access to databases on network shares
+If your database is stored in a location that is not always available, such as a NAS, NFS, or Samba (SMB) share, KeePassXC can keep a local copy of the database file for offline access. This feature is disabled by default and must be enabled for each database.
+
+To enable it, check *Keep a local copy for offline access* on the unlock screen before you unlock the database. The copy is updated each time you unlock or save the database, or when changes made by others are loaded.
+
+If the database file cannot be read when you unlock it, KeePassXC opens the local copy instead and shows the date of the copy. The database is then marked as *[Read-only]*: changes cannot be saved to the original file, and KeePassXC shows an error when you try to. To return to the original file once it is available again, lock and unlock the database.
+
+To keep changes made while the original file is unavailable, use _Database > Save Database As…_ to save them to a new file. Once the original file is available again, open it and use _Database > Merge From Database…_ to merge the new file.
+
+NOTE: This also applies to credentials saved by the browser extension. If KeePassXC is in the background and automatic saving is enabled, it requests your attention and shows a desktop notification if the system tray icon is enabled.
+
+To remove the local copy, uncheck the option while the original database file is available and unlock the database.
+
+NOTE: The local copy is an exact duplicate of your encrypted database file. No decrypted data is stored.
+
+WARNING: The local copy can be unlocked with the credentials that were valid when it was last updated. If you change your database credentials from another computer, unlock the database once on each computer with a local copy to replace the old version.
+
 == Remote database support
 KeePassXC provides support for syncing database files that reside in a remote location. If you can download/upload the database file via a commandline tool (e.g. rsync, ssh, scp etc.) KeePassXC offers easy to use functionality to sync the remote database.
 

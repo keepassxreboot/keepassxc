@@ -164,6 +164,7 @@ void DatabaseOpenDialog::setTarget(DatabaseWidget* dbWidget, const QString& file
 void DatabaseOpenDialog::setIntent(DatabaseOpenDialog::Intent intent)
 {
     m_intent = intent;
+    m_view->setLocalCopyOptionVisible(intent != Intent::Merge && intent != Intent::RemoteSync);
 }
 
 DatabaseOpenDialog::Intent DatabaseOpenDialog::intent() const

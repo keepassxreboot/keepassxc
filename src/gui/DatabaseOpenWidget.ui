@@ -458,6 +458,16 @@
              </widget>
             </item>
             <item>
+             <widget class="QCheckBox" name="localCopyCheckBox">
+              <property name="toolTip">
+               <string>Store an encrypted copy of this database on this computer. If the database file becomes unavailable, for example when a network share is offline, the copy is opened instead and changes cannot be saved to the original file.</string>
+              </property>
+              <property name="text">
+               <string>Keep a local copy for offline access</string>
+              </property>
+             </widget>
+            </item>
+            <item>
              <layout class="QHBoxLayout" name="dialogButtonsLayout">
               <property name="spacing">
                <number>0</number>
@@ -657,6 +667,7 @@
   <tabstop>hardwareKeyCombo</tabstop>
   <tabstop>refreshHardwareKeys</tabstop>
   <tabstop>addKeyFileLinkLabel</tabstop>
+  <tabstop>localCopyCheckBox</tabstop>
   <tabstop>buttonBox</tabstop>
  </tabstops>
  <resources/>

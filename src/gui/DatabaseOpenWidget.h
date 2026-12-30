@@ -50,6 +50,7 @@ public:
     QSharedPointer<Database> database();
     bool unlockingDatabase();
     void showMessage(const QString& text, MessageWidget::MessageType type, int autoHideTimeout);
+    void setLocalCopyOptionVisible(bool visible);
 
     // Quick Unlock helper functions
     bool canPerformQuickUnlock() const;
@@ -66,6 +67,7 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
     QSharedPointer<CompositeKey> buildDatabaseKey();
     void setUserInteractionLock(bool state);
+    bool readDatabase(const QSharedPointer<const CompositeKey>& key, QString* error);
 
     const QScopedPointer<Ui::DatabaseOpenWidget> m_ui;
     QSharedPointer<Database> m_db;

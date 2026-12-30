@@ -21,6 +21,7 @@
 #include <QTabBar>
 
 #include "autotype/AutoType.h"
+#include "core/DatabaseCache.h"
 #include "core/Merger.h"
 #include "core/Tools.h"
 #include "format/CsvExporter.h"
@@ -162,7 +163,8 @@ void DatabaseTabWidget::addDatabaseTab(const QString& filePath,
     QFileInfo fileInfo(cleanFilePath);
     QString canonicalFilePath = fileInfo.canonicalFilePath();
 
-    if (canonicalFilePath.isEmpty()) {
+    const bool unavailable = canonicalFilePath.isEmpty();
+    if (unavailable && !DatabaseCache::hasCopy(cleanFilePath)) {
         emit messageGlobal(tr("Failed to open %1. It either does not exist or is not accessible.").arg(cleanFilePath),
                            MessageWidget::Error);
         return;
@@ -171,8 +173,15 @@ void DatabaseTabWidget::addDatabaseTab(const QString& filePath,
     for (int i = 0, c = count(); i < c; ++i) {
         auto* dbWidget = databaseWidgetFromIndex(i);
         Q_ASSERT(dbWidget);
-        if (dbWidget
-            && dbWidget->database()->canonicalFilePath().compare(canonicalFilePath, FILE_CASE_SENSITIVE) == 0) {
+        if (!dbWidget) {
+            continue;
+        }
+        // Canonical paths cannot be resolved while the file is unavailable
+        auto db = dbWidget->database();
+        const bool isSameFile =
+            unavailable ? QDir::toNativeSeparators(db->filePath()).compare(cleanFilePath, FILE_CASE_SENSITIVE) == 0
+                        : db->canonicalFilePath().compare(canonicalFilePath, FILE_CASE_SENSITIVE) == 0;
+        if (isSameFile) {
             dbWidget->performUnlockDatabase(password, keyfile);
             if (!inBackground) {
                 // switch to existing tab if file is already open
@@ -664,6 +673,10 @@ QString DatabaseTabWidget::tabName(int index)
 
     if (dbWidget->isLocked()) {
         tabName = tr("%1 [Locked]", "Database tab name modifier").arg(tabName);
+    }
+
+    if (dbWidget->database()->isReadOnly()) {
+        tabName = tr("%1 [Read-only]", "Database tab name modifier").arg(tabName);
     }
 
     if (dbWidget->database()->isTemporaryDatabase()) {

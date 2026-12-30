@@ -19,6 +19,7 @@
 #include "DatabaseOpenWidget.h"
 #include "ui_DatabaseOpenWidget.h"
 
+#include "core/DatabaseCache.h"
 #include "gui/FileDialog.h"
 #include "gui/Icons.h"
 #include "gui/MainWindow.h"
@@ -32,6 +33,7 @@
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QFont>
+#include <QLocale>
 
 namespace
 {
@@ -237,6 +239,24 @@ void DatabaseOpenWidget::showMessage(const QString& text, MessageWidget::Message
     m_ui->messageWidget->showMessage(text, type, autoHideTimeout);
 }
 
+void DatabaseOpenWidget::setLocalCopyOptionVisible(bool visible)
+{
+    m_ui->localCopyCheckBox->setVisible(visible);
+}
+
+/**
+ * Read the database file or its local copy if the file is unavailable.
+ * Only the public headers are read if no key is provided.
+ */
+bool DatabaseOpenWidget::readDatabase(const QSharedPointer<const CompositeKey>& key, QString* error)
+{
+    m_db.reset(new Database());
+    if (DatabaseCache::shouldUseCopy(m_filename)) {
+        return m_db->openLocalCopy(DatabaseCache::copyPath(m_filename), m_filename, key, error);
+    }
+    return m_db->open(m_filename, key, error);
+}
+
 void DatabaseOpenWidget::load(const QString& filename)
 {
     clearForms();
@@ -245,8 +265,19 @@ void DatabaseOpenWidget::load(const QString& filename)
 
     // Read public headers
     QString error;
-    m_db.reset(new Database());
-    m_db->open(m_filename, nullptr, &error);
+    readDatabase({}, &error);
+
+    // Only allow to change the setting while the original is available to not delete the only accessible copy
+    m_ui->localCopyCheckBox->setChecked(DatabaseCache::isEnabled(m_filename));
+    m_ui->localCopyCheckBox->setEnabled(!m_db->isReadOnly());
+    if (m_db->isReadOnly()) {
+        const auto updated = QLocale().toString(DatabaseCache::lastUpdated(m_filename), QLocale::ShortFormat);
+        m_ui->messageWidget->showMessage(tr("The database file is unavailable. You can unlock the local copy from %1, "
+                                            "but changes cannot be saved to the original file.")
+                                             .arg(updated),
+                                         MessageWidget::Warning,
+                                         MessageWidget::LongAutoHideTimeout);
+    }
 
     m_ui->fileNameLabel->setRawText(m_filename);
 
@@ -344,8 +375,7 @@ void DatabaseOpenWidget::openDatabase()
     }
 
     QString error;
-    m_db.reset(new Database());
-    bool ok = m_db->open(m_filename, databaseKey, &error);
+    bool ok = readDatabase(databaseKey, &error);
 
     if (ok) {
         // Warn user about minor version mismatch to halt loading if necessary
@@ -364,8 +394,7 @@ void DatabaseOpenWidget::openDatabase()
             msgBox->layout()->setSizeConstraint(QLayout::SetMinimumSize);
             msgBox->exec();
             if (msgBox->clickedButton() != btn) {
-                m_db.reset(new Database());
-                m_db->open(m_filename, nullptr, &error);
+                readDatabase({}, &error);
 
                 m_ui->messageWidget->showMessage(tr("Database unlock canceled."), MessageWidget::MessageType::Error);
                 setUserInteractionLock(false);
@@ -378,6 +407,15 @@ void DatabaseOpenWidget::openDatabase()
             auto keyData = databaseKey->serialize();
             getQuickUnlock()->setKey(m_db->publicUuid(), keyData);
             m_ui->messageWidget->hideMessage();
+        }
+
+        // The local copy itself is created once the database is loaded
+        if (!m_db->isReadOnly() && !DatabaseCache::setEnabled(m_filename, m_ui->localCopyCheckBox->isChecked())) {
+            MessageBox::warning(this,
+                                tr("Local copy not deleted"),
+                                tr("The local copy of this database could not be deleted:\n%1")
+                                    .arg(DatabaseCache::copyPath(m_filename)),
+                                MessageBox::Ok);
         }
 
         emit dialogFinished(true);

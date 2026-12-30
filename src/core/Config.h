@@ -82,6 +82,7 @@ public:
         LastChallengeResponse,
         LastActiveDatabase,
         LastOpenedDatabases,
+        LocalCopyDatabases,
         LastDir,
 
         GUI_Language,

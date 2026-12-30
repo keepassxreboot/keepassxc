@@ -25,6 +25,7 @@
 #include <QHostInfo>
 #include <QInputDialog>
 #include <QKeyEvent>
+#include <QLocale>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QSplitter>
@@ -33,6 +34,7 @@
 
 #include "autotype/AutoType.h"
 #include "core/AsyncTask.h"
+#include "core/DatabaseCache.h"
 #include "core/EntrySearcher.h"
 #include "core/Merger.h"
 #include "core/Tools.h"
@@ -504,7 +506,16 @@ void DatabaseWidget::replaceDatabase(QSharedPointer<Database> db)
 
     KeeShare::instance()->connectDatabase(m_db, oldDb);
 
+    if (oldDb->isReadOnly()) {
+        // Remove the persistent read-only notice
+        m_messageWidget->setHidden(true);
+    }
+
     oldDb->releaseData();
+
+    if (m_db->isInitialized()) {
+        updateLocalCopy();
+    }
 }
 
 void DatabaseWidget::cloneEntry()
@@ -1320,6 +1331,7 @@ void DatabaseWidget::connectDatabaseSignals()
     connect(m_db.data(), &Database::modified, this, &DatabaseWidget::databaseModified);
     connect(m_db.data(), &Database::modified, this, &DatabaseWidget::onDatabaseModified);
     connect(m_db.data(), &Database::databaseSaved, this, &DatabaseWidget::databaseSaved);
+    connect(m_db.data(), &Database::databaseSaved, this, &DatabaseWidget::updateLocalCopy);
     connect(m_db.data(), &Database::databaseFileChanged, this, &DatabaseWidget::reloadDatabaseFile);
     connect(m_db.data(), &Database::databaseNonDataChanged, this, &DatabaseWidget::databaseNonDataChanged);
     connect(m_db.data(), &Database::databaseNonDataChanged, this, &DatabaseWidget::onDatabaseNonDataChanged);
@@ -2521,7 +2533,7 @@ bool DatabaseWidget::save()
         return true;
     }
 
-    if (m_saveAttempts > 2 && config()->get(Config::UseAtomicSaves).toBool()) {
+    if (m_saveAttempts > 2 && !m_db->isReadOnly() && config()->get(Config::UseAtomicSaves).toBool()) {
         // Saving failed 3 times, issue a warning and attempt to resolve
         auto result = MessageBox::question(this,
                                            tr("Disable safe saves?"),
@@ -2536,10 +2548,20 @@ bool DatabaseWidget::save()
         }
     }
 
-    showMessage(tr("Writing the database failed: %1").arg(errorMessage),
-                MessageWidget::Error,
-                true,
-                MessageWidget::LongAutoHideTimeout);
+    const auto message = tr("Writing the database failed: %1").arg(errorMessage);
+    showMessage(message, MessageWidget::Error, true, MessageWidget::LongAutoHideTimeout);
+
+    if (m_db->isReadOnly()) {
+        // Retrying is safe since nothing was written, report every change that cannot be saved
+        m_blockAutoSave = false;
+
+        // Changes can be made in the background, e.g., by the browser extension
+        auto mainWindow = getMainWindow();
+        if (mainWindow && !mainWindow->isActiveWindow()) {
+            mainWindow->displayDesktopNotification(message);
+            QApplication::alert(mainWindow);
+        }
+    }
 
     return false;
 }
@@ -2582,6 +2604,8 @@ bool DatabaseWidget::saveAs()
                         MessageWidget::Error,
                         true,
                         MessageWidget::LongAutoHideTimeout);
+        } else {
+            hideMessage();
         }
     }
 
@@ -2654,7 +2678,8 @@ bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
  */
 bool DatabaseWidget::saveBackup()
 {
-    QString oldFilePath = m_db->filePath();
+    const QString originalFilePath = m_db->filePath();
+    QString oldFilePath = originalFilePath;
     if (!QFileInfo::exists(oldFilePath)) {
         QString defaultFileName = config()->get(Config::DefaultDatabaseFileName).toString();
         oldFilePath =
@@ -2679,7 +2704,7 @@ bool DatabaseWidget::saveBackup()
     bool ok = m_db->saveAs(newFilePath, Database::DirectWrite, {}, &error);
 
     // Restore database to original state
-    m_db->setFilePath(oldFilePath);
+    m_db->setFilePath(originalFilePath);
     if (modified) {
         // Source database is marked as clean when copy is saved, even if source has unsaved changes
         m_db->markAsModified();
@@ -2693,6 +2718,37 @@ bool DatabaseWidget::saveBackup()
 
     FileDialog::saveLastDir("backup", newFilePath, true);
     return true;
+}
+
+/**
+ * Update the local copy of the database file if enabled by the user
+ * or show a notice if the database was opened from the local copy.
+ */
+void DatabaseWidget::updateLocalCopy()
+{
+    const auto filePath = m_db->filePath();
+    if (!DatabaseCache::isEnabled(filePath)) {
+        return;
+    }
+
+    QString message;
+    if (m_db->isReadOnly()) {
+        message = tr("The database file is unavailable. This is a local copy from %1, changes cannot be saved to the "
+                     "original file. Lock and unlock the database to try the original file again.")
+                      .arg(QLocale().toString(DatabaseCache::lastUpdated(filePath), QLocale::ShortFormat));
+    } else {
+        QString error;
+        if (DatabaseCache::update(*m_db, &error)) {
+            return;
+        }
+        message = tr("Failed to update the local copy of this database: %1").arg(error);
+    }
+
+    // Show the message after loading or saving is finished, which hides previous messages
+    QMetaObject::invokeMethod(
+        this,
+        [this, message] { showMessage(message, MessageWidget::Warning, true, MessageWidget::DisableAutoHide); },
+        Qt::QueuedConnection);
 }
 
 void DatabaseWidget::showMessage(const QString& text,
