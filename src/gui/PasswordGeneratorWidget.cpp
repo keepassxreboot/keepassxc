@@ -136,7 +136,7 @@ PasswordGeneratorWidget* PasswordGeneratorWidget::popupGenerator(QWidget* parent
 {
     auto pwGenerator = new PasswordGeneratorWidget(parent);
     pwGenerator->setWindowModality(Qt::ApplicationModal);
-    pwGenerator->setWindowFlags(Qt::Dialog | Qt::MSWindowsFixedSizeDialogHint);
+    pwGenerator->setWindowFlags(Qt::Dialog);
     pwGenerator->setStandaloneMode(false);
 
     connect(pwGenerator, SIGNAL(closed()), pwGenerator, SLOT(deleteLater()));
@@ -479,7 +479,8 @@ void PasswordGeneratorWidget::setAdvancedMode(bool advanced)
     m_ui->checkBoxDashes->setVisible(advanced);
 
     if (!m_standalone) {
-        QTimer::singleShot(50, this, [this] { adjustSize(); });
+        // Fit the height to the visible options, but keep the width if the user has widened the window
+        QTimer::singleShot(50, this, [this] { resize(qMax(width(), sizeHint().width()), sizeHint().height()); });
     }
 }
 

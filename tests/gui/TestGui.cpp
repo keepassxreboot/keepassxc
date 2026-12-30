@@ -1081,6 +1081,38 @@ void TestGui::testDicewareEntryEntropy()
         QTest::keyClick(generatedPassword, Qt::Key_Escape););
 }
 
+void TestGui::testPasswordGeneratorResize()
+{
+    QPointer<PasswordGeneratorWidget> generator = PasswordGeneratorWidget::popupGenerator(m_mainWindow.data());
+    QVERIFY(QTest::qWaitForWindowExposed(generator));
+
+    // The popup must not have a fixed size
+    QVERIFY(!generator->windowFlags().testFlag(Qt::MSWindowsFixedSizeDialogHint));
+
+    auto* tabWidget = generator->findChild<QTabWidget*>("tabWidget");
+    tabWidget->setCurrentWidget(generator->findChild<QWidget*>("passwordWidget"));
+    auto* advancedButton = generator->findChild<QPushButton*>("buttonAdvancedMode");
+    QVERIFY(!advancedButton->isChecked());
+
+    // Widen the window so that long passwords fit in the text field
+    const auto initialHeight = generator->height();
+    const auto wideWidth = generator->width() + 200;
+    generator->resize(wideWidth, initialHeight);
+    QTRY_COMPARE(generator->width(), wideWidth);
+
+    // Toggling advanced mode adjusts the height but keeps the width
+    advancedButton->click();
+    QTRY_VERIFY(generator->height() > initialHeight);
+    QCOMPARE(generator->width(), wideWidth);
+
+    advancedButton->click();
+    QTRY_COMPARE(generator->height(), initialHeight);
+    QCOMPARE(generator->width(), wideWidth);
+
+    generator->close();
+    QTRY_VERIFY(!generator);
+}
+
 void TestGui::testTotp()
 {
     auto* toolBar = m_mainWindow->findChild<QToolBar*>("toolBar");
