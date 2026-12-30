@@ -17,6 +17,8 @@
 
 #include "SocketData.h"
 
+#include <QJsonDocument>
+
 QList<QJsonObject>
 SocketData::parseSocketData(const QByteArray& socketData, const int socketDesc, const qsizetype maxLength)
 {
