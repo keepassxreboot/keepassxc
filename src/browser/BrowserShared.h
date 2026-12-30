@@ -40,6 +40,9 @@ namespace BrowserShared
 
     QString localServerPath();
     QString getUserTemporaryDirectory();
+#if defined(Q_OS_WIN)
+    bool isPipeOwnedByCurrentUser(qintptr pipe);
+#endif
 } // namespace BrowserShared
 
 #endif // KEEPASSXC_BROWSERSHARED_H

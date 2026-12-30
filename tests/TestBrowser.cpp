@@ -20,13 +20,17 @@
 #include "browser/BrowserHost.h"
 #include "browser/BrowserMessageBuilder.h"
 #include "browser/BrowserSettings.h"
+#include "browser/BrowserShared.h"
 #include "core/Group.h"
 #include "core/Tools.h"
 #include "crypto/Crypto.h"
 #include "gui/UrlTools.h"
 
 #include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QTest>
+#include <QUuid>
 
 #include <botan/sodium.h>
 
@@ -1377,4 +1381,29 @@ void TestBrowser::testBrowserHostCoalescedMessaging()
     result = browserHost.parseSocketData(fragmented7, 0);
     QVERIFY(result.length() == 1);
     QCOMPARE(result.first(), secondOriginalMessage);
+}
+
+void TestBrowser::testBrowserPipeOwner()
+{
+#ifdef Q_OS_WIN
+    const auto name = "org.keepassxc.KeePassXC.Test_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QLocalServer server;
+    server.setSocketOptions(QLocalServer::UserAccessOption);
+    QVERIFY(server.listen(name));
+
+    QLocalSocket socket;
+    socket.connectToServer(name);
+    QVERIFY(socket.waitForConnected());
+    QVERIFY(BrowserShared::isPipeOwnedByCurrentUser(socket.socketDescriptor()));
+
+    // Every user can open this pipe of the Workstation service
+    socket.abort();
+    socket.connectToServer("wkssvc");
+    if (!socket.waitForConnected()) {
+        QSKIP("The pipe of the Workstation service is not available.");
+    }
+    QVERIFY(!BrowserShared::isPipeOwnedByCurrentUser(socket.socketDescriptor()));
+#else
+    QSKIP("Named pipes are only used on Windows.");
+#endif
 }

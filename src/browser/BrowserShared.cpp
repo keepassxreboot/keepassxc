@@ -27,6 +27,11 @@
 #if defined(Q_OS_MACOS)
 #include <unistd.h>
 #endif
+#if defined(Q_OS_WIN)
+#include <windows.h>
+// aclapi.h needs the types from windows.h
+#include <aclapi.h>
+#endif
 
 namespace BrowserShared
 {
@@ -80,4 +85,43 @@ namespace BrowserShared
         return getUserTemporaryDirectory() + serverName;
 #endif
     }
+
+#if defined(Q_OS_WIN)
+    // Named pipes have one namespace for all users, so another user can create a pipe with the name that
+    // localServerPath() returns. QLocalServer makes the user that runs KeePassXC the owner of the pipe.
+    bool isPipeOwnedByCurrentUser(qintptr pipe)
+    {
+        HANDLE token = nullptr;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+            return false;
+        }
+
+        alignas(TOKEN_USER) BYTE buffer[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+        DWORD size = sizeof(buffer);
+        const bool hasUser = GetTokenInformation(token, TokenUser, buffer, size, &size);
+        CloseHandle(token);
+        if (!hasUser) {
+            return false;
+        }
+
+        PSID owner = nullptr;
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        const auto result = GetSecurityInfo(reinterpret_cast<HANDLE>(pipe),
+                                            SE_KERNEL_OBJECT,
+                                            OWNER_SECURITY_INFORMATION,
+                                            &owner,
+                                            nullptr,
+                                            nullptr,
+                                            nullptr,
+                                            &descriptor);
+        if (result != ERROR_SUCCESS) {
+            return false;
+        }
+
+        const auto user = reinterpret_cast<PTOKEN_USER>(buffer)->User.Sid;
+        const bool isOwner = owner && EqualSid(owner, user);
+        LocalFree(descriptor);
+        return isOwner;
+    }
+#endif
 } // namespace BrowserShared
