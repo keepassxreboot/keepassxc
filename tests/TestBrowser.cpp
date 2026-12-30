@@ -20,6 +20,7 @@
 #include "browser/BrowserHost.h"
 #include "browser/BrowserMessageBuilder.h"
 #include "browser/BrowserSettings.h"
+#include "browser/DatabaseSettings.h"
 #include "core/Group.h"
 #include "core/Tools.h"
 #include "crypto/Crypto.h"
@@ -1377,4 +1378,26 @@ void TestBrowser::testBrowserHostCoalescedMessaging()
     result = browserHost.parseSocketData(fragmented7, 0);
     QVERIFY(result.length() == 1);
     QCOMPARE(result.first(), secondOriginalMessage);
+}
+
+void TestBrowser::testGetDatabaseEntries()
+{
+    auto db = QSharedPointer<Database>::create();
+    auto* root = db->rootGroup();
+
+    QStringList urls = {"https://github.com/loginpage", "https://test.github.com/", "https://github.com/"};
+    auto entries = createEntries(urls, root);
+    Q_UNUSED(entries)
+
+    bool accessDenied = true;
+
+    databaseSettings()->setAllowGetDatabaseEntriesRequest(db, false);
+    auto result = browserService()->getDatabaseEntries(&accessDenied, db);
+    QCOMPARE(accessDenied, true);
+    QCOMPARE(result.isEmpty(), true);
+
+    databaseSettings()->setAllowGetDatabaseEntriesRequest(db, true);
+    result = browserService()->getDatabaseEntries(&accessDenied, db);
+    QCOMPARE(accessDenied, false);
+    QCOMPARE(result.isEmpty(), false);
 }

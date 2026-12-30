@@ -79,7 +79,7 @@ public:
     void lockDatabase();
 
     QJsonObject getDatabaseGroups();
-    QJsonArray getDatabaseEntries();
+    QJsonArray getDatabaseEntries(bool* accessDenied, const QSharedPointer<Database>& selectedDb = {});
     QJsonObject createNewGroup(const QString& groupName,
                                const QSharedPointer<Database>& selectedDb = {},
                                bool isPasskeysGroup = false);
@@ -113,6 +113,10 @@ public:
                            const QString& credentialId,
                            const QString& userHandle,
                            const QString& privateKey);
+    bool getAlwaysAllowAccess();
+    void setAlwaysAllowAccess(bool enabled);
+    bool getAllowGetDatabaseEntriesRequest();
+    void setAllowGetDatabaseEntriesRequest(bool enabled);
 
     void addEntry(const EntryParameters& entryParameters,
                   const QString& group,
