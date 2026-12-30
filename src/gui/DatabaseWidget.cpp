@@ -2733,8 +2733,8 @@ void DatabaseWidget::updateLocalCopy()
 
     QString message;
     if (m_db->isReadOnly()) {
-        message = tr("The database file is unavailable. This is a local copy from %1, changes cannot be saved to the "
-                     "original file. Lock and unlock the database to try the original file again.")
+        message = tr("This is a read-only local copy from %1. "
+                     "Lock and unlock the database to try the original file again.")
                       .arg(QLocale().toString(DatabaseCache::lastUpdated(filePath), QLocale::ShortFormat));
     } else {
         QString error;
