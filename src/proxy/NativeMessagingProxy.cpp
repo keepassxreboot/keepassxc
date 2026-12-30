@@ -93,6 +93,15 @@ void NativeMessagingProxy::setupLocalSocket()
 {
     m_localSocket.reset(new QLocalSocket());
     m_localSocket->connectToServer(BrowserShared::localServerPath());
+#ifdef Q_OS_WIN
+    // Nothing has been sent yet. Without a connection the proxy behaves as if KeePassXC is not running.
+    if (m_localSocket->state() == QLocalSocket::ConnectedState
+        && !BrowserShared::isPipeOwnedByCurrentUser(m_localSocket->socketDescriptor())) {
+        std::cerr << "The pipe for the browser integration does not belong to the current user" << std::endl;
+        m_localSocket->abort();
+        return;
+    }
+#endif
     m_localSocket->setReadBufferSize(BrowserShared::SOCKET_BUFFER_SIZE);
     int socketDesc = m_localSocket->socketDescriptor();
     if (socketDesc) {
