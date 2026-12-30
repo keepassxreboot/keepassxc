@@ -1882,8 +1882,8 @@ void DatabaseWidget::navigateForward()
 }
 
 /**
- * The groups visited most recently, newest first, without the current group
- * and without groups that no longer exist.
+ * The groups visited most recently, newest first, without groups that no longer exist.
+ * Back and Forward do not change this order, so the current group can be anywhere in the list.
  */
 QList<Group*> DatabaseWidget::recentGroups() const
 {
@@ -1892,9 +1892,6 @@ QList<Group*> DatabaseWidget::recentGroups() const
         return groups;
     }
     for (const auto& uuid : m_recentGroups) {
-        if (uuid == m_historyCurrentGroup) {
-            continue;
-        }
         auto group = m_db->rootGroup()->findGroupByUuid(uuid);
         if (group) {
             groups.append(group);
@@ -1959,8 +1956,9 @@ void DatabaseWidget::recordGroupNavigation(const Group* group)
     }
     m_historyCurrentGroup = uuid;
 
-    // Every group shown counts as visited, also when reached with Back or Forward
-    if (!uuid.isNull()) {
+    // A group selected or chosen from the list moves to the top of the recently visited groups.
+    // Back and Forward keep their order, so that the list does not reshuffle when going back and forth.
+    if (!uuid.isNull() && !(m_navigatingHistory && m_recentGroups.contains(uuid))) {
         m_recentGroups.removeAll(uuid);
         m_recentGroups.prepend(uuid);
         while (m_recentGroups.size() > MaxGroupNavigationHistory) {

@@ -2642,14 +2642,22 @@ void TestGui::testGroupNavigationMenu()
     auto* clearAction = m_mainWindow->findChild<QAction*>("actionGroupClearHistory");
     QVERIFY(menuBar && menuGroups && menuNavigate && backAction && forwardAction && clearAction);
 
-    // Back and Forward live in their own menu, right after Groups, and not in the Groups menu,
-    // which is also the context menu of the group tree
-    const auto barActions = menuBar->actions();
-    QCOMPARE(barActions.indexOf(menuNavigate->menuAction()), barActions.indexOf(menuGroups->menuAction()) + 1);
+    // Back and Forward live in a Navigate submenu of the Groups menu
+    QVERIFY(!menuBar->actions().contains(menuNavigate->menuAction()));
+    QVERIFY(menuGroups->actions().contains(menuNavigate->menuAction()));
     QVERIFY(menuNavigate->actions().contains(backAction));
     QVERIFY(menuNavigate->actions().contains(forwardAction));
     QVERIFY(!menuGroups->actions().contains(backAction));
     QVERIFY(!menuGroups->actions().contains(forwardAction));
+
+    // The Groups menu is also the context menu of the group tree, where the submenu is left out
+    QVERIFY(menuNavigate->menuAction()->isVisible());
+    emit m_dbWidget->groupContextMenuRequested(groupView->mapToGlobal(QPoint(10, 10)));
+    QTRY_VERIFY(menuGroups->isVisible());
+    QVERIFY(!menuNavigate->menuAction()->isVisible());
+    menuGroups->close();
+    QTRY_VERIFY(!menuGroups->isVisible());
+    QVERIFY(menuNavigate->menuAction()->isVisible());
 
     // The groups listed in the menu, in order
     auto recentGroupActions = [menuNavigate] {
@@ -2662,10 +2670,11 @@ void TestGui::testGroupNavigationMenu()
         }
         return actions;
     };
+    // Disabled groups (the current group) are marked with a leading "-"
     auto recentGroupNames = [&recentGroupActions] {
         QStringList names;
         for (auto action : recentGroupActions()) {
-            names.append(action->text());
+            names.append(action->isEnabled() ? action->text() : "-" + action->text());
         }
         return names;
     };
@@ -2677,29 +2686,39 @@ void TestGui::testGroupNavigationMenu()
     QVERIFY(generalGroup && windowsGroup && internetGroup);
     const auto root = rootGroup->name();
 
-    // Nothing visited yet but the current group
-    QVERIFY(recentGroupNames().isEmpty());
+    // Nothing visited yet but the current group, which is listed but disabled
+    QCOMPARE(recentGroupNames(), QStringList({"-" + root}));
     QVERIFY(!clearAction->isEnabled());
 
-    // Newest first, without the current group, each group listed once with its path
+    // Newest first, starting with the current group, each group listed once with its path
     groupView->setCurrentGroup(generalGroup);
     groupView->setCurrentGroup(windowsGroup);
     groupView->setCurrentGroup(generalGroup);
     groupView->setCurrentGroup(internetGroup);
-    QCOMPARE(recentGroupNames(), QStringList({root + " / General", root + " / Windows", root}));
+    QCOMPARE(recentGroupNames(),
+             QStringList({"-" + root + " / Internet", root + " / General", root + " / Windows", root}));
     QVERIFY(clearAction->isEnabled());
 
-    // Groups reached with Back count as visited too
+    // Back and Forward keep the order of the list; only the disabled current group changes
     triggerAction("actionGroupNavigateBack");
     QCOMPARE(groupView->currentGroup(), generalGroup);
-    QCOMPARE(recentGroupNames(), QStringList({root + " / Internet", root + " / Windows", root}));
+    QCOMPARE(recentGroupNames(),
+             QStringList({root + " / Internet", "-" + root + " / General", root + " / Windows", root}));
+    triggerAction("actionGroupNavigateForward");
+    QCOMPARE(groupView->currentGroup(), internetGroup);
+    QCOMPARE(recentGroupNames(),
+             QStringList({"-" + root + " / Internet", root + " / General", root + " / Windows", root}));
+    triggerAction("actionGroupNavigateBack");
+    QCOMPARE(groupView->currentGroup(), generalGroup);
 
     // Choosing a group from the list is a normal navigation step: Back returns to the previous group
     auto actions = recentGroupActions();
-    QCOMPARE(actions.at(1)->text(), root + " / Windows");
-    actions.at(1)->trigger();
+    QCOMPARE(actions.at(2)->text(), root + " / Windows");
+    actions.at(2)->trigger();
     QApplication::processEvents();
     QCOMPARE(groupView->currentGroup(), windowsGroup);
+    QCOMPARE(recentGroupNames(),
+             QStringList({"-" + root + " / Windows", root + " / Internet", root + " / General", root}));
     QVERIFY(!forwardAction->isEnabled());
     triggerAction("actionGroupNavigateBack");
     QCOMPARE(groupView->currentGroup(), generalGroup);
@@ -2707,17 +2726,17 @@ void TestGui::testGroupNavigationMenu()
     // Deleted groups are not listed
     delete windowsGroup;
     QApplication::processEvents();
-    QCOMPARE(recentGroupNames(), QStringList({root + " / Internet", root}));
+    QCOMPARE(recentGroupNames(), QStringList({root + " / Internet", "-" + root + " / General", root}));
 
     // Clear History forgets everything but the current group
     triggerAction("actionGroupClearHistory");
     QCOMPARE(groupView->currentGroup(), generalGroup);
-    QVERIFY(recentGroupNames().isEmpty());
+    QCOMPARE(recentGroupNames(), QStringList({"-" + root + " / General"}));
     QVERIFY(!backAction->isEnabled());
     QVERIFY(!forwardAction->isEnabled());
     QVERIFY(!clearAction->isEnabled());
     groupView->setCurrentGroup(internetGroup);
-    QCOMPARE(recentGroupNames(), QStringList({root + " / General"}));
+    QCOMPARE(recentGroupNames(), QStringList({"-" + root + " / Internet", root + " / General"}));
 }
 
 void TestGui::testDeleteEntryDuringModalDialog()

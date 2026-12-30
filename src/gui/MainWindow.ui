@@ -355,6 +355,15 @@
     <property name="title">
      <string>&amp;Groups</string>
     </property>
+    <widget class="QMenu" name="menuNavigate">
+     <property name="title">
+      <string>Na&amp;vigate</string>
+     </property>
+     <addaction name="actionGroupNavigateBack"/>
+     <addaction name="actionGroupNavigateForward"/>
+     <addaction name="separator"/>
+     <addaction name="actionGroupClearHistory"/>
+    </widget>
     <addaction name="actionGroupEmptyRecycleBin"/>
     <addaction name="separator"/>
     <addaction name="actionGroupNew"/>
@@ -366,15 +375,8 @@
     <addaction name="actionGroupSortDesc"/>
     <addaction name="separator"/>
     <addaction name="actionGroupDownloadFavicons"/>
-   </widget>
-   <widget class="QMenu" name="menuNavigate">
-    <property name="title">
-     <string>&amp;Navigate</string>
-    </property>
-    <addaction name="actionGroupNavigateBack"/>
-    <addaction name="actionGroupNavigateForward"/>
     <addaction name="separator"/>
-    <addaction name="actionGroupClearHistory"/>
+    <addaction name="menuNavigate"/>
    </widget>
    <widget class="QMenu" name="menuTools">
     <property name="title">
@@ -414,7 +416,6 @@
    <addaction name="menuFile"/>
    <addaction name="menuEntries"/>
    <addaction name="menuGroups"/>
-   <addaction name="menuNavigate"/>
    <addaction name="menuTools"/>
    <addaction name="menuView"/>
    <addaction name="menuHelp"/>

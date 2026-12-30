@@ -265,6 +265,9 @@ MainWindow::MainWindow()
     m_recentGroupActions = new QActionGroup(m_ui->menuNavigate);
     connect(m_recentGroupActions, &QActionGroup::triggered, this, &MainWindow::navigateToRecentGroup);
     connect(m_ui->menuNavigate, &QMenu::aboutToShow, this, &MainWindow::updateNavigateMenu);
+    // Show the Navigate submenu again once the group context menu is closed
+    connect(
+        m_ui->menuGroups, &QMenu::aboutToHide, this, [this] { m_ui->menuNavigate->menuAction()->setVisible(true); });
 
     Qt::Key globalAutoTypeKey = static_cast<Qt::Key>(config()->get(Config::GlobalAutoTypeKey).toInt());
     Qt::KeyboardModifiers globalAutoTypeModifiers =
@@ -843,6 +846,7 @@ void MainWindow::updateSetTagsMenu()
 
 /**
  * List the recently visited groups of the current database in the Navigate menu, newest first.
+ * The current group is listed too, disabled.
  */
 void MainWindow::updateNavigateMenu()
 {
@@ -851,9 +855,11 @@ void MainWindow::updateNavigateMenu()
     }
 
     QList<Group*> groups;
+    const Group* currentGroup = nullptr;
     auto dbWidget = m_ui->tabWidget->currentDatabaseWidget();
     if (dbWidget && dbWidget->currentMode() == DatabaseWidget::Mode::ViewMode) {
         groups = dbWidget->recentGroups();
+        currentGroup = dbWidget->currentGroup();
     }
 
     m_recentGroupsLabel->setText(groups.isEmpty() ? tr("No Recently Visited Groups") : tr("Recently Visited Groups"));
@@ -866,6 +872,9 @@ void MainWindow::updateNavigateMenu()
                                   m_recentGroupActions);
         action->setToolTip(path.toHtmlEscaped());
         action->setData(group->uuid());
+        // List the current group too, so that groups do not disappear from the list when going back
+        // and forth, but disabled, since choosing it would do nothing
+        action->setEnabled(group != currentGroup);
         m_ui->menuNavigate->insertAction(m_recentGroupsEnd, action);
     }
 }
@@ -1035,7 +1044,7 @@ void MainWindow::updateMenuActionState()
     m_ui->actionGroupNavigateForward->setEnabled(inDatabase && dbWidget->canNavigateForward());
     m_ui->actionGroupClearHistory->setEnabled(
         inDatabase
-        && (dbWidget->canNavigateBack() || dbWidget->canNavigateForward() || !dbWidget->recentGroups().isEmpty()));
+        && (dbWidget->canNavigateBack() || dbWidget->canNavigateForward() || dbWidget->recentGroups().size() > 1));
     m_ui->actionGroupNew->setEnabled(groupSelected && !inRecycleBin);
     m_ui->actionGroupEdit->setEnabled(groupSelected);
     m_ui->actionGroupClone->setEnabled(groupSelected && dbWidget->canCloneCurrentGroup());
@@ -1707,6 +1716,9 @@ void MainWindow::showEntryContextMenu(const QPoint& globalPos)
 
 void MainWindow::showGroupContextMenu(const QPoint& globalPos)
 {
+    // The Groups menu doubles as the context menu of the group tree. Navigating is not an action on
+    // the group that was right-clicked, so leave the Navigate submenu out there.
+    m_ui->menuNavigate->menuAction()->setVisible(false);
     m_ui->menuGroups->popup(globalPos);
 }
 

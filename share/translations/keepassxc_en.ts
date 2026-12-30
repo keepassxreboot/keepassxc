@@ -6515,10 +6515,6 @@ This version is not meant for production use.</source>
         </translation>
     </message>
     <message>
-        <source>&amp;Navigate</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Go &amp;Back</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6548,6 +6544,10 @@ This version is not meant for production use.</source>
     </message>
     <message>
         <source>No Recently Visited Groups</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Na&amp;vigate</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
