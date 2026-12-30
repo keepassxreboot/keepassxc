@@ -8198,11 +8198,6 @@ Do you want to overwrite it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Wordlist for the diceware generator.
-[Default: EFF English]</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Generate a new random diceware passphrase.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9521,6 +9516,11 @@ This option is deprecated, use --set-key-file instead.</source>
     </message>
     <message>
         <source>Confirm Replace Entry References</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wordlist for the diceware generator.
+[Default: EFF Large]</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
