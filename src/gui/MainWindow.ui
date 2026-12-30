@@ -355,6 +355,15 @@
     <property name="title">
      <string>&amp;Groups</string>
     </property>
+    <widget class="QMenu" name="menuNavigate">
+     <property name="title">
+      <string>Na&amp;vigate</string>
+     </property>
+     <addaction name="actionGroupNavigateBack"/>
+     <addaction name="actionGroupNavigateForward"/>
+     <addaction name="separator"/>
+     <addaction name="actionGroupClearHistory"/>
+    </widget>
     <addaction name="actionGroupEmptyRecycleBin"/>
     <addaction name="separator"/>
     <addaction name="actionGroupNew"/>
@@ -366,6 +375,8 @@
     <addaction name="actionGroupSortDesc"/>
     <addaction name="separator"/>
     <addaction name="actionGroupDownloadFavicons"/>
+    <addaction name="separator"/>
+    <addaction name="menuNavigate"/>
    </widget>
    <widget class="QMenu" name="menuTools">
     <property name="title">
@@ -618,6 +629,39 @@
    </property>
    <property name="toolTip">
     <string>Sort Groups A-Z</string>
+   </property>
+  </action>
+  <action name="actionGroupNavigateBack">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Go &amp;Back</string>
+   </property>
+   <property name="toolTip">
+    <string>Go back to the previous group</string>
+   </property>
+  </action>
+  <action name="actionGroupNavigateForward">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Go &amp;Forward</string>
+   </property>
+   <property name="toolTip">
+    <string>Go forward to the next group</string>
+   </property>
+  </action>
+  <action name="actionGroupClearHistory">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Clear History</string>
+   </property>
+   <property name="toolTip">
+    <string>Forget the visited groups of this database</string>
    </property>
   </action>
   <action name="actionGroupSortDesc">

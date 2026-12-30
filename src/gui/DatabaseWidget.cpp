@@ -486,6 +486,8 @@ void DatabaseWidget::replaceDatabase(QSharedPointer<Database> db)
     // signals triggering dangling pointers.
     auto oldDb = m_db;
     m_db = std::move(db);
+    // Group history refers to the previous database instance; never carry it across a lock or reload
+    clearNavigationHistory();
     connectDatabaseSignals();
     m_groupView->changeDatabase(m_db);
     m_tagView->setDatabase(m_db);
@@ -1828,6 +1830,7 @@ void DatabaseWidget::setSearchLimitGroup(bool state)
 void DatabaseWidget::onGroupChanged()
 {
     auto group = m_groupView->currentGroup();
+    recordGroupNavigation(group);
 
     // Intercept group changes if in search mode
     if (isSearchActive() && m_searchLimitGroup) {
@@ -1848,6 +1851,166 @@ void DatabaseWidget::onGroupChanged()
     }
 
     emit groupChanged();
+}
+
+namespace
+{
+    // Keep the history bounded, like a browser tab history
+    constexpr int MaxGroupNavigationHistory = 100;
+    // Recently visited groups shown in the Navigate menu, not counting the current group
+    constexpr int MaxRecentGroups = 10;
+} // namespace
+
+bool DatabaseWidget::canNavigateBack() const
+{
+    return !m_backHistory.isEmpty();
+}
+
+bool DatabaseWidget::canNavigateForward() const
+{
+    return !m_forwardHistory.isEmpty();
+}
+
+void DatabaseWidget::navigateBack()
+{
+    navigateGroupHistory(m_backHistory, m_forwardHistory);
+}
+
+void DatabaseWidget::navigateForward()
+{
+    navigateGroupHistory(m_forwardHistory, m_backHistory);
+}
+
+/**
+ * The groups visited most recently, newest first, without groups that no longer exist.
+ * Back and Forward do not change this order, so the current group can be anywhere in the list.
+ */
+QList<Group*> DatabaseWidget::recentGroups() const
+{
+    QList<Group*> groups;
+    if (!m_db || isLocked()) {
+        return groups;
+    }
+    for (const auto& uuid : m_recentGroups) {
+        auto group = m_db->rootGroup()->findGroupByUuid(uuid);
+        if (group) {
+            groups.append(group);
+            if (groups.size() == MaxRecentGroups) {
+                break;
+            }
+        }
+    }
+    return groups;
+}
+
+/**
+ * Select a group as a normal navigation step, so that Back returns to the group shown before.
+ */
+bool DatabaseWidget::navigateToGroup(const QUuid& groupUuid)
+{
+    if (!m_db || isLocked() || currentMode() != Mode::ViewMode) {
+        return false;
+    }
+    auto group = m_db->rootGroup()->findGroupByUuid(groupUuid);
+    if (!group) {
+        return false;
+    }
+    m_groupView->setCurrentGroup(group);
+    m_groupView->scrollTo(m_groupView->currentIndex());
+    return true;
+}
+
+/**
+ * Forget the Back/Forward history and the recently visited groups, keeping the current group.
+ */
+void DatabaseWidget::clearVisitedGroups()
+{
+    m_backHistory.clear();
+    m_forwardHistory.clear();
+    m_recentGroups.clear();
+    if (!m_historyCurrentGroup.isNull()) {
+        m_recentGroups.append(m_historyCurrentGroup);
+    }
+    // Let the menus refresh their enabled state
+    emit groupChanged();
+}
+
+/**
+ * Record a user-initiated change of the selected group. Selecting a new group
+ * pushes the previous one onto the back history and drops the forward history,
+ * the same way a browser does when following a link.
+ */
+void DatabaseWidget::recordGroupNavigation(const Group* group)
+{
+    const auto uuid = group ? group->uuid() : QUuid();
+    if (uuid == m_historyCurrentGroup) {
+        return;
+    }
+
+    if (!m_navigatingHistory && !m_historyCurrentGroup.isNull()) {
+        m_backHistory.append(m_historyCurrentGroup);
+        while (m_backHistory.size() > MaxGroupNavigationHistory) {
+            m_backHistory.removeFirst();
+        }
+        m_forwardHistory.clear();
+    }
+    m_historyCurrentGroup = uuid;
+
+    // A group selected or chosen from the list moves to the top of the recently visited groups.
+    // Back and Forward keep their order, so that the list does not reshuffle when going back and forth.
+    if (!uuid.isNull() && !(m_navigatingHistory && m_recentGroups.contains(uuid))) {
+        m_recentGroups.removeAll(uuid);
+        m_recentGroups.prepend(uuid);
+        while (m_recentGroups.size() > MaxGroupNavigationHistory) {
+            m_recentGroups.removeLast();
+        }
+    }
+}
+
+/**
+ * Move one step through the group history, from one stack to the other.
+ * Groups that no longer exist (deleted, or removed by a merge or reload) are skipped.
+ */
+bool DatabaseWidget::navigateGroupHistory(QList<QUuid>& from, QList<QUuid>& to)
+{
+    if (!m_db || isLocked() || currentMode() != Mode::ViewMode) {
+        return false;
+    }
+
+    bool navigated = false;
+    while (!from.isEmpty()) {
+        const auto uuid = from.takeLast();
+        auto group = m_db->rootGroup()->findGroupByUuid(uuid);
+        if (!group || uuid == m_historyCurrentGroup) {
+            continue;
+        }
+
+        if (!m_historyCurrentGroup.isNull()) {
+            to.append(m_historyCurrentGroup);
+        }
+        m_navigatingHistory = true;
+        m_groupView->setCurrentGroup(group);
+        m_groupView->scrollTo(m_groupView->currentIndex());
+        m_navigatingHistory = false;
+        // setCurrentGroup() normally records this through onGroupChanged(); make sure it holds regardless
+        m_historyCurrentGroup = uuid;
+        navigated = true;
+        break;
+    }
+
+    if (!navigated) {
+        // Stale entries may have been dropped; let the menus refresh their enabled state
+        emit groupChanged();
+    }
+    return navigated;
+}
+
+void DatabaseWidget::clearNavigationHistory()
+{
+    m_backHistory.clear();
+    m_forwardHistory.clear();
+    m_recentGroups.clear();
+    m_historyCurrentGroup = QUuid();
 }
 
 void DatabaseWidget::onDatabaseModified()
@@ -2365,7 +2528,10 @@ void DatabaseWidget::restoreGroupEntryFocus(const QUuid& groupUuid, const QUuid&
 {
     auto group = m_db->rootGroup()->findGroupByUuid(groupUuid);
     if (group) {
+        // Restoring the view after an unlock or reload is not a navigation step
+        m_navigatingHistory = true;
         m_groupView->setCurrentGroup(group);
+        m_navigatingHistory = false;
         auto entry = group->findEntryByUuid(entryUuid, false);
         if (entry) {
             m_entryView->setCurrentEntry(entry);

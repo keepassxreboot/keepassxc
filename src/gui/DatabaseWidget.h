@@ -99,6 +99,9 @@ public:
     bool canDeleteCurrentGroup() const;
     bool isGroupSelected() const;
     bool isRecycleBinSelected() const;
+    bool canNavigateBack() const;
+    bool canNavigateForward() const;
+    QList<Group*> recentGroups() const;
     bool hasRecycledSelectedEntries() const;
     int numberOfSelectedEntries() const;
     int currentEntryIndex() const;
@@ -231,6 +234,10 @@ public slots:
     void switchToGroupEdit();
     void sortGroupsAsc();
     void sortGroupsDesc();
+    void navigateBack();
+    void navigateForward();
+    bool navigateToGroup(const QUuid& groupUuid);
+    void clearVisitedGroups();
     void switchToDatabaseSecurity();
     void switchToDatabaseReports();
     void switchToDatabaseSettings();
@@ -302,6 +309,9 @@ private:
     void openDatabaseFromEntry(const Entry* entry, bool inBackground = true);
     void performIconDownloads(const QList<Entry*>& entries, bool force = false, bool downloadInBackground = false);
     bool performSave(QString& errorMessage, const QString& fileName = {});
+    void recordGroupNavigation(const Group* group);
+    bool navigateGroupHistory(QList<QUuid>& from, QList<QUuid>& to);
+    void clearNavigationHistory();
 
     QSharedPointer<Database> m_db;
 
@@ -329,6 +339,13 @@ private:
 
     QUuid m_groupBeforeLock;
     QUuid m_entryBeforeLock;
+
+    // Browser-style group navigation history (Back/Forward) and recently visited groups (newest first)
+    QList<QUuid> m_backHistory;
+    QList<QUuid> m_forwardHistory;
+    QList<QUuid> m_recentGroups;
+    QUuid m_historyCurrentGroup;
+    bool m_navigatingHistory = false;
 
     int m_saveAttempts;
     bool m_attemptingLock = false;

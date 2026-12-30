@@ -68,6 +68,8 @@ private slots:
     void testDatabaseLocking();
     void testDragAndDropKdbxFiles();
     void testSortGroups();
+    void testGroupNavigationHistory();
+    void testGroupNavigationMenu();
     void testAutoType();
     void testTrayRestoreHide();
     void testShortcutConfig();

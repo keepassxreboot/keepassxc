@@ -256,6 +256,19 @@ MainWindow::MainWindow()
     m_actionMultiplexer.connect(m_setTagsMenuActions, SIGNAL(triggered(QAction*)), SLOT(setTag(QAction*)));
     connect(m_ui->menuTags, &QMenu::aboutToShow, this, &MainWindow::updateSetTagsMenu);
 
+    // Recently visited groups are listed between Back/Forward and Clear History, under a label
+    m_recentGroupsLabel = new QAction(tr("Recently Visited Groups"), m_ui->menuNavigate);
+    m_recentGroupsLabel->setEnabled(false);
+    m_ui->menuNavigate->insertAction(m_ui->actionGroupClearHistory, m_recentGroupsLabel);
+    m_recentGroupsEnd = m_ui->menuNavigate->insertSeparator(m_ui->actionGroupClearHistory);
+    m_ui->menuNavigate->setToolTipsVisible(true);
+    m_recentGroupActions = new QActionGroup(m_ui->menuNavigate);
+    connect(m_recentGroupActions, &QActionGroup::triggered, this, &MainWindow::navigateToRecentGroup);
+    connect(m_ui->menuNavigate, &QMenu::aboutToShow, this, &MainWindow::updateNavigateMenu);
+    // Show the Navigate submenu again once the group context menu is closed
+    connect(
+        m_ui->menuGroups, &QMenu::aboutToHide, this, [this] { m_ui->menuNavigate->menuAction()->setVisible(true); });
+
     Qt::Key globalAutoTypeKey = static_cast<Qt::Key>(config()->get(Config::GlobalAutoTypeKey).toInt());
     Qt::KeyboardModifiers globalAutoTypeModifiers =
         static_cast<Qt::KeyboardModifiers>(config()->get(Config::GlobalAutoTypeModifiers).toInt());
@@ -281,6 +294,8 @@ MainWindow::MainWindow()
     connect(m_entryNewContextMenu, SIGNAL(aboutToHide()), SLOT(releaseContextFocusLock()));
     connect(m_ui->menuGroups, SIGNAL(aboutToShow()), SLOT(obtainContextFocusLock()));
     connect(m_ui->menuGroups, SIGNAL(aboutToHide()), SLOT(releaseContextFocusLock()));
+    connect(m_ui->menuNavigate, SIGNAL(aboutToShow()), SLOT(obtainContextFocusLock()));
+    connect(m_ui->menuNavigate, SIGNAL(aboutToHide()), SLOT(releaseContextFocusLock()));
 
     // Control window state
     new QShortcut(Qt::CTRL | Qt::Key_M, this, SLOT(minimizeOrHide()));
@@ -380,6 +395,8 @@ MainWindow::MainWindow()
     m_ui->actionEntryRemoveFromAgent->setIcon(icons()->icon("utilities-terminal"));
     m_ui->menuTags->setIcon(icons()->icon("tag-multiple"));
     m_ui->actionEntryDownloadIcon->setIcon(icons()->icon("favicon-download"));
+    m_ui->actionGroupNavigateBack->setIcon(icons()->icon("go-previous"));
+    m_ui->actionGroupNavigateForward->setIcon(icons()->icon("go-next"));
     m_ui->actionGroupSortAsc->setIcon(icons()->icon("sort-alphabetical-ascending"));
     m_ui->actionGroupSortDesc->setIcon(icons()->icon("sort-alphabetical-descending"));
 
@@ -519,6 +536,9 @@ MainWindow::MainWindow()
     m_actionMultiplexer.connect(m_ui->actionGroupEmptyRecycleBin, SIGNAL(triggered()), SLOT(emptyRecycleBin()));
     m_actionMultiplexer.connect(m_ui->actionGroupSortAsc, SIGNAL(triggered()), SLOT(sortGroupsAsc()));
     m_actionMultiplexer.connect(m_ui->actionGroupSortDesc, SIGNAL(triggered()), SLOT(sortGroupsDesc()));
+    m_actionMultiplexer.connect(m_ui->actionGroupNavigateBack, SIGNAL(triggered()), SLOT(navigateBack()));
+    m_actionMultiplexer.connect(m_ui->actionGroupNavigateForward, SIGNAL(triggered()), SLOT(navigateForward()));
+    m_actionMultiplexer.connect(m_ui->actionGroupClearHistory, SIGNAL(triggered()), SLOT(clearVisitedGroups()));
     m_actionMultiplexer.connect(m_ui->actionGroupDownloadFavicons, SIGNAL(triggered()), SLOT(downloadAllFavicons()));
 
     connect(m_ui->actionSettings, SIGNAL(toggled(bool)), SLOT(switchToSettings(bool)));
@@ -550,6 +570,10 @@ MainWindow::MainWindow()
     m_ui->toolBar->installEventFilter(eventFilter);
     m_ui->tabWidget->tabBar()->installEventFilter(eventFilter);
     installEventFilter(eventFilter);
+
+    // Mouse side buttons (Back/Forward) navigate the group history, like in browsers and file managers.
+    // They must be caught application-wide because the item views would otherwise consume them.
+    qApp->installEventFilter(this);
 
 #ifdef Q_OS_MACOS
     setUnifiedTitleAndToolBarOnMac(true);
@@ -661,6 +685,7 @@ MainWindow::MainWindow()
 
 MainWindow::~MainWindow()
 {
+    qApp->removeEventFilter(this);
 #ifdef KPXC_FEATURE_SSHAGENT
     sshAgent()->removeAllIdentities();
 #endif
@@ -819,6 +844,49 @@ void MainWindow::updateSetTagsMenu()
     }
 }
 
+/**
+ * List the recently visited groups of the current database in the Navigate menu, newest first.
+ * The current group is listed too, disabled.
+ */
+void MainWindow::updateNavigateMenu()
+{
+    for (auto action : m_recentGroupActions->actions()) {
+        delete action;
+    }
+
+    QList<Group*> groups;
+    const Group* currentGroup = nullptr;
+    auto dbWidget = m_ui->tabWidget->currentDatabaseWidget();
+    if (dbWidget && dbWidget->currentMode() == DatabaseWidget::Mode::ViewMode) {
+        groups = dbWidget->recentGroups();
+        currentGroup = dbWidget->currentGroup();
+    }
+
+    m_recentGroupsLabel->setText(groups.isEmpty() ? tr("No Recently Visited Groups") : tr("Recently Visited Groups"));
+    const auto metrics = m_ui->menuNavigate->fontMetrics();
+    for (const auto group : groups) {
+        // Show the whole path, so that groups with the same name can be told apart
+        const auto path = group->hierarchy().join(" / ");
+        auto action = new QAction(Icons::groupIconPixmap(group),
+                                  Tools::escapeAccelerators(metrics.elidedText(path, Qt::ElideMiddle, 400)),
+                                  m_recentGroupActions);
+        action->setToolTip(path.toHtmlEscaped());
+        action->setData(group->uuid());
+        // List the current group too, so that groups do not disappear from the list when going back
+        // and forth, but disabled, since choosing it would do nothing
+        action->setEnabled(group != currentGroup);
+        m_ui->menuNavigate->insertAction(m_recentGroupsEnd, action);
+    }
+}
+
+void MainWindow::navigateToRecentGroup(QAction* action)
+{
+    auto dbWidget = m_ui->tabWidget->currentDatabaseWidget();
+    if (dbWidget) {
+        dbWidget->navigateToGroup(action->data().toUuid());
+    }
+}
+
 void MainWindow::openRecentDatabase(QAction* action)
 {
     openDatabase(action->data().toString());
@@ -972,6 +1040,11 @@ void MainWindow::updateMenuActionState()
     m_ui->actionClearSSHAgent->setEnabled(sshAgent()->isEnabled());
 #endif
 
+    m_ui->actionGroupNavigateBack->setEnabled(inDatabase && dbWidget->canNavigateBack());
+    m_ui->actionGroupNavigateForward->setEnabled(inDatabase && dbWidget->canNavigateForward());
+    m_ui->actionGroupClearHistory->setEnabled(
+        inDatabase
+        && (dbWidget->canNavigateBack() || dbWidget->canNavigateForward() || dbWidget->recentGroups().size() > 1));
     m_ui->actionGroupNew->setEnabled(groupSelected && !inRecycleBin);
     m_ui->actionGroupEdit->setEnabled(groupSelected);
     m_ui->actionGroupClone->setEnabled(groupSelected && dbWidget->canCloneCurrentGroup());
@@ -1643,6 +1716,9 @@ void MainWindow::showEntryContextMenu(const QPoint& globalPos)
 
 void MainWindow::showGroupContextMenu(const QPoint& globalPos)
 {
+    // The Groups menu doubles as the context menu of the group tree. Navigating is not an action on
+    // the group that was right-clicked, so leave the Navigate submenu out there.
+    m_ui->menuNavigate->menuAction()->setVisible(false);
     m_ui->menuGroups->popup(globalPos);
 }
 
@@ -2111,6 +2187,9 @@ void MainWindow::initActionCollection()
                     m_ui->actionEntryRemoveFromAgent,
                     m_ui->actionEntryRestore,
                     // Group Menu
+                    m_ui->actionGroupNavigateBack,
+                    m_ui->actionGroupNavigateForward,
+                    m_ui->actionGroupClearHistory,
                     m_ui->actionGroupNew,
                     m_ui->actionGroupEdit,
                     m_ui->actionGroupClone,
@@ -2165,6 +2244,9 @@ void MainWindow::initActionCollection()
     ac->setDefaultShortcut(m_ui->actionSettings, QKeySequence::Preferences);
     ac->setDefaultShortcut(m_ui->actionQuit, QKeySequence::Quit);
     ac->setDefaultShortcut(m_ui->actionEntryNew, QKeySequence::New);
+    // Platform-standard Back/Forward keys (Alt+Left/Alt+Right on Linux and Windows)
+    ac->setDefaultShortcut(m_ui->actionGroupNavigateBack, QKeySequence::Back);
+    ac->setDefaultShortcut(m_ui->actionGroupNavigateForward, QKeySequence::Forward);
 
     // Prevent conflicts with global Mac shortcuts (force Control on all platforms)
     // Note: Qt::META means Ctrl on Mac.
@@ -2174,6 +2256,45 @@ void MainWindow::initActionCollection()
 #endif
 
     QTimer::singleShot(1, ac, &ActionCollection::restoreShortcuts);
+}
+
+/**
+ * Handle the mouse Back/Forward (side) buttons anywhere inside the main window while a
+ * database is shown in view mode. The buttons are swallowed there so that the item views
+ * do not change their selection on a side-button click.
+ */
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    const auto type = event->type();
+    if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonDblClick && type != QEvent::MouseButtonRelease) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    auto mouseEvent = static_cast<QMouseEvent*>(event);
+    const auto button = mouseEvent->button();
+    if (button != Qt::BackButton && button != Qt::ForwardButton) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    auto widget = qobject_cast<QWidget*>(watched);
+    if (!widget || widget->window() != this || m_ui->stackedWidget->currentIndex() != DatabaseTabScreen) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    auto dbWidget = m_ui->tabWidget->currentDatabaseWidget();
+    if (!dbWidget || dbWidget->currentMode() != DatabaseWidget::Mode::ViewMode) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    // A quick second click arrives as a double-click instead of a press; treat both as a step
+    if (type != QEvent::MouseButtonRelease) {
+        if (button == Qt::BackButton) {
+            dbWidget->navigateBack();
+        } else {
+            dbWidget->navigateForward();
+        }
+    }
+    return true;
 }
 
 MainWindowEventFilter::MainWindowEventFilter(QObject* parent)

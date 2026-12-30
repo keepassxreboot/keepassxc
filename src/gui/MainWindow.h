@@ -101,6 +101,7 @@ public slots:
 
 protected:
     bool event(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
@@ -137,6 +138,8 @@ private slots:
     void updateLastDatabasesMenu();
     void updateCopyAttributesMenu();
     void updateSetTagsMenu();
+    void updateNavigateMenu();
+    void navigateToRecentGroup(QAction* action);
     void showEntryContextMenu(const QPoint& globalPos);
     void showGroupContextMenu(const QPoint& globalPos);
     void applySettingsChanges();
@@ -183,6 +186,9 @@ private:
     QPointer<QActionGroup> m_lastDatabasesActions;
     QPointer<QActionGroup> m_copyAdditionalAttributeActions;
     QPointer<QActionGroup> m_setTagsMenuActions;
+    QPointer<QActionGroup> m_recentGroupActions;
+    QPointer<QAction> m_recentGroupsLabel;
+    QPointer<QAction> m_recentGroupsEnd;
     QPointer<InactivityTimer> m_inactivityTimer;
     int m_countDefaultAttributes;
     QPointer<QSystemTrayIcon> m_trayIcon;
