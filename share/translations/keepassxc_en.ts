@@ -9552,6 +9552,10 @@ This option is deprecated, use --set-key-file instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Listening to socket failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>WebSocket listening to port %1</source>
         <translation type="unfinished"></translation>
     </message>
