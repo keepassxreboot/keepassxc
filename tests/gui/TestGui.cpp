@@ -2043,7 +2043,8 @@ void TestGui::testLocalCopy()
     triggerAction("actionDatabaseSave");
     QVERIFY(m_db->isModified());
     QVERIFY(!QFile::exists(m_dbFilePath));
-    auto* messageWidget = m_dbWidget->findChild<MessageWidget*>(QString(), Qt::FindDirectChildrenOnly);
+    auto* messageWidget = m_dbWidget->currentWidget()->findChild<MessageWidget*>(QString(), Qt::FindDirectChildrenOnly);
+    QVERIFY(messageWidget);
     QTRY_VERIFY(messageWidget->isVisible());
     QCOMPARE(messageWidget->messageType(), MessageWidget::Error);
 
