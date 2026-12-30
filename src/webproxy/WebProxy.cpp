@@ -87,26 +87,23 @@ void WebProxy::setupLocalSocket()
 
 void WebProxy::readLocalSocketMessage()
 {
-    auto message = m_localSocket->readAll();
-    if (!message.isEmpty()) {
-        const auto jsonMessage = parseMessage(message);
-        if (jsonMessage.isEmpty()) {
-            return;
-        }
+    const auto messages = m_socketData.parseSocketData(m_localSocket->readAll(), m_localSocket->socketDescriptor());
+    for (const auto& message : messages) {
+        if (!message.isEmpty()) {
+            const auto clientID = message["clientID"].toString();
+            if (!clientID.isEmpty()) {
+                // Send to specific clientID & socket
+                const auto socket = m_socketList.value(clientID);
+                if (socket) {
+                    sendToWebSocket(socket, message);
+                }
+                return;
+            }
 
-        const auto clientID = jsonMessage["clientID"].toString();
-        if (!clientID.isEmpty()) {
-            // Send to specific clientID & socket
-            const auto socket = m_socketList.value(clientID);
-            if (socket) {
+            // Broadcast to all WebSockets
+            for (const auto socket : m_socketList.values()) {
                 sendToWebSocket(socket, message);
             }
-            return;
-        }
-
-        // Broadcast to all WebSockets
-        for (const auto socket : m_socketList.values()) {
-            sendToWebSocket(socket, message);
         }
     }
 }
@@ -215,10 +212,11 @@ void WebProxy::readWebSocketMessage(QString message)
     emit webSocketMessageReceived(socket, jsonMessage);
 }
 
-void WebProxy::sendToWebSocket(QWebSocket* socket, const QString& data)
+void WebProxy::sendToWebSocket(QWebSocket* socket, const QJsonObject& json)
 {
     if (socket && socket->isValid() && socket->state() == QAbstractSocket::ConnectedState) {
-        socket->sendTextMessage(data);
+        const QString msg(QJsonDocument(json).toJson(QJsonDocument::Compact));
+        socket->sendTextMessage(msg);
         socket->flush();
     }
 }
@@ -226,8 +224,8 @@ void WebProxy::sendToWebSocket(QWebSocket* socket, const QString& data)
 void WebProxy::sendToLocalSocket(QWebSocket* socket, const QJsonObject& json)
 {
     Q_UNUSED(socket)
-    const QString msg(QJsonDocument(json).toJson(QJsonDocument::Compact));
     if (m_localSocket && m_localSocket->state() == QLocalSocket::ConnectedState) {
+        const QString msg(QJsonDocument(json).toJson(QJsonDocument::Compact));
         m_localSocket->write(msg.toUtf8(), msg.length());
         m_localSocket->flush();
     }

@@ -19,6 +19,7 @@
 #define KEEPASSXC_BROWSERHOST_H
 
 #include "BrowserShared.h"
+#include "SocketData.h"
 
 #include <QJsonObject>
 #include <QMap>
@@ -53,20 +54,11 @@ private slots:
 
 private:
     void sendClientData(QLocalSocket* socket, const QString& data);
-    QList<QJsonObject> parseSocketData(const QByteArray& socketData,
-                                       const int socketDesc,
-                                       const qsizetype maxLength = BrowserShared::SOCKET_BUFFER_SIZE);
-    QJsonObject parseMessage(const QByteArray& socketData,
-                             const int socketDesc,
-                             const qsizetype maxLength = BrowserShared::SOCKET_BUFFER_SIZE);
-    QJsonObject parseFragmentedMessage(const QByteArray& message,
-                                       const int socketDesc,
-                                       const qsizetype maxLength = BrowserShared::SOCKET_BUFFER_SIZE);
 
 private:
     QPointer<QLocalServer> m_localServer;
     QList<QLocalSocket*> m_socketList;
-    QMap<int, QByteArray> m_messageBuffer;
+    SocketData m_socketData;
 
     friend class TestBrowser;
 };

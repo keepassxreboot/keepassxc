@@ -16,6 +16,7 @@
 if(KPXC_FEATURE_BROWSER)
     set(webproxy_SOURCES
             ../browser/BrowserShared.cpp
+            ../browser/SocketData.cpp
             keepassxc-webproxy.cpp
             WebProxy.cpp)
 

@@ -18,6 +18,8 @@
 #ifndef KEEPASSXC_WEBPROXY_H
 #define KEEPASSXC_WEBPROXY_H
 
+#include "browser/SocketData.h"
+
 #include <QHash>
 #include <QJsonObject>
 #include <QLocalSocket>
@@ -55,13 +57,14 @@ private:
     void setupWebSocketServer(const QString& webSocketPort);
     void stopWebSocket();
     void setupLocalSocket();
-    void sendToWebSocket(QWebSocket* socket, const QString& data);
+    void sendToWebSocket(QWebSocket* socket, const QJsonObject& json);
     QJsonObject parseMessage(const QString& message);
 
 private:
     QScopedPointer<QWebSocketServer> m_webSocketServer;
     QScopedPointer<QLocalSocket> m_localSocket;
     QHash<QString, QWebSocket*> m_socketList;
+    SocketData m_socketData;
     QString m_customExtensionId;
 };
 
