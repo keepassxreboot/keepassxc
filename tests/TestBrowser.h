@@ -56,9 +56,9 @@ private slots:
     void testBestMatchingWithAdditionalURLs();
     void testRestrictBrowserKey();
     void testHideEntry();
-    void testBrowserHostMessaging();
-    void testBrowserHostFragmentedMessaging();
-    void testBrowserHostCoalescedMessaging();
+    void testSocketDataMessaging();
+    void testSocketDataFragmentedMessaging();
+    void testSocketDataCoalescedMessaging();
 
 private:
     QList<Entry*> createEntries(QStringList& urls, Group* root, bool additionalUrl = false) const;

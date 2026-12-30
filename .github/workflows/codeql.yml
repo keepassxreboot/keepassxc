@@ -55,6 +55,7 @@ jobs:
           qt6-l10n-tools \
           qt6-tools-dev \
           qt6-svg-dev \
+          qt6-websockets-dev \
           zlib1g-dev
 
     # Initializes the CodeQL tools for scanning.
