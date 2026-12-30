@@ -30,7 +30,7 @@ const QCommandLineOption Diceware::WordCountOption =
 
 const QCommandLineOption Diceware::WordListOption =
     QCommandLineOption(QStringList() << "w" << "word-list",
-                       QObject::tr("Wordlist for the diceware generator.\n[Default: EFF English]"),
+                       QObject::tr("Wordlist for the diceware generator.\n[Default: EFF Large]"),
                        QObject::tr("path"));
 
 Diceware::Diceware()
