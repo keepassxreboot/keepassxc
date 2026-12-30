@@ -18,9 +18,11 @@
 #include "WebProxy.h"
 #include "browser/BrowserShared.h"
 
+#include <QCoreApplication>
 #include <QJsonDocument>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QTimer>
 #include <QWebSocketCorsAuthenticator>
 #include <QtWebSockets/qwebsocket.h>
 #include <QtWebSockets/qwebsocketserver.h>
@@ -134,7 +136,13 @@ void WebProxy::setupWebSocketServer(const QString& webSocketPort)
     }
 
     if (!m_webSocketServer->isListening()) {
-        m_webSocketServer->listen(QHostAddress::LocalHost, socketPort);
+        const auto res = m_webSocketServer->listen(QHostAddress::LocalHost, socketPort);
+        if (!res) {
+            err << QObject::tr("Listening to socket failed") << Qt::endl;
+            QTimer::singleShot(0, [] { QCoreApplication::exit(1); });
+            return;
+        }
+
         out << QObject::tr("WebSocket listening to port %1").arg(socketPort) << Qt::endl;
         connect(m_webSocketServer.data(), &QWebSocketServer::newConnection, this, &WebProxy::webSocketConnected);
         connect(m_webSocketServer.data(), &QWebSocketServer::closed, this, [&] { m_webSocketServer->deleteLater(); });
@@ -150,6 +158,7 @@ void WebProxy::stopWebSocket()
 {
     m_socketList.clear();
     m_webSocketServer->close();
+    m_localSocket->abort();
 }
 
 void WebProxy::webSocketConnected()
@@ -159,6 +168,7 @@ void WebProxy::webSocketConnected()
         out << QObject::tr("New connection from WebSocket") << Qt::endl;
         connect(socket, &QWebSocket::textMessageReceived, this, &WebProxy::readWebSocketMessage);
         connect(socket, &QWebSocket::disconnected, this, &WebProxy::webSocketDisconnected);
+        connect(socket, &QWebSocket::disconnected, socket, &QObject::deleteLater);
     }
 }
 
