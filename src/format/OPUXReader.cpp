@@ -58,6 +58,53 @@ namespace
         return data;
     }
 
+    // Append a number to the name if an earlier field already uses it, so that no value is overwritten
+    QString uniqueAttributeName(const EntryAttributes* attributes, const QString& name)
+    {
+        auto uniqueName = name;
+        for (int i = 1; attributes->hasKey(uniqueName); ++i) {
+            uniqueName = QString("%1_%2").arg(name, QString::number(i));
+        }
+        return uniqueName;
+    }
+
+    // Same for attachments, but with the number in front to keep the file extension
+    QString uniqueAttachmentName(const EntryAttachments* attachments, const QString& name)
+    {
+        auto uniqueName = name;
+        for (int i = 1; attachments->hasKey(uniqueName); ++i) {
+            uniqueName = QString("%1_%2").arg(QString::number(i), name);
+        }
+        return uniqueName;
+    }
+
+    void readSshKey(Entry* entry, const QVariantMap& sshKey)
+    {
+        // The key is stored twice, prefer the copy that 1Password keeps next to the public key
+        const auto metadata = sshKey.value("metadata").toMap();
+        const auto publicKey = metadata.value("publicKey").toString();
+        auto privateKey = metadata.value("privateKey").toString();
+        if (privateKey.isEmpty()) {
+            privateKey = sshKey.value("privateKey").toString();
+        }
+
+        // Use the default file names of OpenSSH, 1Password supports Ed25519 and RSA keys
+        QString name("id");
+        if (publicKey.startsWith("ssh-ed25519")) {
+            name = "id_ed25519";
+        } else if (publicKey.startsWith("ssh-rsa")) {
+            name = "id_rsa";
+        }
+        name = uniqueAttachmentName(entry->attachments(), name);
+
+        if (!privateKey.isEmpty()) {
+            entry->attachments()->set(name, privateKey.toUtf8());
+        }
+        if (!publicKey.isEmpty()) {
+            entry->attachments()->set(name + ".pub", publicKey.toUtf8());
+        }
+    }
+
     Entry* readItem(const QJsonObject& item, unzFile uf = nullptr)
     {
         const auto itemMap = item.toVariantMap();
@@ -159,8 +206,10 @@ namespace
                     const auto docId = fileMap.value("documentId").toString();
                     const auto data = extractFile(uf, QString("files/%1__%2").arg(docId, fileName));
                     if (!data.isNull()) {
-                        entry->attachments()->set(fileName, data);
+                        entry->attachments()->set(uniqueAttachmentName(entry->attachments(), fileName), data);
                     }
+                } else if (key == "sshKey") {
+                    readSshKey(entry.data(), valueMap.value(key).toMap());
                 } else {
                     auto value = valueMap.value(key).toString();
                     if (key == "date") {
@@ -178,7 +227,8 @@ namespace
                     }
 
                     if (!value.isEmpty()) {
-                        entry->attributes()->set(name, value, key == "concealed");
+                        entry->attributes()->set(
+                            uniqueAttributeName(entry->attributes(), name), value, key == "concealed");
                     }
                 }
             }
@@ -191,7 +241,7 @@ namespace
             const auto docId = document.value("documentId").toString();
             const auto data = extractFile(uf, QString("files/%1__%2").arg(docId, fileName));
             if (!data.isNull()) {
-                entry->attachments()->set(fileName, data);
+                entry->attachments()->set(uniqueAttachmentName(entry->attachments(), fileName), data);
             }
         }
 

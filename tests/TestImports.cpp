@@ -208,6 +208,52 @@ void TestImports::testOPUX()
     QCOMPARE(entry->password(), QStringLiteral("uuid005password"));
 }
 
+void TestImports::testOPUXSshKeys()
+{
+    const auto opuxPath = QStringLiteral("%1/%2").arg(KEEPASSX_TEST_DATA_DIR, "1PasswordExportSecrets.1pux");
+
+    OPUXReader reader;
+    const auto db = reader.convert(opuxPath);
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(db);
+
+    // SSH keys are imported as attachments
+    const auto entry = db->rootGroup()->findEntryByPath("/Personal/SSH Key");
+    QVERIFY(entry);
+    const auto attachments = entry->attachments();
+    QCOMPARE(attachments->keys(), QStringList({"id_ed25519", "id_ed25519.pub", "id_rsa", "id_rsa.pub"}));
+    QVERIFY(attachments->value("id_ed25519").startsWith("-----BEGIN PRIVATE KEY-----"));
+    QVERIFY(attachments->value("id_ed25519").endsWith("-----END PRIVATE KEY-----\n"));
+    QVERIFY(attachments->value("id_ed25519.pub").startsWith("ssh-ed25519 AAAA"));
+    QVERIFY(attachments->value("id_rsa").startsWith("-----BEGIN PRIVATE KEY-----"));
+    QVERIFY(attachments->value("id_rsa.pub").startsWith("ssh-rsa AAAA"));
+}
+
+void TestImports::testOPUXSameFieldNames()
+{
+    const auto opuxPath = QStringLiteral("%1/%2").arg(KEEPASSX_TEST_DATA_DIR, "1PasswordExportSecrets.1pux");
+
+    OPUXReader reader;
+    const auto db = reader.convert(opuxPath);
+    QVERIFY2(!reader.hasError(), qPrintable(reader.errorString()));
+    QVERIFY(db);
+
+    // Fields of a section can have the same name
+    const auto entry = db->rootGroup()->findEntryByPath("/Personal/Same Names");
+    QVERIFY(entry);
+    const auto attributes = entry->attributes();
+    QCOMPARE(attributes->value("Extra_password"), QStringLiteral("first"));
+    QCOMPARE(attributes->value("Extra_password_1"), QStringLiteral("second"));
+    QCOMPARE(attributes->value("Extra_password_2"), QStringLiteral("third"));
+    QVERIFY(attributes->isProtected("Extra_password_2"));
+    QCOMPARE(attributes->value("Extra_text"), QStringLiteral("only"));
+
+    // So can attached files
+    const auto attachments = entry->attachments();
+    QCOMPARE(attachments->value("codes.txt"), QByteArray("codes 1"));
+    QCOMPARE(attachments->value("1_codes.txt"), QByteArray("codes 2"));
+}
+
 void TestImports::testOPVault()
 {
     auto opVaultPath = QStringLiteral("%1/%2").arg(KEEPASSX_TEST_DATA_DIR, QStringLiteral("/keepassxc.opvault"));
