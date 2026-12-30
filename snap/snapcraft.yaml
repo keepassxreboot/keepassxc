@@ -41,6 +41,7 @@ apps:
   webproxy:
     command: usr/bin/keepassxc-webproxy
     extensions: [ kde-neon-6 ]
+    plugs: [network, network-bind]
 
 # Enable direct access to the native messaging host configuration files
 plugs:
