@@ -251,7 +251,6 @@ QJsonObject BrowserAction::handleGetLogins(const BrowserRequest& browserRequest)
 
 QJsonObject BrowserAction::handleGeneratePassword(const BrowserRequest& browserRequest, QLocalSocket* socket)
 {
-    const auto clientID = browserRequest.getString("clientID");
     const auto requestId = browserRequest.getString("requestID");
 
     // Do not allow multiple requests from the same client
@@ -268,7 +267,8 @@ QJsonObject BrowserAction::handleGeneratePassword(const BrowserRequest& browserR
         return errorReply;
     }
 
-    KeyPairMessage keyPairMessage{socket, browserRequest.incrementedNonce, clientID, m_clientPublicKey, m_secretKey};
+    KeyPairMessage keyPairMessage{
+        socket, browserRequest.incrementedNonce, browserRequest.clientID, m_clientPublicKey, m_secretKey};
 
     browserService()->showPasswordGenerator(keyPairMessage);
     return {};
@@ -530,7 +530,7 @@ QJsonObject BrowserAction::decryptMessage(const QString& message, const QString&
 
 QJsonObject BrowserAction::buildErrorResponse(const int errorCode, const BrowserRequest& browserRequest) const
 {
-    return buildErrorResponse(errorCode, browserRequest.getString("action"), browserRequest.getString("clientID"));
+    return buildErrorResponse(errorCode, browserRequest.getString("action"), browserRequest.clientID);
 }
 
 QJsonObject BrowserAction::buildErrorResponse(const int errorCode, const QString& action, const QString& clientID) const
