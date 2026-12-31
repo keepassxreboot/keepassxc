@@ -25,6 +25,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -66,6 +67,7 @@
 #include "gui/tag/TagsEdit.h"
 #include "gui/wizard/NewDatabaseWizard.h"
 #include "keys/FileKey.h"
+#include "mock/MockClock.h"
 #include "mock/MockRemoteProcess.h"
 
 #define TEST_MODAL_NO_WAIT(TEST_CODE)                                                                                  \
@@ -2120,6 +2122,58 @@ void TestGui::testSortGroups()
     QCOMPARE(subChildren[1]->name(), QString("Facebook"));
     QCOMPARE(subChildren[2]->name(), QString("eBay"));
     QCOMPARE(subChildren[3]->name(), QString("Amazon"));
+}
+
+void TestGui::testAutoTypeConfirmation()
+{
+    config()->set(Config::Security_AutoTypeAsk, true);
+    const auto configGuard = qScopeGuard([] { config()->set(Config::Security_AutoTypeAsk, false); });
+
+    auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
+    clickIndex(entryView->model()->index(0, 1), entryView, Qt::LeftButton);
+    QVERIFY(m_dbWidget->currentSelectedEntry());
+
+    auto* clock = new MockClock();
+    MockClock::setup(clock);
+    const auto clockGuard = qScopeGuard([] { MockClock::teardown(); });
+
+    auto isAsked = [this](QMessageBox::ButtonRole answer) {
+        bool asked = false;
+        QTimer timer;
+        connect(&timer, &QTimer::timeout, this, [&asked, answer] {
+            auto* msgBox = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!msgBox) {
+                return;
+            }
+            if (msgBox->windowTitle() != "Confirm Auto-Type") {
+                // The invalid sequence raises an error dialog on some platforms
+                msgBox->close();
+                return;
+            }
+            asked = true;
+            for (auto* button : msgBox->buttons()) {
+                if (msgBox->buttonRole(button) == answer) {
+                    button->click();
+                }
+            }
+        });
+        timer.start(10);
+        // Use an invalid sequence to never type anything or hide the main window
+        m_dbWidget->performAutoType("{INVALID");
+        return asked;
+    };
+
+    // A declined Auto-Type does not count as used
+    QVERIFY(isAsked(QMessageBox::RejectRole));
+    QVERIFY(isAsked(QMessageBox::YesRole));
+
+    // Not asked again as long as less than 30 seconds pass between uses
+    clock->advanceSecond(29);
+    QVERIFY(!isAsked(QMessageBox::YesRole));
+    clock->advanceSecond(29);
+    QVERIFY(!isAsked(QMessageBox::YesRole));
+    clock->advanceSecond(30);
+    QVERIFY(isAsked(QMessageBox::YesRole));
 }
 
 void TestGui::testTrayRestoreHide()
