@@ -1353,6 +1353,18 @@ void MainWindow::hideEvent(QHideEvent* event)
 #endif
 }
 
+#ifdef Q_OS_MACOS
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    // The platform reports the new state once the full screen animation is over
+    if (m_hideAfterLeavingFullScreen && event->type() == QEvent::WindowStateChange && event->spontaneous()) {
+        m_hideAfterLeavingFullScreen = false;
+        QTimer::singleShot(0, this, &MainWindow::hide);
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+#endif
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     if (m_appExiting) {
@@ -1765,8 +1777,15 @@ void MainWindow::show()
     // Unset minimize state to avoid weird fly-in effects
     setWindowState(windowState() & ~Qt::WindowMinimized);
     macUtils()->toggleForegroundApp(true);
+    m_hideAfterLeavingFullScreen = false;
 #endif
     QMainWindow::show();
+#ifdef Q_OS_MACOS
+    if (m_restoreFullScreen) {
+        m_restoreFullScreen = false;
+        setWindowState(windowState() | Qt::WindowFullScreen);
+    }
+#endif
 }
 
 void MainWindow::hide()
@@ -1774,6 +1793,18 @@ void MainWindow::hide()
 #ifndef Q_OS_WIN
     qint64 current_time = Clock::currentMilliSecondsSinceEpoch();
     if (current_time - m_lastShowTime < 250) {
+        return;
+    }
+#endif
+#ifdef Q_OS_MACOS
+    // Hiding a full screen window can leave it without a Space for good.
+    // Leave full screen first, eventFilter() hides the window once that is done.
+    // Qt does not know about full screen until the animation is over, so ask macOS.
+    if (windowHandle() && macUtils()->isFullScreen(windowHandle())) {
+        windowHandle()->installEventFilter(this);
+        m_hideAfterLeavingFullScreen = true;
+        m_restoreFullScreen |= isFullScreen();
+        setWindowState(windowState() & ~Qt::WindowFullScreen);
         return;
     }
 #endif

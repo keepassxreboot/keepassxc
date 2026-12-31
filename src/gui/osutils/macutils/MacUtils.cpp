@@ -182,6 +182,11 @@ void MacUtils::toggleForegroundApp(bool foreground)
     m_appkit->toggleForegroundApp(foreground);
 }
 
+bool MacUtils::isFullScreen(QWindow* window)
+{
+    return m_appkit->isFullScreen(window);
+}
+
 bool MacUtils::canPreventScreenCapture() const
 {
     return true;

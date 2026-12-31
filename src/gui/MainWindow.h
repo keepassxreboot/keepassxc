@@ -105,6 +105,9 @@ protected:
     void hideEvent(QHideEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void changeEvent(QEvent* event) override;
+#ifdef Q_OS_MACOS
+    bool eventFilter(QObject* watched, QEvent* event) override;
+#endif
     void keyPressEvent(QKeyEvent* event) override;
     bool focusNextPrevChild(bool next) override;
 
@@ -202,6 +205,8 @@ private:
     bool m_showToolbarSeparator = false;
     bool m_allowScreenCapture = false;
     bool m_minimizedToSystemTray = false;
+    bool m_hideAfterLeavingFullScreen = false;
+    bool m_restoreFullScreen = false;
     qint64 m_lastFocusOutTime = 0;
     qint64 m_lastShowTime = 0;
     QTimer m_updateCheckTimer;

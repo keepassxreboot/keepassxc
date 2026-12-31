@@ -331,6 +331,12 @@ void AppKit::toggleForegroundApp(bool foreground)
     [static_cast<id>(self) toggleForegroundApp:foreground];
 }
 
+bool AppKit::isFullScreen(QWindow* window)
+{
+    auto view = reinterpret_cast<NSView*>(window->winId());
+    return view.window.styleMask & NSWindowStyleMaskFullScreen;
+}
+
 void AppKit::setWindowSecurity(QWindow* window, bool state)
 {
     auto view = reinterpret_cast<NSView*>(window->winId());
