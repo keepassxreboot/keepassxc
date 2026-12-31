@@ -18,6 +18,7 @@
 #ifndef KEEPASSXC_FDOSECRETS_SERVICE_H
 #define KEEPASSXC_FDOSECRETS_SERVICE_H
 
+#include "fdosecrets/ClientAuth.h"
 #include "fdosecrets/dbus/DBusClient.h"
 #include "fdosecrets/dbus/DBusObject.h"
 
@@ -113,6 +114,34 @@ namespace FdoSecrets
             return m_plugin;
         }
 
+        /**
+         * The authorization decision of @a client for @a entry, the only place
+         * where all its sources combine: everyone is Allowed while the
+         * confirmAccessItem setting is off; otherwise the client's decision for
+         * this connection wins, falling back to the decision persisted in the
+         * entry's database. Undecided means the user has to be asked.
+         */
+        AuthDecision authDecision(const DBusClientPtr& client, const Entry* entry);
+
+        /**
+         * Remember that @a client asked for @a entry, for the client editor to
+         * suggest. Does nothing while the client has no record in the entry's
+         * database.
+         */
+        void noteRequest(const DBusClientPtr& client, const Entry* entry);
+
+        /**
+         * Entries the client with the record @a id asked for since KeePassXC
+         * started. Kept in memory only.
+         */
+        QSet<QUuid> requestedEntries(const Database* db, const DBusClientId& id) const;
+
+        /**
+         * Same as authDecision(), also consuming any once decision. Called when
+         * the client accesses the entry, so the request is noted.
+         */
+        AuthDecision consumeAuthDecision(const DBusClientPtr& client, const Entry* entry);
+
     public slots:
         bool doLockDatabase(DatabaseWidget* dbWidget);
         bool doCloseDatabase(DatabaseWidget* dbWidget);
@@ -171,6 +200,9 @@ namespace FdoSecrets
         QHash<const DatabaseWidget*, Collection*> m_dbToCollection{};
 
         QList<Session*> m_sessions{};
+
+        /// uuids of requested entries, by database uuid and client record
+        QHash<QPair<QUuid, DBusClientId>, QSet<QUuid>> m_requestedEntries{};
 
         bool m_insideEnsureDefaultAlias{false};
         bool m_unlockingAnyDatabase{false};

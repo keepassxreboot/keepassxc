@@ -20,6 +20,7 @@
 #include "ui_EditEntryWidgetAdvanced.h"
 #include "ui_EditEntryWidgetAutoType.h"
 #include "ui_EditEntryWidgetBrowser.h"
+#include "ui_EditEntryWidgetFdoSecrets.h"
 #include "ui_EditEntryWidgetHistory.h"
 #include "ui_EditEntryWidgetMain.h"
 #include "ui_EditEntryWidgetSSHAgent.h"
@@ -54,6 +55,11 @@
 #ifdef KPXC_FEATURE_BROWSER
 #include "EntryURLModel.h"
 #include "browser/BrowserService.h"
+#endif
+#ifdef KPXC_FEATURE_FDOSECRETS
+#include "fdosecrets/ClientAuth.h"
+#include "fdosecrets/FdoSecretsSettings.h"
+#include "fdosecrets/widgets/ClientAuthModels.h"
 #endif
 #include "gui/Clipboard.h"
 #include "gui/EditWidgetIcons.h"
@@ -113,6 +119,9 @@ EditEntryWidget::EditEntryWidget(QWidget* parent)
     , m_sshAgentUi(new Ui::EditEntryWidgetSSHAgent())
     , m_historyUi(new Ui::EditEntryWidgetHistory())
     , m_browserUi(new Ui::EditEntryWidgetBrowser())
+#ifdef KPXC_FEATURE_FDOSECRETS
+    , m_fdoSecretsUi(new Ui::EditEntryWidgetFdoSecrets())
+#endif
     , m_attachments(new EntryAttachments())
     , m_customData(new CustomData())
     , m_mainWidget(new QScrollArea(this))
@@ -126,6 +135,10 @@ EditEntryWidget::EditEntryWidget(QWidget* parent)
     , m_browserSettingsChanged(false)
     , m_browserWidget(new QWidget(this))
     , m_additionalURLsDataModel(new EntryURLModel(this))
+#endif
+#ifdef KPXC_FEATURE_FDOSECRETS
+    , m_fdoSecretsWidget(new QWidget(this))
+    , m_fdoSecretsModel(new FdoSecrets::EntryClientDecisionsModel(this))
 #endif
     , m_editWidgetProperties(new EditWidgetProperties(this))
     , m_historyWidget(new QWidget(this))
@@ -151,6 +164,10 @@ EditEntryWidget::EditEntryWidget(QWidget* parent)
 
 #ifdef KPXC_FEATURE_BROWSER
     setupBrowser();
+#endif
+
+#ifdef KPXC_FEATURE_FDOSECRETS
+    setupFdoSecrets();
 #endif
 
     setupProperties();
@@ -224,6 +241,12 @@ QWidget* EditEntryWidget::widgetForPage(Page page) const
     case Page::SSHAgent:
 #ifdef KPXC_FEATURE_SSHAGENT
         return m_sshAgentWidget;
+#else
+        return nullptr;
+#endif
+    case Page::FdoSecrets:
+#ifdef KPXC_FEATURE_FDOSECRETS
+        return m_fdoSecretsWidget;
 #else
         return nullptr;
 #endif
@@ -527,6 +550,26 @@ void EditEntryWidget::updateCurrentURL()
 void EditEntryWidget::entryURLEdited(const QString& url)
 {
     m_additionalURLsDataModel->setEntryUrl(url);
+}
+#endif
+
+#ifdef KPXC_FEATURE_FDOSECRETS
+void EditEntryWidget::setupFdoSecrets()
+{
+    m_fdoSecretsUi->setupUi(m_fdoSecretsWidget);
+    addPage(tr("Secret Service"), icons()->icon("freedesktop"), m_fdoSecretsWidget);
+
+    m_fdoSecretsUi->decisionsEditor->setModel(m_fdoSecretsModel);
+    connect(m_fdoSecretsModel, &QAbstractItemModel::dataChanged, this, [this]() { setModified(true); });
+    connect(m_fdoSecretsModel, &QAbstractItemModel::rowsInserted, this, [this]() { setModified(true); });
+    connect(m_fdoSecretsModel, &QAbstractItemModel::rowsRemoved, this, [this]() { setModified(true); });
+}
+
+void EditEntryWidget::setFdoSecretsForms()
+{
+    // history items are shown read-only, like every other page
+    m_fdoSecretsModel->setReadOnly(m_history);
+    m_fdoSecretsModel->load(m_customData.data(), m_db.data(), FdoSecrets::entryClientDecisions(m_entry->customData()));
 }
 #endif
 
@@ -1201,6 +1244,13 @@ void EditEntryWidget::setForms(Entry* entry, bool restore)
     setPageHidden(m_browserWidget, !config()->get(Config::Browser_Enabled).toBool());
 #endif
 
+#ifdef KPXC_FEATURE_FDOSECRETS
+    setFdoSecretsForms();
+    // the page manages decisions of clients recorded in the database, which
+    // only exist while Secret Service integration is on
+    setPageHidden(m_fdoSecretsWidget, !FdoSecrets::settings()->isEnabled());
+#endif
+
     m_editWidgetProperties->setFields(entry->timeInfo(), entry->uuid());
 
     if (!m_history && !restore) {
@@ -1274,6 +1324,14 @@ bool EditEntryWidget::commitEntry()
         }
     }
 
+#ifdef KPXC_FEATURE_FDOSECRETS
+    if (m_fdoSecretsModel->hasPendingRow()) {
+        switchToPage(Page::FdoSecrets);
+        showMessage(tr("Choose a client for the new access decision, or remove its row."), MessageWidget::Error);
+        return false;
+    }
+#endif
+
     if (m_advancedUi->attributesView->currentIndex().isValid() && m_advancedUi->attributesEdit->isEnabled()) {
         QString key = m_attributesModel->keyByIndex(m_advancedUi->attributesView->currentIndex());
         m_entryAttributes->set(key, m_advancedUi->attributesEdit->toPlainText(), m_entryAttributes->isProtected(key));
@@ -1303,7 +1361,18 @@ bool EditEntryWidget::commitEntry()
     }
 #endif
 
+#ifdef KPXC_FEATURE_FDOSECRETS
+    // access requests store decisions on the entry while it is being edited
+    if (m_fdoSecretsModel->mergeStored(FdoSecrets::entryClientDecisions(m_entry->customData()))) {
+        setFdoSecretsForms();
+    }
+#endif
+
     updateEntryData(m_entry);
+#ifdef KPXC_FEATURE_FDOSECRETS
+    // further edits start from what was just written
+    m_fdoSecretsModel->mergeStored(FdoSecrets::entryClientDecisions(m_entry->customData()));
+#endif
 
     if (!m_create) {
         m_entry->endUpdate();

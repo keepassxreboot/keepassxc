@@ -51,18 +51,6 @@
 <context>
     <name>AccessControlDialog</name>
     <message>
-        <source>KeePassXC -  Access Request</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Non-existing/inaccessible executable path. Please double-check the client is legit.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;%1 &lt;/span&gt;is requesting access to the following entries:&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Name</source>
         <translation type="unfinished"></translation>
     </message>
@@ -79,34 +67,157 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Requested entries in “%1”:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&amp;Allow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&amp;Deny</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Your decision will be remembered for the duration while both the requesting client AND KeePassXC are running.</source>
+        <source>PID %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remember</source>
+        <source>%1 · PID %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Allow Selected</source>
+        <source>Changed</source>
+        <comment>state of a client whose executable changed</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Deny All &amp;&amp; Future</source>
+        <source>Changed executable: differs from the one remembered on %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Allow All &amp;&amp; &amp;Future</source>
+        <source>Changed executable: differs from the one remembered as “%1” on %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Known</source>
+        <comment>state of a client that has stored decisions</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Known client: remembered since %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Known client: remembered as “%1” since %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>General purpose tool: every use of %1 by any program gets authorized. Strongly discouraged.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>path</source>
+        <comment>what a rule matches a process on</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>name</source>
+        <comment>what a rule matches a process on</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>content</source>
+        <comment>what a rule matches a process on</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>What this client&apos;s stored rule compares for this process. Rules are edited in the database&apos;s Secret Service settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A remembered rule will match this process by its executable content; the executable path is not known.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A remembered rule will match this process by executable path and content.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The content of this executable no longer matches the hash recorded when access was authorized.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>cannot be stored, no process is selected to match</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>recognized by its executable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>recognized by its executable and %n parent process(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>recognized by %n parent process(es)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>KeePassXC - Access Request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unverified executable: its path does not exist or cannot be accessed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>General purpose tool: acts for whatever program invokes it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The decision also covers every other entry this client asks for, including entries created later.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>… and all entries requested in the future</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&lt;p align=&apos;justify&apos;&gt;Store the decision in the database. It applies to this client until removed, even across restarts, and can be managed in the database&apos;s Secret Service settings.&lt;/p&gt;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&amp;Remember for selected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Changed executable: gets accepted as this client.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
-    <name>AccessControlDialog::DenyButton</name>
+    <name>AccessControlDialog::EntryModel</name>
     <message>
-        <source>Deny for this program</source>
+        <source>Included: the decision covers all entries, now and in the future.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1443,6 +1554,69 @@ Do you want to overwrite the passkey in %1 - %2?</source>
     </message>
 </context>
 <context>
+    <name>ClientRecordDialog</name>
+    <message>
+        <source>Secret Service Client Authorization</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Display name of the client</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Created:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Matching Rules</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A client matches this record when it satisfies every condition of at least one rule. Hash conditions verify the executable content and force re-authorization when it changes; executables of ancestor processes may not be readable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add Rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add Condition</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compute the hash value of the selected condition from a file on disk</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hash from File…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Access Decisions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Decisions about single entries. Answering an access request with Remember for selected adds them here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All other entries:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Applies to every exposed entry without a decision above, including entries created in the future.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>CloneDialog</name>
     <message>
         <source>Clone Entry Options</source>
@@ -1893,15 +2067,15 @@ Are you sure you want to continue with this file?.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Secret Service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Maintenance</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>KeeShare</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Secret Service Integration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2259,7 +2433,43 @@ If you keep this number, your database will not be protected from brute force at
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 changed in the database while being edited here. Press OK to overwrite those changes with your edits, or Cancel to keep them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; and &quot;%2&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 can match the same client. Overlaps resolve to the denying record first, then the earliest created one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Enable Secret Service to access these settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Client Authorizations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Access decisions stored in this database. A connecting client matching a record below is recognized across restarts, and its stored decisions apply without prompting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2990,6 +3200,17 @@ Disable safe saves and try again?</source>
     </message>
 </context>
 <context>
+    <name>DecisionsEditor</name>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>EditEntryAttachmentsDialog</name>
     <message>
         <source>Edit: %1</source>
@@ -3028,6 +3249,10 @@ Disable safe saves and try again?</source>
     </message>
     <message>
         <source>Are you sure you want to remove this URL?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Secret Service</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3089,6 +3314,10 @@ Would you like to correct it?</source>
         <source>An error occurred while validating the Auto-Type sequence for &quot;%1&quot;:
 %2
 Would you like to correct it?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a client for the new access decision, or remove its row.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3364,6 +3593,13 @@ Would you like to correct it?</source>
     </message>
     <message>
         <source>Do not send this entry to the browser for HTTP Auth dialogs. If enabled, HTTP Auth dialogs will not show this entry for selection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>EditEntryWidgetFdoSecrets</name>
+    <message>
+        <source>Stored access decisions of Secret Service clients for this entry. Clients and their matching rules are managed in the database settings.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4609,6 +4845,138 @@ This will leave your passwords and sensitive information vulnerable!
     </message>
 </context>
 <context>
+    <name>FdoSecrets::AuthDecisionDelegate</name>
+    <message>
+        <source>Allow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Always ask</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>FdoSecrets::ClientRecordDialog</name>
+    <message>
+        <source>on save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>These rules can match the same client as %1. Overlaps resolve to the denying record first, then the earliest created one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select executable to hash</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot read file %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a name for the client.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add at least one rule, otherwise no client will ever match this record.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Every rule needs at least one condition.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Every condition needs a value.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hash values must be hexadecimal digests.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose an entry for the new access decision, or remove its row.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>FdoSecrets::ClientRecordsModel</name>
+    <message>
+        <source>Created: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>never matches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source> (+%n more rule(s))</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Rule %1:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Caller</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Parent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ancestor ×%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>allow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>deny</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ask</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allowed: %1, Denied: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>, Always ask: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>, Others: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rules</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Decisions</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>FdoSecrets::DBusMgr</name>
     <message>
         <source>Failed to deliver message</source>
@@ -4663,9 +5031,66 @@ This will leave your passwords and sensitive information vulnerable!
     </message>
 </context>
 <context>
+    <name>FdoSecrets::EntryClientDecisionsModel</name>
+    <message>
+        <source>Search clients…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Client</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown client (removed from database)</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>FdoSecrets::Item</name>
     <message>
         <source>Entry &quot;%1&quot; from database &quot;%2&quot; was used by %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>FdoSecrets::MatchRulesModel</name>
+    <message>
+        <source>Process</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rule %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>FdoSecrets::RecordEntryDecisionsModel</name>
+    <message>
+        <source>%1 (requested)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search entries…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Entry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Access</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4690,6 +5115,18 @@ This will leave your passwords and sensitive information vulnerable!
         <source>Non-existing/inaccessible executable path. Please double-check the client is legit.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>none</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1: %2 (executable changed)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The executable of this application changed since it was authorized as &quot;%1&quot; in %2. It has to be authorized again.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>FdoSecrets::SettingsDatabaseModel</name>
@@ -4699,13 +5136,6 @@ This will leave your passwords and sensitive information vulnerable!
     </message>
     <message>
         <source>None</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>FdoSecrets::UnlockPrompt</name>
-    <message>
-        <source>%1 (PID: %2)</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6535,25 +6965,6 @@ This version is not meant for production use.</source>
     </message>
     <message>
         <source>Lock database</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>ManageSession</name>
-    <message>
-        <source>Disconnect</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Disconnect this application</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Reset any remembered decisions for this application</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -9523,6 +9934,10 @@ This option is deprecated, use --set-key-file instead.</source>
         <source>Confirm Replace Entry References</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Secret Service</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QtIOCompressor</name>
@@ -10276,7 +10691,7 @@ This option is deprecated, use --set-key-file instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Manage</source>
+        <source>Authorization</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
