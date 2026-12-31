@@ -2142,12 +2142,18 @@ void TestGui::testAutoTypeConfirmation()
         QTimer timer;
         connect(&timer, &QTimer::timeout, this, [&asked, answer] {
             auto* msgBox = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-            if (msgBox && msgBox->windowTitle() == "Confirm Auto-Type") {
-                asked = true;
-                for (auto* button : msgBox->buttons()) {
-                    if (msgBox->buttonRole(button) == answer) {
-                        button->click();
-                    }
+            if (!msgBox) {
+                return;
+            }
+            if (msgBox->windowTitle() != "Confirm Auto-Type") {
+                // The invalid sequence raises an error dialog on some platforms
+                msgBox->close();
+                return;
+            }
+            asked = true;
+            for (auto* button : msgBox->buttons()) {
+                if (msgBox->buttonRole(button) == answer) {
+                    button->click();
                 }
             }
         });
