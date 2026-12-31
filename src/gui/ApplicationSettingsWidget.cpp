@@ -133,7 +133,6 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
         {Config::GUI_HideToolbar, m_generalUi->toolbarShowCheckBox},
         {Config::Security_AutoTypeAsk, m_generalUi->autoTypeAskCheckBox},
         {Config::Security_AutoTypeSkipMainWindowConfirmation, m_generalUi->autoTypeSkipMainWindowConfirmationCheckBox},
-        {Config::Security_AutoTypeConfirmTimeout, m_generalUi->autoTypeConfirmTimeoutSpinBox},
         {Config::Security_RelockAutoType, m_generalUi->autoTypeRelockDatabaseCheckBox},
         {Config::Security_ClearClipboard, m_secUi->clearClipboardCheckBox},
         {Config::Security_ClearClipboardTimeout, m_secUi->clearClipboardSpinBox},
@@ -244,9 +243,7 @@ ApplicationSettingsWidget::ApplicationSettingsWidget(QWidget* parent)
     connect(m_generalUi->showExpiredEntriesOnDatabaseUnlockCheckBox, SIGNAL(toggled(bool)),
             SLOT(showExpiredEntriesOnDatabaseUnlockToggled(bool)));
     connect(m_generalUi->autoTypeAskCheckBox, SIGNAL(toggled(bool)),
-            SLOT(updateAutoTypeConfirmationOptions()));
-    connect(m_generalUi->autoTypeSkipMainWindowConfirmationCheckBox, SIGNAL(toggled(bool)),
-            SLOT(updateAutoTypeConfirmationOptions()));
+            SLOT(autoTypeAskToggled(bool)));
     // clang-format on
 
     connect(m_generalUi->useAlternativeSaveCheckBox, &QCheckBox::toggled, this, [this](bool checked) {
@@ -455,7 +452,7 @@ void ApplicationSettingsWidget::loadSettings()
         m_generalUi->autoTypeShortcutWidget->setAttribute(Qt::WA_MacShowFocusRect, true);
         m_generalUi->autoTypePreferDesktopPortalsCheckBox->setChecked(
             config()->get(Config::AutoTypePreferDesktopPortals).toBool());
-        updateAutoTypeConfirmationOptions();
+        autoTypeAskToggled(m_generalUi->autoTypeAskCheckBox->isChecked());
     }
 
     // Check for runtime TouchID availability.
@@ -735,17 +732,10 @@ void ApplicationSettingsWidget::showExpiredEntriesOnDatabaseUnlockToggled(bool c
         checked && !config()->isManaged(Config::GUI_ShowExpiredEntriesOnDatabaseUnlockOffsetDays));
 }
 
-void ApplicationSettingsWidget::updateAutoTypeConfirmationOptions()
+void ApplicationSettingsWidget::autoTypeAskToggled(bool checked)
 {
-    const auto ask = m_generalUi->autoTypeAskCheckBox->isChecked();
     m_generalUi->autoTypeSkipMainWindowConfirmationCheckBox->setEnabled(
-        ask && !config()->isManaged(Config::Security_AutoTypeSkipMainWindowConfirmation));
-
-    // The timeout makes no difference if main window Auto-Type is always confirmed
-    const auto alwaysConfirmed = ask && !m_generalUi->autoTypeSkipMainWindowConfirmationCheckBox->isChecked();
-    m_generalUi->autoTypeConfirmTimeoutLabel->setEnabled(!alwaysConfirmed);
-    m_generalUi->autoTypeConfirmTimeoutSpinBox->setEnabled(
-        !alwaysConfirmed && !config()->isManaged(Config::Security_AutoTypeConfirmTimeout));
+        checked && !config()->isManaged(Config::Security_AutoTypeSkipMainWindowConfirmation));
 }
 
 void ApplicationSettingsWidget::selectBackupDirectory()

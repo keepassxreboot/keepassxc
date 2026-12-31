@@ -139,7 +139,6 @@ public:
         Security_HideTotpPreviewPanel,
         Security_AutoTypeAsk,
         Security_AutoTypeSkipMainWindowConfirmation,
-        Security_AutoTypeConfirmTimeout,
         Security_IconDownloadFallback,
         Security_NoConfirmMoveEntryToRecycleBin,
         Security_EnableCopyOnDoubleClick,

@@ -52,8 +52,6 @@ private slots:
     void testAutoTypeEffectiveSequences();
     void testAutoTypeEmptyWindowAssociation();
     void testAutoTypeTotp();
-    void testMainWindowConfirmation();
-    void testMainWindowConfirmation_data();
 
 private:
     AutoType* m_autoType;

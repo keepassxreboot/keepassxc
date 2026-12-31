@@ -33,6 +33,7 @@
 
 #include "autotype/AutoType.h"
 #include "core/AsyncTask.h"
+#include "core/Clock.h"
 #include "core/EntrySearcher.h"
 #include "core/Merger.h"
 #include "core/Tools.h"
@@ -880,8 +881,17 @@ void DatabaseWidget::performAutoType(const QString& sequence)
     auto currentEntry = currentSelectedEntry();
     if (currentEntry) {
         // Check if we need to ask for confirmation
-        const auto* mainWindow = getMainWindow();
-        if (AutoType::isMainWindowConfirmationRequired(mainWindow ? mainWindow->msSinceActivation() : -1)) {
+        bool shouldAsk = config()->get(Config::Security_AutoTypeAsk).toBool();
+        bool skipMainWindowConfirmation = config()->get(Config::Security_AutoTypeSkipMainWindowConfirmation).toBool();
+
+        // Show confirmation if Security_AutoTypeAsk is true AND Security_AutoTypeSkipMainWindowConfirmation is false,
+        // unless main window Auto-Type was already used within the last 30 seconds
+        static qint64 lastAutoTypeTime = 0;
+        constexpr qint64 confirmationInterval = 30000;
+        const auto elapsed = Clock::currentMilliSecondsSinceEpoch() - lastAutoTypeTime;
+        const bool usedRecently = lastAutoTypeTime != 0 && elapsed >= 0 && elapsed < confirmationInterval;
+
+        if (shouldAsk && !skipMainWindowConfirmation && !usedRecently) {
             // TODO: Include name of previously active window in confirmation question
             if (MessageBox::question(
                     this, tr("Confirm Auto-Type"), tr("Perform Auto-Type into the previously active window?"))
@@ -889,6 +899,8 @@ void DatabaseWidget::performAutoType(const QString& sequence)
                 return;
             }
         }
+
+        lastAutoTypeTime = Clock::currentMilliSecondsSinceEpoch();
 
         if (sequence.isEmpty()) {
             autoType()->performAutoType(currentEntry);

@@ -2124,9 +2124,10 @@ void TestGui::testSortGroups()
     QCOMPARE(subChildren[3]->name(), QString("Amazon"));
 }
 
-void TestGui::testAutoTypeConfirmTimeout()
+void TestGui::testAutoTypeConfirmation()
 {
-    config()->set(Config::Security_AutoTypeAsk, false);
+    config()->set(Config::Security_AutoTypeAsk, true);
+    const auto configGuard = qScopeGuard([] { config()->set(Config::Security_AutoTypeAsk, false); });
 
     auto* entryView = m_dbWidget->findChild<EntryView*>("entryView");
     clickIndex(entryView->model()->index(0, 1), entryView, Qt::LeftButton);
@@ -2136,15 +2137,18 @@ void TestGui::testAutoTypeConfirmTimeout()
     MockClock::setup(clock);
     const auto clockGuard = qScopeGuard([] { MockClock::teardown(); });
 
-    auto switchAway = [] { emit qApp->applicationStateChanged(Qt::ApplicationInactive); };
-    auto switchBack = [] { emit qApp->applicationStateChanged(Qt::ApplicationActive); };
-    auto isAsked = [this] {
+    auto isAsked = [this](QMessageBox::ButtonRole answer) {
         bool asked = false;
         QTimer timer;
-        connect(&timer, &QTimer::timeout, this, [&asked] {
-            if (auto* msgBox = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
-                asked |= msgBox->windowTitle() == "Confirm Auto-Type";
-                msgBox->reject();
+        connect(&timer, &QTimer::timeout, this, [&asked, answer] {
+            auto* msgBox = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (msgBox && msgBox->windowTitle() == "Confirm Auto-Type") {
+                asked = true;
+                for (auto* button : msgBox->buttons()) {
+                    if (msgBox->buttonRole(button) == answer) {
+                        button->click();
+                    }
+                }
             }
         });
         timer.start(10);
@@ -2153,68 +2157,17 @@ void TestGui::testAutoTypeConfirmTimeout()
         return asked;
     };
 
-    switchAway();
-    clock->advanceSecond(60);
-    switchBack();
-    clock->advanceSecond(11);
+    // A declined Auto-Type does not count as used
+    QVERIFY(isAsked(QMessageBox::RejectRole));
+    QVERIFY(isAsked(QMessageBox::YesRole));
 
-    // Disabled by default
-    QVERIFY(!isAsked());
-
-    // Asks again and again, our own dialog does not count as a window switch
-    config()->set(Config::Security_AutoTypeConfirmTimeout, 10);
-    QVERIFY(isAsked());
-    QVERIFY(isAsked());
-    switchAway();
-    switchBack();
-    QVERIFY(isAsked());
-
-    // Does not ask right after coming back from another window
-    switchAway();
-    clock->advanceSecond(1);
-    QVERIFY(isAsked());
-    switchBack();
-    QVERIFY(!isAsked());
-    clock->advanceSecond(10);
-    QVERIFY(!isAsked());
-    clock->advanceSecond(1);
-    QVERIFY(isAsked());
-
-    // Same if only the main window is excluded from the confirmation
-    config()->set(Config::Security_AutoTypeAsk, true);
-    config()->set(Config::Security_AutoTypeSkipMainWindowConfirmation, true);
-    QVERIFY(isAsked());
-    switchAway();
-    clock->advanceSecond(1);
-    switchBack();
-    QVERIFY(!isAsked());
-}
-
-void TestGui::testAutoTypeConfirmTimeoutSetting()
-{
-    triggerAction("actionSettings");
-    auto* settingsWidget = m_mainWindow->findChild<ApplicationSettingsWidget*>();
-    auto* ask = settingsWidget->findChild<QCheckBox*>("autoTypeAskCheckBox");
-    auto* skip = settingsWidget->findChild<QCheckBox*>("autoTypeSkipMainWindowConfirmationCheckBox");
-    auto* timeout = settingsWidget->findChild<QSpinBox*>("autoTypeConfirmTimeoutSpinBox");
-    QVERIFY(ask && skip && timeout);
-    QCOMPARE(timeout->value(), 0);
-
-    // Only available if main window Auto-Type is not always confirmed
-    ask->setChecked(true);
-    skip->setChecked(false);
-    QVERIFY(!timeout->isEnabledTo(settingsWidget));
-    skip->setChecked(true);
-    QVERIFY(timeout->isEnabledTo(settingsWidget));
-    skip->setChecked(false);
-    ask->setChecked(false);
-    QVERIFY(timeout->isEnabledTo(settingsWidget));
-
-    timeout->setValue(30);
-    auto* buttonBox = settingsWidget->findChild<QDialogButtonBox*>("buttonBox");
-    QVERIFY(buttonBox);
-    QTest::mouseClick(buttonBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
-    QCOMPARE(config()->get(Config::Security_AutoTypeConfirmTimeout).toInt(), 30);
+    // Not asked again as long as less than 30 seconds pass between uses
+    clock->advanceSecond(29);
+    QVERIFY(!isAsked(QMessageBox::YesRole));
+    clock->advanceSecond(29);
+    QVERIFY(!isAsked(QMessageBox::YesRole));
+    clock->advanceSecond(30);
+    QVERIFY(isAsked(QMessageBox::YesRole));
 }
 
 void TestGui::testTrayRestoreHide()
