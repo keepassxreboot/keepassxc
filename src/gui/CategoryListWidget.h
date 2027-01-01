@@ -82,6 +82,7 @@ protected:
 
 private:
     const int ICON_SIZE = 32;
+    const int MIN_PADDING = 10;
 
     QPointer<QListWidget> m_listWidget;
     QSize m_size;

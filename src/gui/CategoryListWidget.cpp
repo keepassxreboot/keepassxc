@@ -219,14 +219,18 @@ void CategoryListWidgetDelegate::paint(QPainter* painter,
     opt.decorationAlignment = Qt::AlignHCenter | Qt::AlignVCenter;
     opt.decorationPosition = QStyleOptionViewItem::Top;
     opt.decorationSize = iconSize;
+    // Give the label the full row width. Otherwise, the style shrinks the text area to the bounding box
+    // of the wrapped label and wraps it again in there, which can add a line that does not fit anymore.
+    opt.showDecorationSelected = true;
 
     QScopedPointer<QStyle> style(new IconSelectionCorrectedStyle());
     style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, opt.widget);
 
+    int textWidth = opt.rect.width() - 2 * (style->pixelMetric(QStyle::PM_FocusFrameHMargin, &opt, opt.widget) + 1);
     QRect fontRect = painter->fontMetrics().boundingRect(
-        QRect(0, 0, minWidth(), m_size.height()), Qt::AlignHCenter | Qt::AlignBottom | Qt::TextWordWrap, opt.text);
+        QRect(0, 0, textWidth, m_size.height()), Qt::AlignHCenter | Qt::AlignBottom | Qt::TextWordWrap, opt.text);
 
-    int paddingTop = fontRect.height() < 30 ? 15 : 10;
+    int paddingTop = fontRect.height() < 30 ? 15 : MIN_PADDING;
     int left = opt.rect.left() + opt.rect.width() / 2 - iconSize.width() / 2;
 
     auto mode = QIcon::Normal;
@@ -264,13 +268,21 @@ int CategoryListWidgetDelegate::minWidth() const
 
 QSize CategoryListWidgetDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
-    Q_UNUSED(option);
-    Q_UNUSED(index);
-
     int w = minWidth();
     if (m_listWidget->width() > w) {
         w = m_listWidget->width();
     }
 
-    return {w, m_size.height()};
+    // Measure the icon and the wrapped label with the style and the width that are used to paint them.
+    // The list view never paints items wider than its viewport.
+    QStyleOptionViewItem opt = option;
+    initStyleOption(&opt, index);
+    opt.rect = QRect(0, 0, m_listWidget->viewport()->width(), m_size.height());
+    opt.decorationPosition = QStyleOptionViewItem::Top;
+    opt.decorationSize = QSize(ICON_SIZE, ICON_SIZE);
+
+    IconSelectionCorrectedStyle style;
+    int h = style.sizeFromContents(QStyle::CT_ItemViewItem, &opt, QSize(), opt.widget).height() + 2 * MIN_PADDING;
+
+    return {w, qMax(h, m_size.height())};
 }

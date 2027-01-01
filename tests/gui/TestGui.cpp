@@ -19,6 +19,7 @@
 #include "TestGui.h"
 #include "gui/Application.h"
 
+#include <QBuffer>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QDialog>
@@ -31,6 +32,7 @@
 #include <QRadioButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QSvgGenerator>
 #include <QTableWidget>
 #include <QTest>
 #include <QToolBar>
@@ -46,6 +48,7 @@
 #include "gui/DatabaseTabWidget.h"
 #include "gui/EntryPreviewWidget.h"
 #include "gui/FileDialog.h"
+#include "gui/Icons.h"
 #include "gui/MessageBox.h"
 #include "gui/PasswordGeneratorWidget.h"
 #include "gui/PasswordWidget.h"
@@ -1964,6 +1967,61 @@ void TestGui::testDatabaseSettings()
 
     // 5 Cleanup
     config()->set(Config::AutoSaveAfterEveryChange, false);
+}
+
+void TestGui::testCategoryListLabels()
+{
+    // Labels that wrap to several lines, including one that always needs more than the minimum row height
+    const QStringList labels{QStringLiteral("General"),
+                             QStringLiteral("Intégration aux navigateurs"),
+                             QStringLiteral("Intégration\naux\nnavigateurs"),
+                             QStringLiteral("Secret Service Integration"),
+                             QStringLiteral("Integración con navegadores y más"),
+                             QStringLiteral("One\nTwo\nThree\nFour\nFive\nSix"),
+                             QStringLiteral("Maintenance")};
+    const QRegularExpression whitespace("\\s");
+    const auto expected = labels.join("").remove(whitespace);
+
+    for (int pointSize = 8; pointSize <= 16; ++pointSize) {
+        CategoryListWidget categoryList;
+        for (const auto& label : labels) {
+            categoryList.addCategory(label, icons()->icon("preferences-other"));
+        }
+        auto* listWidget = categoryList.findChild<QListWidget*>("categoryList");
+        QVERIFY(listWidget);
+        auto font = listWidget->font();
+        font.setPointSize(pointSize);
+        listWidget->setFont(font);
+        categoryList.show();
+
+        // The position of the line breaks depends on the width, so check more than one
+        const int minWidth = static_cast<QWidget&>(categoryList).minimumSizeHint().width();
+        for (int width = minWidth; width < minWidth + 80; width += 2) {
+            categoryList.resize(width, 2000);
+            QApplication::processEvents();
+
+            // Render to SVG to read back the text that is really painted, clipped labels end with an ellipsis
+            QBuffer buffer;
+            QSvgGenerator svg;
+            svg.setOutputDevice(&buffer);
+            listWidget->viewport()->render(&svg);
+
+            QString painted;
+            auto matches =
+                QRegularExpression("<text[^>]*>([^<]*)</text>").globalMatch(QString::fromUtf8(buffer.data()));
+            while (matches.hasNext()) {
+                painted += matches.next().captured(1);
+            }
+            QVERIFY2(painted.remove(whitespace) == expected,
+                     qPrintable(QString("%1pt, width %2: %3").arg(pointSize).arg(width).arg(painted)));
+
+            // Only the rows that need more space grow
+            const auto rowHeight = [&](int row) { return listWidget->visualItemRect(listWidget->item(row)).height(); };
+            QCOMPARE(rowHeight(0), 96);
+            QCOMPARE(rowHeight(labels.size() - 1), 96);
+            QVERIFY(rowHeight(labels.size() - 2) > 96);
+        }
+    }
 }
 
 void TestGui::testDatabaseLocking()
